@@ -14,6 +14,7 @@ interface PendingClaim {
   claimer_uid: string;
   claimer_name: string;
   claimed_at: string;
+  placement: string | null;
 }
 
 interface PendingReport {
@@ -25,6 +26,8 @@ interface PendingReport {
   reporter_uid: string;
   reporter_name: string | null;
   reported_at: string;
+  projected_ko_position: number;
+  projected_placement: string;
 }
 
 // Unified item type for the combined list
@@ -37,23 +40,6 @@ interface HitmanClaimsDrawerProps {
   onClose: () => void;
   tournamentId: number;
   onClaimsUpdated?: () => void;
-}
-
-function formatRelativeTime(isoString: string): string {
-  const date = new Date(isoString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffMin = Math.floor(diffMs / 60000);
-
-  if (diffMin < 1) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return date.toLocaleTimeString("en-US", {
-    hour: "numeric",
-    minute: "2-digit",
-    hour12: true,
-  });
 }
 
 export function HitmanClaimsDrawer({
@@ -287,14 +273,14 @@ export function HitmanClaimsDrawer({
                     key={`claim-${claim.knockout_player_id}`}
                     className="p-4 bg-gray-800 rounded-lg border border-gray-700"
                   >
-                    {/* Type badge */}
+                    {/* Type badge and KO info */}
                     <div className="flex items-center gap-2 mb-2">
                       <span className="text-[10px] uppercase tracking-wider text-cyan-400 bg-cyan-500/20 px-1.5 py-0.5 rounded font-medium">
                         Claim
                       </span>
-                      {claim.ko_position && (
-                        <span className="text-xs text-gray-500">
-                          KO #{claim.ko_position}
+                      {claim.ko_position && claim.placement && (
+                        <span className="text-xs text-orange-400 font-medium">
+                          KO#{claim.ko_position} | {claim.placement}
                         </span>
                       )}
                     </div>
@@ -309,9 +295,6 @@ export function HitmanClaimsDrawer({
                         <span className="text-cyan-400 font-medium">
                           {claim.claimer_name}
                         </span>
-                      </div>
-                      <div className="mt-1 text-xs text-gray-500">
-                        {formatRelativeTime(claim.claimed_at)}
                       </div>
                     </div>
 
@@ -357,13 +340,13 @@ export function HitmanClaimsDrawer({
                     key={`report-${report.victim_player_id}`}
                     className="p-4 bg-gray-800 rounded-lg border border-orange-500/30"
                   >
-                    {/* Type badge */}
+                    {/* Type badge and projected KO info */}
                     <div className="flex items-center gap-2 mb-2">
                       <span className="text-[10px] uppercase tracking-wider text-orange-400 bg-orange-500/20 px-1.5 py-0.5 rounded font-medium">
                         Report
                       </span>
-                      <span className="text-xs text-gray-500">
-                        by {report.reporter_name || "Player"}
+                      <span className="text-xs text-orange-400 font-medium">
+                        KO#{report.projected_ko_position} | {report.projected_placement}
                       </span>
                     </div>
 
@@ -379,7 +362,7 @@ export function HitmanClaimsDrawer({
                         </span>
                       </div>
                       <div className="mt-1 text-xs text-gray-500">
-                        {formatRelativeTime(report.reported_at)}
+                        by {report.reporter_name || "Player"}
                       </div>
                     </div>
 

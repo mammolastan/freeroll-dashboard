@@ -561,8 +561,8 @@ export default function TournamentEntryPage() {
         />
       )}
 
-      {/* Hitman Claims & Reports - Global Overlay (appears on all screens) */}
-      {currentDraft && (
+      {/* Hitman Claims & Reports - Global Overlay (appears on admin screens 1-6, not on tournament selection) */}
+      {currentDraft && currentView === "entry" && (
         <>
           <HitmanClaimsButton
             pendingCount={pendingClaimsCount + pendingReportsCount}

@@ -13,6 +13,7 @@ interface PendingClaim {
   claimer_uid: string;
   claimer_name: string;
   claimed_at: string;
+  placement: string | null;
 }
 
 export async function GET(
@@ -42,6 +43,14 @@ export async function GET(
       );
     }
 
+    // Get total player count for placement calculations
+    const statsResult = await prisma.$queryRaw<RawQueryResult[]>`
+      SELECT COUNT(*) as total_players
+      FROM tournament_draft_players
+      WHERE tournament_draft_id = ${tournamentId}
+    `;
+    const totalPlayers = Number(statsResult[0]?.total_players || 0);
+
     // Get all pending claims
     const pendingClaims = await prisma.$queryRaw<RawQueryResult[]>`
       SELECT
@@ -60,24 +69,38 @@ export async function GET(
       ORDER BY hitman_claimed_at ASC
     `;
 
-    const claims: PendingClaim[] = pendingClaims.map((row) => ({
-      knockout_player_id: Number(row.knockout_player_id),
-      eliminated_player_name: row.player_nickname
-        ? String(row.player_nickname)
-        : String(row.player_name),
-      eliminated_player_uid: row.player_uid ? String(row.player_uid) : null,
-      ko_position: row.ko_position ? Number(row.ko_position) : null,
-      knockedout_at:
-        row.knockedout_at instanceof Date
-          ? row.knockedout_at.toISOString()
-          : String(row.knockedout_at),
-      claimer_uid: String(row.hitman_claim_uid),
-      claimer_name: String(row.hitman_claim_name),
-      claimed_at:
-        row.hitman_claimed_at instanceof Date
-          ? row.hitman_claimed_at.toISOString()
-          : String(row.hitman_claimed_at),
-    }));
+    // Helper to format placement with ordinal suffix
+    function formatPlacement(n: number): string {
+      const s = ["th", "st", "nd", "rd"];
+      const v = n % 100;
+      return n + (s[(v - 20) % 10] || s[v] || s[0]) + " place";
+    }
+
+    const claims: PendingClaim[] = pendingClaims.map((row) => {
+      const koPosition = row.ko_position ? Number(row.ko_position) : null;
+      // Placement = total_players - ko_position + 1
+      const placement = koPosition ? totalPlayers - koPosition + 1 : null;
+
+      return {
+        knockout_player_id: Number(row.knockout_player_id),
+        eliminated_player_name: row.player_nickname
+          ? String(row.player_nickname)
+          : String(row.player_name),
+        eliminated_player_uid: row.player_uid ? String(row.player_uid) : null,
+        ko_position: koPosition,
+        knockedout_at:
+          row.knockedout_at instanceof Date
+            ? row.knockedout_at.toISOString()
+            : String(row.knockedout_at),
+        claimer_uid: String(row.hitman_claim_uid),
+        claimer_name: String(row.hitman_claim_name),
+        claimed_at:
+          row.hitman_claimed_at instanceof Date
+            ? row.hitman_claimed_at.toISOString()
+            : String(row.hitman_claimed_at),
+        placement: placement ? formatPlacement(placement) : null,
+      };
+    });
 
     return NextResponse.json({ claims });
   } catch (error) {
