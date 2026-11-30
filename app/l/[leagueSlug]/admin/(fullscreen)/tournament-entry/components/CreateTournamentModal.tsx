@@ -5,7 +5,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Plus, Check, ChevronDown } from "lucide-react";
-import type { VenueOption, LeagueAdmin, CompetitionPeriod } from "../types";
+import type { VenueOption, LeagueAdmin, CompetitionPeriod, TournamentDraft } from "../types";
 
 interface NewTournamentData {
   tournament_date: string;
@@ -23,7 +23,7 @@ interface NewTournamentData {
 interface CreateTournamentModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onTournamentCreated: () => void;
+  onTournamentCreated: (tournament: TournamentDraft) => void;
   leagueGameDefaults: {
     allowChat: boolean;
     allowSelfCheckIn: boolean;
@@ -243,6 +243,8 @@ export function CreateTournamentModal({
         throw new Error(error.error || "Failed to create tournament");
       }
 
+      const tournament = await response.json();
+
       // Reset form
       setNewTournament({
         tournament_date: getTodayDateString(),
@@ -257,7 +259,7 @@ export function CreateTournamentModal({
         allow_self_checkin: leagueGameDefaults.allowSelfCheckIn,
       });
       setShowGameOptions(false);
-      onTournamentCreated();
+      onTournamentCreated(tournament);
       onClose();
     } catch (error) {
       console.error("Error creating tournament:", error);

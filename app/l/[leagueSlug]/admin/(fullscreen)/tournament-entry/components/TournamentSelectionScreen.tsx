@@ -237,9 +237,9 @@ export function TournamentSelectionScreen({
     onSelectTournament(tournament);
   };
 
-  // Handle tournament created
-  const handleTournamentCreated = () => {
-    loadTournaments();
+  // Handle tournament created - auto-navigate to the new tournament
+  const handleTournamentCreated = (tournament: TournamentDraft) => {
+    onSelectTournament(tournament);
   };
 
   return (
