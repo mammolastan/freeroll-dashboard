@@ -124,14 +124,32 @@ export function CreateTournamentModal({
     }
   }, [leagueSlug]);
 
-  // Load competition periods
-  const loadPeriods = useCallback(async () => {
+  // Load competition periods and auto-select matching ones
+  const loadPeriods = useCallback(async (tournamentDate: string) => {
     setPeriodsLoading(true);
     try {
       const response = await fetch(`/api/competition-periods?league_id=${leagueId}`);
       if (response.ok) {
         const data = await response.json();
-        setAvailablePeriods(data.periods || []);
+        const periods = data.periods || [];
+        setAvailablePeriods(periods);
+
+        // Auto-select periods that cover the tournament date
+        if (tournamentDate) {
+          const tournamentDateObj = new Date(tournamentDate);
+          const matchingPeriodIds = periods
+            .filter((period: CompetitionPeriod) => {
+              const startDate = new Date(period.start_date);
+              const endDate = new Date(period.end_date);
+              return tournamentDateObj >= startDate && tournamentDateObj <= endDate;
+            })
+            .map((period: CompetitionPeriod) => period.id);
+
+          setNewTournament((prev) => ({
+            ...prev,
+            period_ids: matchingPeriodIds,
+          }));
+        }
       }
     } catch (error) {
       console.error("Error loading periods:", error);
@@ -143,16 +161,17 @@ export function CreateTournamentModal({
   // Load data when modal opens
   useEffect(() => {
     if (isOpen) {
+      const todayDate = getTodayDateString();
       loadVenues();
       loadLeagueAdmins();
-      loadPeriods();
+      loadPeriods(todayDate);
 
       // Set default TD to current user
       const currentUserUid = session?.user?.uid;
       const currentUserName = session?.user?.nickname || session?.user?.name || "";
       setNewTournament((prev) => ({
         ...prev,
-        tournament_date: getTodayDateString(),
+        tournament_date: todayDate,
         tournament_director_uid: currentUserUid || null,
         director_name: currentUserName,
         allow_chat: leagueGameDefaults.allowChat,
@@ -160,6 +179,34 @@ export function CreateTournamentModal({
       }));
     }
   }, [isOpen, loadVenues, loadLeagueAdmins, loadPeriods, session?.user?.uid, session?.user?.nickname, session?.user?.name, leagueGameDefaults]);
+
+  // Auto-select periods that cover a given date
+  const autoSelectMatchingPeriods = useCallback((date: string) => {
+    if (!date || availablePeriods.length === 0) return;
+
+    const dateObj = new Date(date);
+    const matchingPeriodIds = availablePeriods
+      .filter((period) => {
+        const startDate = new Date(period.start_date);
+        const endDate = new Date(period.end_date);
+        return dateObj >= startDate && dateObj <= endDate;
+      })
+      .map((period) => period.id);
+
+    setNewTournament((prev) => ({
+      ...prev,
+      period_ids: matchingPeriodIds,
+    }));
+  }, [availablePeriods]);
+
+  // Handle date change - auto-select matching periods
+  const handleDateChange = (newDate: string) => {
+    setNewTournament((prev) => ({
+      ...prev,
+      tournament_date: newDate,
+    }));
+    autoSelectMatchingPeriods(newDate);
+  };
 
   // Handle venue selection
   const handleVenueSelect = (venueId: number) => {
@@ -599,12 +646,7 @@ export function CreateTournamentModal({
                 <input
                   type="date"
                   value={newTournament.tournament_date}
-                  onChange={(e) =>
-                    setNewTournament({
-                      ...newTournament,
-                      tournament_date: e.target.value,
-                    })
-                  }
+                  onChange={(e) => handleDateChange(e.target.value)}
                   className="w-full px-3 py-2 border rounded text-black"
                   required
                 />
