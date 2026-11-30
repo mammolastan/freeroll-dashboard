@@ -47,7 +47,7 @@ export async function GET(request: NextRequest) {
       LEFT JOIN tournament_draft_players tdp ON td.id = tdp.tournament_draft_id
       WHERE td.league_id = ${leagueId}
       GROUP BY td.id
-      ORDER BY td.tournament_date DESC, td.updated_at DESC
+      ORDER BY td.tournament_date DESC, td.tournament_time DESC, td.id DESC
     `;
 
     // Serialize BigInt values and time

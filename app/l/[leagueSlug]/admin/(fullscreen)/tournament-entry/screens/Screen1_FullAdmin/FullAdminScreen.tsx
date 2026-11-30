@@ -1,4 +1,5 @@
 // app/admin/tournament-entry/screens/Screen1_FullAdmin/FullAdminScreen.tsx
+// Simplified: Entry view only (tournament selection is now handled by TournamentSelectionScreen)
 
 "use client";
 
@@ -12,12 +13,7 @@ import React, {
 import { useSession } from "next-auth/react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import {
-  Users,
   Trophy,
-  Calendar,
-  MapPin,
-  User,
-  Plus,
   ArrowLeft,
   Check,
   X,
@@ -25,9 +21,6 @@ import {
   Download,
   QrCode,
   History,
-  Play,
-  Pause,
-  Clock,
 } from "lucide-react";
 import { formatGameDate, formatTime } from "@/lib/utils";
 import { QRCodeModal } from "../../QRCodeModal";
@@ -53,169 +46,44 @@ import { useSortedPlayerList } from "./hooks/useSortedPlayerList";
 import { usePeriodManager } from "./hooks/usePeriodManager";
 import { useHitmanManager } from "./hooks/useHitmanManager";
 import { calculateKoPositions } from "../../utils/koPositionUtils";
-import styles from "./FullAdminScreen.module.css";
-
-interface TournamentDraft {
-  id: number;
-  tournament_date: string;
-  tournament_time?: string;
-  director_name: string;
-  tournament_director_uid?: string | null;
-  title?: string | null;
-  venue: string | null;
-  venue_id: number | null;
-  start_points: number;
-  status: "in_progress" | "finalized" | "integrated";
-  created_at: string;
-  updated_at: string;
-  player_count: number;
-  remaining_players?: number;
-  blind_schedule?: string;
-  custom_blind_levels?: string | null;
-  period_ids?: string | null;
-  allow_chat?: boolean | null;
-  allow_self_checkin?: boolean | null;
-  game_uid?: string | null;
-  // Timer fields
-  timer_current_level?: number | null;
-  timer_remaining_seconds?: number | null;
-  timer_is_running?: boolean | null;
-  timer_is_paused?: boolean | null;
-  timer_last_updated?: string | null;
-  // Blind levels JSON from blind_schedules table
-  blind_levels_json?: string | null;
-}
-
-interface VenueOption {
-  id: number;
-  name: string;
-}
-
-interface PlayerSearchResult {
-  Name: string;
-  UID: string;
-  nickname: string | null;
-  TotalGames?: number;
-  TotalPoints?: number;
-}
-
-interface Player {
-  id: number;
-  player_name: string;
-  player_uid: string | null;
-  is_new_player: boolean;
-  hitman_name: string | null;
-  ko_position: number | null;
-  placement: number | null;
-  added_by?: "admin" | "self_checkin";
-  checked_in_at?: string;
-  player_nickname?: string | null;
-  knockedout_at?: string | null;
-}
-
+import type { TournamentDraft, Player, LeagueAdmin, LeagueSchedule, PlayerSearchResult } from "../../types";
 
 interface FullAdminScreenProps {
-  currentView: "welcome" | "entry";
-  setCurrentView: (view: "welcome" | "entry") => void;
-  currentDraft: TournamentDraft | null;
+  currentDraft: TournamentDraft;
   players: Player[];
   onDraftChange: (draft: TournamentDraft | null) => void;
+  onBackToSelection: () => void;
   onDataChange: () => void;
   currentScreen: ScreenNumber;
   onScreenChange: (screen: ScreenNumber) => void;
-  // Hitman claims props (managed by parent)
   pendingClaimsCount?: number;
   onOpenClaimsDrawer?: () => void;
 }
 
 export function FullAdminScreen({
-  currentView,
-  setCurrentView,
   currentDraft: currentDraftProp,
   players,
   onDraftChange,
+  onBackToSelection,
   onDataChange,
   currentScreen,
   onScreenChange,
   pendingClaimsCount: pendingClaimsCountProp = 0,
   onOpenClaimsDrawer,
 }: FullAdminScreenProps) {
-  // Authentication is now handled by middleware - if we reach this page, user is an admin
   const { data: session } = useSession();
   const leagueId = session?.user?.leagueId ?? 1;
 
-  // Tournament management
-  const [tournaments, setTournaments] = useState<TournamentDraft[]>([]);
-  const [currentDraft, setCurrentDraft] = useState<TournamentDraft | null>(
-    currentDraftProp,
-  );
-  const [loadingTournaments, setLoadingTournaments] = useState(false);
+  // Tournament management (currentDraft is always defined for this component)
+  const [currentDraft, setCurrentDraft] = useState<TournamentDraft>(currentDraftProp);
   const [showIntegrationPreview, setShowIntegrationPreview] = useState(false);
-  const [displayCount, setDisplayCount] = useState(8);
-  const [showLoadMore, setShowLoadMore] = useState(false);
   const [isReverting, setIsReverting] = useState(false);
 
-  // Calculate players remaining from the shared players prop (consistent with other screens)
+  // Calculate players remaining from the shared players prop
   const playersRemaining = players.filter(p => p.ko_position === null).length;
 
   // Action History state
   const [showActionHistory, setShowActionHistory] = useState(false);
-
-  // Poll for tournament data every 30 seconds when there are in_progress tournaments
-  // (Timer state in DB only updates every ~30 seconds from Socket.IO server)
-  useEffect(() => {
-    const hasInProgressTournament = tournaments.some(t => t.status === "in_progress");
-    if (!hasInProgressTournament) return;
-
-    const pollInterval = setInterval(async () => {
-      try {
-        const response = await fetch("/api/tournament-drafts");
-        if (response.ok) {
-          setTournaments(await response.json());
-        }
-      } catch (error) {
-        console.error("Error polling tournaments:", error);
-      }
-    }, 30000);
-
-    return () => clearInterval(pollInterval);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournaments.length]);
-
-  // Format seconds as MM:SS
-  const formatTimerDisplay = (seconds: number): string => {
-    const mins = Math.floor(seconds / 60);
-    const secs = seconds % 60;
-    return `${mins}:${secs.toString().padStart(2, "0")}`;
-  };
-
-  // Get current blind level info from JSON
-  const getCurrentBlinds = (tournament: TournamentDraft): { smallBlind: number; bigBlind: number } | null => {
-    if (!tournament.blind_levels_json || !tournament.timer_current_level) return null;
-    try {
-      const levels = JSON.parse(tournament.blind_levels_json) as Array<{ level: number; smallBlind: number; bigBlind: number; isbreak?: boolean }>;
-      const currentLevel = levels.find(l => l.level === tournament.timer_current_level);
-      if (currentLevel && !currentLevel.isbreak) {
-        return { smallBlind: currentLevel.smallBlind, bigBlind: currentLevel.bigBlind };
-      }
-      return null;
-    } catch {
-      return null;
-    }
-  };
-
-  // Handle timer pause/resume from card
-  const handleCardTimerToggle = (tournamentId: number, isPaused: boolean) => {
-    if (isPaused) {
-      socket.emit("timer:resume", { tournamentId });
-    } else {
-      socket.emit("timer:pause", { tournamentId });
-    }
-    // Refresh tournaments after a short delay to get updated state
-    setTimeout(() => {
-      loadTournaments();
-    }, 500);
-  };
 
   // Refs for functions that are defined later but needed in early hooks
   const clearHitmanSearchValuesRef = useRef<() => void>(() => {});
@@ -232,74 +100,29 @@ export function FullAdminScreen({
   } = useTDActionHistory(actionLogGameUid, {
     onUndoSuccess: (description) => {
       setToast({ message: description, type: "success" });
-      // Clear local UI state that might be stale after undo
       clearHitmanSearchValuesRef.current();
       clearOptimisticUpdates();
-      onDataChange(); // Refresh player data after undo
+      onDataChange();
     },
     onUndoError: (reason) => {
       setToast({ message: `Undo failed: ${reason}`, type: "warning" });
     },
   });
 
-  // New tournament modal
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [showGameOptions, setShowGameOptions] = useState(false);
-
-  // League game defaults (fetched from config)
+  // League game defaults
   const [leagueGameDefaults, setLeagueGameDefaults] = useState({
     allowChat: true,
     allowSelfCheckIn: true,
   });
 
-  const [newTournament, setNewTournament] = useState({
-    tournament_date: "",
-    tournament_time: "",
-    director_name: "",
-    tournament_director_uid: null as string | null,
-    title: "",
-    venue_id: null as number | null,
-    start_points: 0,
-    period_ids: [] as number[],
-    allow_chat: true, // Will be set from league defaults on load
-    allow_self_checkin: true, // Will be set from league defaults on load
-  });
-
   // League admins for TD dropdown
-  interface LeagueAdmin {
-    id: number;
-    playerUid: string;
-    role: "owner" | "admin";
-    firstName: string | null;
-    lastName: string | null;
-    nickname: string | null;
-  }
   const [leagueAdmins, setLeagueAdmins] = useState<LeagueAdmin[]>([]);
   const [loadingAdmins, setLoadingAdmins] = useState(false);
-  const [showTDDropdown, setShowTDDropdown] = useState(false);
   const [showEntryTDDropdown, setShowEntryTDDropdown] = useState(false);
 
-  // Helper to get director display name with nickname
-  const getDirectorDisplayName = (tournament: TournamentDraft): string => {
-    if (!tournament.tournament_director_uid) {
-      return tournament.director_name || "No director";
-    }
-    const admin = leagueAdmins.find(a => a.playerUid === tournament.tournament_director_uid);
-    if (!admin) {
-      return tournament.director_name || "No director";
-    }
-    const fullName = `${admin.firstName || ""} ${admin.lastName || ""}`.trim();
-    if (admin.nickname && fullName) {
-      return `${fullName} (${admin.nickname})`;
-    }
-    return admin.nickname || fullName || tournament.director_name || "No director";
-  };
-
-  // Player management (using props from parent)
+  // Player management
   const [newPlayerName, setNewPlayerName] = useState("");
-  const [playerSearchResults, setPlayerSearchResults] = useState<
-    PlayerSearchResult[]
-  >([]);
+  const [playerSearchResults, setPlayerSearchResults] = useState<PlayerSearchResult[]>([]);
   const [showPlayerDropdown, setShowPlayerDropdown] = useState(false);
   const [isSearching, setIsSearching] = useState(false);
   const [isIntegrating, setIsIntegrating] = useState(false);
@@ -310,17 +133,9 @@ export function FullAdminScreen({
 
   // Blind schedule edit modal
   const [showBlindEditModal, setShowBlindEditModal] = useState(false);
-  // Track current timer level for locking past blind levels in edit modal
   const [currentTimerLevel, setCurrentTimerLevel] = useState(1);
 
   // League blind schedules from API
-  interface LeagueSchedule {
-    id: number;
-    name: string;
-    description: string;
-    levels: BlindLevel[];
-    isSystem: boolean;
-  }
   const [leagueSchedules, setLeagueSchedules] = useState<LeagueSchedule[]>([]);
 
   // Refs
@@ -337,10 +152,7 @@ export function FullAdminScreen({
     playerName: string;
   } | null>(null);
 
-  // Venue management
-  const [venues, setVenues] = useState<VenueOption[]>([]);
-
-  // Toast notification state for auto-calculations
+  // Toast notification state
   const [toast, setToast] = useState<{
     message: string;
     type: "info" | "success" | "warning";
@@ -365,17 +177,10 @@ export function FullAdminScreen({
         if (res.ok) {
           const data = await res.json();
           if (data.gameDefaults) {
-            const defaults = {
+            setLeagueGameDefaults({
               allowChat: data.gameDefaults.allowChat ?? true,
               allowSelfCheckIn: data.gameDefaults.allowSelfCheckIn ?? true,
-            };
-            setLeagueGameDefaults(defaults);
-            // Update newTournament with league defaults
-            setNewTournament((prev) => ({
-              ...prev,
-              allow_chat: defaults.allowChat,
-              allow_self_checkin: defaults.allowSelfCheckIn,
-            }));
+            });
           }
         }
       } catch (err) {
@@ -395,7 +200,9 @@ export function FullAdminScreen({
   // Wrapper to update local state and notify parent
   const updateCurrentDraft = useCallback(
     (draft: TournamentDraft | null) => {
-      setCurrentDraft(draft);
+      if (draft) {
+        setCurrentDraft(draft);
+      }
       onDraftChange(draft);
     },
     [onDraftChange],
@@ -406,15 +213,10 @@ export function FullAdminScreen({
     leagueId,
     currentDraftId: currentDraft?.id ?? null,
     currentDraftPeriodIds: currentDraft?.period_ids ?? null,
-    currentView,
-    showCreateModal,
-    tournamentDate: newTournament.tournament_date,
-    onNewTournamentPeriodIdsChange: useCallback((periodIds: number[]) => {
-      setNewTournament((prev) => ({
-        ...prev,
-        period_ids: [...prev.period_ids, ...periodIds],
-      }));
-    }, []),
+    currentView: "entry",
+    showCreateModal: false,
+    tournamentDate: currentDraft?.tournament_date ?? "",
+    onNewTournamentPeriodIdsChange: useCallback(() => {}, []),
     onDraftUpdated: useCallback(
       (draft: unknown) => {
         updateCurrentDraft(draft as TournamentDraft);
@@ -431,26 +233,16 @@ export function FullAdminScreen({
     draftPeriodIds,
     setDraftPeriodIds,
     savingPeriods,
-    showNewPeriodModal,
-    setShowNewPeriodModal,
-    newPeriod,
-    setNewPeriod,
-    savingNewPeriod,
     savePeriods,
-    createNewPeriod,
-    prefillCurrentMonth,
-    prefillCurrentQuarter,
   } = periodManager;
 
   // Socket.IO connection for real-time updates
   useEffect(() => {
     if (currentDraft) {
       socket.emit("joinRoom", currentDraft.id.toString());
-      // Request timer sync to get current level
       socket.emit("timer:requestSync", { tournamentId: currentDraft.id });
     }
 
-    // Listen for timer updates to track current level
     const handleTimerUpdate = (state: {
       tournamentId: number;
       currentLevel: number;
@@ -502,177 +294,74 @@ export function FullAdminScreen({
     loadBlindSchedules();
   }, [loadBlindSchedules]);
 
-  const [showVenueDropdown, setShowVenueDropdown] = useState(false);
-  const [loadingVenues, setLoadingVenues] = useState(false);
-
-  // checkin
+  // Check-in state
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
   const [checkInUrl, setCheckInUrl] = useState<string>("");
   const [showQRCode, setShowQRCode] = useState(false);
   const [generatingQR, setGeneratingQR] = useState(false);
 
-  // Load tournaments list
-  const loadTournaments = useCallback(async () => {
-    setLoadingTournaments(true);
-    try {
-      const response = await fetch("/api/tournament-drafts");
-      if (!response.ok) throw new Error("Failed to load tournaments");
+  // Debounce ref for tournament metadata field updates
+  const tournamentFieldTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const pendingTournamentFieldsRef = useRef<Record<string, string | number | boolean | null>>({});
+  const currentDraftForFieldsRef = useRef(currentDraft);
+  currentDraftForFieldsRef.current = currentDraft;
 
-      const data = await response.json();
-      setTournaments(data);
-      resetDisplayCount();
-    } catch (error) {
-      console.error("Error loading tournaments:", error);
-      alert("Failed to load tournaments");
-    } finally {
-      setLoadingTournaments(false);
-    }
-  }, []);
-
-  const createTournament = async () => {
-    if (!newTournament.tournament_date || !newTournament.venue_id) {
-      alert("Date and venue are required");
-      return;
-    }
-
-    try {
-      const response = await fetch("/api/tournament-drafts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(newTournament),
-      });
-
-      if (!response.ok) {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to create tournament");
-      }
-
-      const tournament = await response.json();
-      updateCurrentDraft(tournament);
-      setCurrentView("entry");
-      setShowCreateModal(false);
-      setNewTournament({
-        tournament_date: getTodayDateString(),
-        tournament_time: "",
-        director_name: "",
-        tournament_director_uid: null,
-        title: "",
-        venue_id: null,
-        start_points: 0,
-        period_ids: [],
-        allow_chat: leagueGameDefaults.allowChat,
-        allow_self_checkin: leagueGameDefaults.allowSelfCheckIn,
-      });
-      setShowGameOptions(false);
-
-      // Refresh tournaments list
-      loadTournaments();
-    } catch (error) {
-      console.error("Error creating tournament:", error);
-      alert(
-        `Failed to create tournament: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
-    }
-  };
-
-  // Select existing tournament
-  const selectTournament = async (tournament: TournamentDraft) => {
-    clearTournamentState();
-    updateCurrentDraft(tournament);
-    setCurrentView("entry");
-    // Players will be loaded by parent via onDraftChange
-  };
-
-  const deleteTournament = async (
-    tournamentId: number,
-    tournamentName: string,
+  // Update tournament field with debounced API call
+  const updateTournamentField = (
+    field: string,
+    value: string | number | boolean | null,
   ) => {
-    if (
-      !confirm(
-        `Are you sure you want to delete the tournament "${tournamentName}"?\n\nThis will permanently delete the tournament and all its players. This action cannot be undone.`,
-      )
-    ) {
-      return;
+    if (!currentDraft || currentDraft.status === "integrated") return;
+
+    updateCurrentDraft({ ...currentDraft, [field]: value });
+    pendingTournamentFieldsRef.current[field] = value;
+
+    if (tournamentFieldTimeoutRef.current) {
+      clearTimeout(tournamentFieldTimeoutRef.current);
     }
 
-    try {
-      const response = await fetch(`/api/tournament-drafts/${tournamentId}`, {
-        method: "DELETE",
-      });
+    tournamentFieldTimeoutRef.current = setTimeout(async () => {
+      const draft = currentDraftForFieldsRef.current;
+      if (!draft) return;
 
-      if (response.ok) {
-        // Remove tournament from local state
-        setTournaments(tournaments.filter((t) => t.id !== tournamentId));
-        alert("Tournament deleted successfully");
-      } else {
-        const error = await response.json();
-        throw new Error(error.error || "Failed to delete tournament");
+      const pending = pendingTournamentFieldsRef.current;
+      const rawDate = (pending.tournament_date ?? draft.tournament_date) as string;
+      const formattedDate = rawDate ? rawDate.split("T")[0] : "";
+      const updateData = {
+        tournament_name: "",
+        tournament_date: formattedDate,
+        tournament_time: pending.tournament_time ?? draft.tournament_time,
+        director_name: pending.director_name ?? draft.director_name,
+        title: pending.title ?? draft.title,
+        venue_id: pending.venue_id ?? draft.venue_id,
+        start_points: pending.start_points ?? draft.start_points,
+        allow_chat: pending.allow_chat ?? draft.allow_chat,
+        allow_self_checkin: pending.allow_self_checkin ?? draft.allow_self_checkin,
+      };
+
+      pendingTournamentFieldsRef.current = {};
+
+      try {
+        const response = await fetch(
+          `/api/tournament-drafts/${draft.id}`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(updateData),
+          },
+        );
+
+        if (!response.ok) {
+          const errorText = await response.text();
+          console.error("Failed to update tournament field:", errorText);
+        }
+      } catch (error) {
+        console.error("Error updating tournament:", error);
       }
-    } catch (error) {
-      console.error("Error deleting tournament:", error);
-      alert(
-        `Failed to delete tournament: ${error instanceof Error ? error.message : "Unknown error"}`,
-      );
-    }
+    }, 500);
   };
 
-  // Load more tournaments handler
-  const handleLoadMore = () => {
-    setDisplayCount((prev) => prev + 8);
-  };
-
-  // Reset display count when tournaments change
-  const resetDisplayCount = () => {
-    setDisplayCount(8);
-  };
-
-  // Format today's date for input field (YYYY-MM-DD) using local timezone
-  const getTodayDateString = () => {
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    return `${year}-${month}-${day}`;
-  };
-
-  // Load venues from API (active venues only for create modal; league from session)
-  const loadVenues = async () => {
-    setLoadingVenues(true);
-    try {
-      const fullResponse = await fetch(
-        `/api/venues/current-league?activeOnly=true`,
-      );
-      if (fullResponse.ok) {
-        const data = await fullResponse.json();
-        setVenues(data.venues || []);
-      } else {
-        setVenues([]);
-      }
-    } catch (error) {
-      console.error("Error loading venues:", error);
-      setVenues([]);
-    } finally {
-      setLoadingVenues(false);
-    }
-  };
-
-  // Handle venue selection
-  const handleVenueSelect = (venueId: number) => {
-    setNewTournament({
-      ...newTournament,
-      venue_id: venueId,
-    });
-    setShowVenueDropdown(false);
-  };
-
-  // Get selected venue name for display
-  const getSelectedVenueName = (): string => {
-    if (!newTournament.venue_id) return "";
-    const venue = venues.find((v) => v.id === newTournament.venue_id);
-    return venue?.name || "";
-  };
-
-  // Update tournament director (both name and UID)
+  // Update tournament director
   const updateTournamentDirector = async (admin: {
     playerUid: string;
     displayName: string;
@@ -716,102 +405,22 @@ export function FullAdminScreen({
     }
   };
 
-  // Debounce ref for tournament metadata field updates (separate from player updates)
-  const tournamentFieldTimeoutRef = useRef<NodeJS.Timeout | null>(null);
-  const pendingTournamentFieldsRef = useRef<Record<string, string | number | boolean | null>>({});
-  const currentDraftForFieldsRef = useRef(currentDraft);
-  currentDraftForFieldsRef.current = currentDraft;
-
-  // Update tournament field with debounced API call
-  const updateTournamentField = (
-    field: string,
-    value: string | number | boolean | null,
-  ) => {
-    if (!currentDraft || currentDraft.status === "integrated") return;
-
-    // Immediately update local state for responsive UI
-    updateCurrentDraft({ ...currentDraft, [field]: value });
-
-    // Track pending update
-    pendingTournamentFieldsRef.current[field] = value;
-
-    // Clear existing timeout
-    if (tournamentFieldTimeoutRef.current) {
-      clearTimeout(tournamentFieldTimeoutRef.current);
-    }
-
-    // Debounce API call (500ms after last keystroke)
-    tournamentFieldTimeoutRef.current = setTimeout(async () => {
-      const draft = currentDraftForFieldsRef.current;
-      if (!draft) return;
-
-      const pending = pendingTournamentFieldsRef.current;
-
-      // Build update data with all pending changes
-      // Format tournament_date as YYYY-MM-DD (strip any ISO timestamp suffix)
-      const rawDate = (pending.tournament_date ?? draft.tournament_date) as string;
-      const formattedDate = rawDate ? rawDate.split("T")[0] : "";
-      const updateData = {
-        tournament_name: "",
-        tournament_date: formattedDate,
-        tournament_time: pending.tournament_time ?? draft.tournament_time,
-        director_name: pending.director_name ?? draft.director_name,
-        title: pending.title ?? draft.title,
-        venue_id: pending.venue_id ?? draft.venue_id,
-        start_points: pending.start_points ?? draft.start_points,
-        allow_chat: pending.allow_chat ?? draft.allow_chat,
-        allow_self_checkin: pending.allow_self_checkin ?? draft.allow_self_checkin,
-      };
-
-      // Clear pending updates
-      pendingTournamentFieldsRef.current = {};
-
-      try {
-        const response = await fetch(
-          `/api/tournament-drafts/${draft.id}`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(updateData),
-          },
-        );
-
-        if (!response.ok) {
-          const errorText = await response.text();
-          console.error("Failed to update tournament field:", errorText);
-        }
-      } catch (error) {
-        console.error("Error updating tournament:", error);
-      }
-    }, 500);
-  };
-
-  // Format date for input field (convert from ISO to YYYY-MM-DD)
+  // Format date for input field
   const formatDateForInput = (isoDate: string) => {
     if (!isoDate) return "";
     return isoDate.split("T")[0];
   };
 
+  // Clear tournament state and go back to selection
   const clearTournamentState = () => {
-    // Clear tournament data
-    updateCurrentDraft(null);
-    // Players will be cleared by parent via onDraftChange
-
-    // Clear player input/search states
     setNewPlayerName("");
     setPlayerSearchResults([]);
     setShowPlayerDropdown(false);
     setIsSearching(false);
-
-    // Clear hitman search states
     clearHitmanSearchValuesRef.current();
-
-    // Clear integration/UI states
     setShowIntegrationPreview(false);
     setIsIntegrating(false);
     setIsReverting(false);
-
-    // Clear check-in related states
     setLastUpdated(new Date());
     setCheckInUrl("");
     setShowQRCode(false);
@@ -875,12 +484,10 @@ export function FullAdminScreen({
       );
 
       if (response.ok) {
-        // Trigger parent to reload player data
         onDataChangeRef.current();
         setNewPlayerName("");
         setShowPlayerDropdown(false);
 
-        // Focus back to the input field
         setTimeout(() => {
           const inputField = document.getElementById(
             "player-search-input",
@@ -895,7 +502,7 @@ export function FullAdminScreen({
     }
   };
 
-  //  updatePlayer with debounce and batching
+  // Update player with debounce and batching
   const updatePlayer = useCallback(
     async (playerId: number, field: string, value: string | number | null) => {
       try {
@@ -905,14 +512,12 @@ export function FullAdminScreen({
           return;
         }
 
-        // Track only the fields that are changing (not the entire player object)
         const fieldsToUpdate: Record<string, string | number | null> = {
           [field]: value,
         };
 
-        // Auto-assign KO position when hitman is selected (IMPROVED VERSION)
+        // Auto-assign KO position when hitman is selected
         if (field === "hitman_name" && value) {
-          // Only auto-assign if player doesn't already have a KO position
           if (player.ko_position === null) {
             const usedKoPositions = players
               .filter((p) => p.ko_position !== null && p.id !== playerId)
@@ -923,51 +528,40 @@ export function FullAdminScreen({
             const nextKoPosition = maxKoPosition + 1;
             fieldsToUpdate.ko_position = nextKoPosition;
 
-            // Show toast notification with undo option
             setToast({
               message: `Auto-assigned KO position ${nextKoPosition} to ${player.player_name}`,
               type: "info",
               undoAction: () => {
-                // Undo the auto-assignment
                 updatePlayer(playerId, "ko_position", null);
                 setToast(null);
               },
             });
 
-            // Auto-hide toast after 5 seconds
             setTimeout(() => {
               setToast(null);
             }, 5000);
           }
         }
 
-        // DO NOT auto-clear KO position when hitman is removed
-        // This was causing unwanted data loss - users can manually clear if needed
-
-        // OPTIMISTIC UPDATE: Immediately update local state for instant visual feedback
+        // Optimistic update for hitman changes
         if (field === "hitman_name") {
           setOptimisticUpdate(playerId, {
             hitman_name: value as string | null,
-            // Set a temporary knockedout_at for visual styling (will be replaced by real server value)
             knockedout_at: value ? new Date().toISOString() : null,
-            // Include ko_position if we're auto-assigning it
             ...(fieldsToUpdate.ko_position !== undefined
               ? { ko_position: fieldsToUpdate.ko_position as number | null }
               : {}),
           });
         }
 
-        // KNOCKOUTS & KNOCKOUT CLEARS: Save immediately (no debouncing) for reliable cross-screen updates
-        // A knockout is when we're setting hitman_name AND auto-assigning ko_position
+        // Knockouts save immediately
         const isKnockout =
           field === "hitman_name" &&
           value &&
           fieldsToUpdate.ko_position !== undefined;
-        // A knockout clear is when we're setting ko_position to null
         const isKnockoutClear = field === "ko_position" && value === null;
 
         if (isKnockout || isKnockoutClear) {
-          // For knockout clears, also clear hitman_name and add optimistic update
           if (isKnockoutClear) {
             fieldsToUpdate.hitman_name = null;
             setOptimisticUpdate(playerId, {
@@ -975,11 +569,9 @@ export function FullAdminScreen({
               ko_position: null,
               knockedout_at: null,
             });
-            // Clear any pending updates for this player since we're saving immediately
             delete pendingUpdatesRef.current[playerId];
           }
 
-          // Save immediately - don't use debounce
           try {
             const response = await fetch(
               `/api/tournament-drafts/${currentDraft?.id}/players/batch`,
@@ -1014,7 +606,6 @@ export function FullAdminScreen({
               return;
             }
 
-            // Success - socket will broadcast the update to other screens
             await response.json();
           } catch (error) {
             console.error("Knockout save error:", error);
@@ -1026,28 +617,24 @@ export function FullAdminScreen({
             }
             onDataChangeRef.current();
           }
-          return; // Don't add to pending updates - already saved
+          return;
         }
 
-        // NON-KNOCKOUT UPDATES: Use debounced batching for efficiency
-        // Store only changed fields, merging with any existing pending updates
+        // Non-knockout updates use debounced batching
         pendingUpdatesRef.current[playerId] = {
           ...pendingUpdatesRef.current[playerId],
           ...fieldsToUpdate,
         };
 
-        // Clear existing global timeout
         if (globalUpdateTimeoutRef.current) {
           clearTimeout(globalUpdateTimeoutRef.current);
         }
 
-        // Set new global timeout to batch ALL pending updates
         globalUpdateTimeoutRef.current = setTimeout(async () => {
           const playersToUpdate = { ...pendingUpdatesRef.current };
           if (Object.keys(playersToUpdate).length === 0) return;
 
           try {
-            // Convert pending updates to array format for batch API
             const updateArray = Object.entries(playersToUpdate).map(
               ([playerIdStr, updatedData]) => ({
                 id: parseInt(playerIdStr),
@@ -1055,7 +642,6 @@ export function FullAdminScreen({
               }),
             );
 
-            // Send single batch request
             const response = await fetch(
               `/api/tournament-drafts/${currentDraft?.id}/players/batch`,
               {
@@ -1070,7 +656,6 @@ export function FullAdminScreen({
               },
             );
 
-            // ERROR HANDLING
             if (!response.ok) {
               let errorMessage = "Failed to save changes";
 
@@ -1088,7 +673,7 @@ export function FullAdminScreen({
               );
 
               if (currentDraft) {
-                await loadPlayersRef.current(currentDraft.id); // Use ref
+                await loadPlayersRef.current(currentDraft.id);
               }
               onDataChangeRef.current();
 
@@ -1096,11 +681,7 @@ export function FullAdminScreen({
               return;
             }
 
-            // ✅ SUCCESS PATH
             await response.json();
-
-            // Don't call onDataChange here - Socket.IO will handle real-time updates
-            // Calling it causes a flicker due to race condition between HTTP fetch and socket update
           } catch (error) {
             console.error("Batch update error:", error);
             alert(
@@ -1112,7 +693,6 @@ export function FullAdminScreen({
             }
             onDataChangeRef.current();
           } finally {
-            // Clean up
             pendingUpdatesRef.current = {};
             globalUpdateTimeoutRef.current = null;
           }
@@ -1131,7 +711,6 @@ export function FullAdminScreen({
     hitmanHighlightedIndex,
     getHitmanCandidates,
     selectHitman,
-    clearPlayerKnockout,
     handleCrosshairClick,
     handleHitmanSearchChange,
     handleHitmanFocus,
@@ -1144,23 +723,20 @@ export function FullAdminScreen({
     updatePlayer,
   });
 
-  // Update ref for undo functionality
   clearHitmanSearchValuesRef.current = clearHitmanSearchValues;
 
-  // Keep a ref to currentDraft for cleanup (closures in cleanup effects can be stale)
+  // Keep ref to currentDraft for cleanup
   const currentDraftRef = useRef(currentDraft);
   currentDraftRef.current = currentDraft;
 
-  // cleanup on component unmount - flush pending updates instead of discarding
+  // Cleanup on unmount - flush pending updates
   useEffect(() => {
     return () => {
-      // Clear pending timeout
       if (globalUpdateTimeoutRef.current) {
         clearTimeout(globalUpdateTimeoutRef.current);
         globalUpdateTimeoutRef.current = null;
       }
 
-      // Flush any pending updates before unmount (fire-and-forget)
       const pendingUpdates = pendingUpdatesRef.current;
       const draftId = currentDraftRef.current?.id;
 
@@ -1172,8 +748,6 @@ export function FullAdminScreen({
           }),
         );
 
-        // Use sendBeacon for reliable delivery during unmount
-        // Falls back to fetch if sendBeacon unavailable or fails
         const payload = JSON.stringify({ players: updateArray });
         const url = `/api/tournament-drafts/${draftId}/players/batch`;
 
@@ -1183,7 +757,6 @@ export function FullAdminScreen({
         );
 
         if (!sent) {
-          // Fallback: fire-and-forget fetch (less reliable but better than nothing)
           fetch(url, {
             method: "PUT",
             headers: {
@@ -1191,10 +764,8 @@ export function FullAdminScreen({
               "X-Admin-Screen": "FullAdmin",
             },
             body: payload,
-            keepalive: true, // Allows request to outlive the page
-          }).catch(() => {
-            // Silently ignore errors on unmount
-          });
+            keepalive: true,
+          }).catch(() => {});
         }
       }
 
@@ -1202,11 +773,10 @@ export function FullAdminScreen({
     };
   }, []);
 
-  // Auto-calculate KO positions to fix duplicates and gaps
+  // Auto-calculate KO positions
   const autoCalculateKOPositions = async () => {
     if (!currentDraft) return;
 
-    // Get all players with KO positions (knocked out players)
     const playersWithKO = players.filter((p) => p.ko_position !== null);
 
     if (playersWithKO.length === 0) {
@@ -1214,7 +784,6 @@ export function FullAdminScreen({
       return;
     }
 
-    // Confirm the action
     if (
       !confirm(
         `This will automatically reassign KO positions for ${playersWithKO.length} players to fix duplicates and gaps. Continue?`,
@@ -1224,35 +793,28 @@ export function FullAdminScreen({
     }
 
     try {
-      // Sort players by current KO position, then alphabetically by name for consistency
-      // This ensures a deterministic order when there are duplicates
       const sortedPlayers = [...playersWithKO].sort((a, b) => {
         if (a.ko_position === b.ko_position) {
-          // If KO positions are the same, sort alphabetically
           return a.player_name.localeCompare(b.player_name);
         }
         return (a.ko_position || 0) - (b.ko_position || 0);
       });
 
-      // Reassign KO positions sequentially starting from 1
       const updatePromises = sortedPlayers.map((player, index) => {
         const newKOPosition = index + 1;
 
-        // Only update if the position actually changed
         if (player.ko_position !== newKOPosition) {
           return updatePlayer(player.id, "ko_position", newKOPosition);
         }
         return Promise.resolve();
       });
 
-      // Wait for all updates to complete
       await Promise.all(updatePromises);
 
       alert(
         `Successfully reassigned KO positions for ${sortedPlayers.length} players.\nPositions are now sequential from 1 to ${sortedPlayers.length}.`,
       );
 
-      // Refresh the player data to ensure consistency
       if (currentDraft) {
         await loadPlayersRef.current(currentDraft.id);
       }
@@ -1276,7 +838,6 @@ export function FullAdminScreen({
       );
 
       if (response.ok) {
-        // Trigger parent to reload player data
         onDataChangeRef.current();
       }
     } catch (error) {
@@ -1296,8 +857,6 @@ export function FullAdminScreen({
         return;
       }
 
-      // Call API to move knockout - the server handles all timestamp calculations
-      // including shifting other players if they share the same timestamp
       const response = await fetch(
         `/api/tournament-drafts/${currentDraft?.id}/players/${playerId}/move-knockout`,
         {
@@ -1314,7 +873,6 @@ export function FullAdminScreen({
         throw new Error("Failed to move knockout");
       }
 
-      // Close modal and refresh data
       setMoveKnockoutModal(null);
       onDataChange();
     } catch (error) {
@@ -1335,7 +893,6 @@ export function FullAdminScreen({
   const integrateToMainSystem = async () => {
     if (!currentDraft) return;
 
-    // Validate before attempting integration
     const validation = validateTournamentForIntegration(players);
     if (!validation.canIntegrate) {
       alert(`Cannot integrate tournament:\n\n${validation.errors.join("\n")}`);
@@ -1367,9 +924,8 @@ export function FullAdminScreen({
           `Tournament integrated successfully!\n\nPlayers: ${result.playersIntegrated}\n\nPlacements calculated based on KO positions.`,
         );
 
-        // Refresh tournament data
-        loadTournaments();
-        setCurrentView("welcome");
+        clearTournamentState();
+        onBackToSelection();
       } else {
         const errorData = await response.json();
         alert(`Integration failed: ${errorData.details || errorData.error}`);
@@ -1382,14 +938,13 @@ export function FullAdminScreen({
     }
   };
 
-  // Reload players from parent
+  // Reload players
   const loadPlayersForTournament = async () => {
-    // Trigger parent to reload player data
     onDataChangeRef.current();
-    setLastUpdated(new Date()); // Track when data was last refreshed
+    setLastUpdated(new Date());
   };
 
-  // Generate QR code function
+  // Generate QR code
   const generateCheckInQR = async () => {
     if (!currentDraft) return;
 
@@ -1402,7 +957,7 @@ export function FullAdminScreen({
     setGeneratingQR(false);
   };
 
-  // 3. Keep refs updated
+  // Keep refs updated
   useEffect(() => {
     loadPlayersRef.current = loadPlayersForTournament;
   });
@@ -1411,22 +966,17 @@ export function FullAdminScreen({
     onDataChangeRef.current = onDataChange;
   });
 
-  // Refresh player data when entering entry view with a draft
-  // This ensures we get fresh data after navigating back from another screen
-  // (especially important when sendBeacon saved data during unmount)
-  // Small delay avoids race condition with parent's initial data load
+  // Refresh data on entry
   useEffect(() => {
-    if (currentDraft && currentView === "entry") {
+    if (currentDraft) {
       const timeoutId = setTimeout(() => {
         onDataChange();
       }, 100);
       return () => clearTimeout(timeoutId);
     }
-    // Using currentDraft?.id instead of currentDraft to avoid re-running when draft object changes but ID stays same
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [currentDraft?.id, currentView, onDataChange]);
+  }, [currentDraft?.id, onDataChange]);
 
-  //render player indicators
+  // Render player indicator
   const renderPlayerIndicator = (player: Player) => {
     if (player.added_by === "self_checkin") {
       return (
@@ -1438,8 +988,8 @@ export function FullAdminScreen({
     }
     return null;
   };
-  // Validation function for tournament integration readiness
 
+  // Revert integration
   const revertIntegration = async () => {
     if (!currentDraft || currentDraft.status !== "integrated") {
       alert("Cannot revert: Tournament is not integrated");
@@ -1448,16 +998,16 @@ export function FullAdminScreen({
 
     const confirmMessage = `⚠️ REVERT INTEGRATION ⚠️
 
-                    This will:
-                    • Delete all entries from the main database for this tournament
-                    • Remove any new players that were created (if they don't appear in other tournaments)
-                    • Restore the tournament to draft status for editing
-                    • Allow you to make changes and re-integrate
+This will:
+• Delete all entries from the main database for this tournament
+• Remove any new players that were created (if they don't appear in other tournaments)
+• Restore the tournament to draft status for editing
+• Allow you to make changes and re-integrate
 
-                    This action affects the main tournament database. Are you sure you want to proceed?
+This action affects the main tournament database. Are you sure you want to proceed?
 
-                    Tournament: ${currentDraft.venue} - ${currentDraft.tournament_date}
-                    Players: ${players.length}`;
+Tournament: ${currentDraft.venue} - ${currentDraft.tournament_date}
+Players: ${players.length}`;
 
     if (!confirm(confirmMessage)) {
       return;
@@ -1479,23 +1029,13 @@ export function FullAdminScreen({
 
         alert(`Integration reverted successfully!
 
-                    Deleted ${result.entriesDeleted} main database entries
-                    Removed ${result.newPlayersRemoved} new players
-                    Tournament restored to draft status
+Deleted ${result.entriesDeleted} main database entries
+Removed ${result.newPlayersRemoved} new players
+Tournament restored to draft status
 
-                    You can now edit the tournament and re-integrate when ready.`);
+You can now edit the tournament and re-integrate when ready.`);
 
-        // Refresh tournament data
-        await loadTournaments();
-
-        // Reload the current tournament to get updated status
-        const updatedDraft = tournaments.find((t) => t.id === currentDraft.id);
-        if (updatedDraft) {
-          updateCurrentDraft({ ...updatedDraft, status: "in_progress" });
-        }
-
-        // Stay on the current tournament page but refresh
-        setCurrentView("entry");
+        updateCurrentDraft({ ...currentDraft, status: "in_progress" });
       } else {
         const errorData = await response.json();
         alert(`Revert failed: ${errorData.details || errorData.error}`);
@@ -1508,18 +1048,7 @@ export function FullAdminScreen({
     }
   };
 
-  // Load tournaments and venues on mount
-  useEffect(() => {
-    loadTournaments();
-    loadVenues();
-  }, [loadTournaments]);
-
-  // manage load more button visibility
-  useEffect(() => {
-    setShowLoadMore(tournaments.length > displayCount);
-  }, [tournaments.length, displayCount]);
-
-  // Fetch league admins for TD dropdown
+  // Load league admins on mount and when needed
   const loadLeagueAdmins = useCallback(async () => {
     const leagueSlug = session?.user?.leagueSlug;
     if (!leagueSlug) return;
@@ -1538,814 +1067,14 @@ export function FullAdminScreen({
     }
   }, [session?.user?.leagueSlug]);
 
-  // Load admins on mount for director display names in tournament list
   useEffect(() => {
     loadLeagueAdmins();
   }, [loadLeagueAdmins]);
 
-  // Show create modal - load admins and set defaults
-  useEffect(() => {
-    if (showCreateModal) {
-      loadLeagueAdmins();
-      // Set default TD to current user
-      const currentUserUid = session?.user?.uid;
-      const currentUserName = session?.user?.nickname || session?.user?.name || "";
-      setNewTournament((prev) => ({
-        ...prev,
-        tournament_date: getTodayDateString(),
-        tournament_director_uid: currentUserUid || null,
-        director_name: currentUserName,
-      }));
-    }
-  }, [showCreateModal, loadLeagueAdmins, session?.user?.uid, session?.user?.nickname, session?.user?.name]);
-
-  // Load admins when entering entry view (for TD dropdown on existing tournament)
-  useEffect(() => {
-    if (currentView === "entry" && currentDraft) {
-      loadLeagueAdmins();
-    }
-  }, [currentView, currentDraft, loadLeagueAdmins]);
-
-  // Welcome Screen
-  if (currentView === "welcome") {
-    return (
-      <div className={styles.welcomeContainer}>
-        {/* Header */}
-        <div className={styles.header}>
-          <h1 className={styles.headerTitle}>Tournament Entry System</h1>
-          <button
-            onClick={() => setShowCreateModal(true)}
-            className={styles.createButton}
-          >
-            <Plus size={16} />
-            Create New Tournament
-          </button>
-        </div>
-
-        {/* Tournament List */}
-        <div className={styles.tournamentList}>
-          {loadingTournaments ? (
-            <div className={styles.loadingState}>
-              <div className={styles.loadingSpinner}></div>
-              <p className={styles.loadingText}>Loading tournaments...</p>
-            </div>
-          ) : tournaments.length === 0 ? (
-            <div className={styles.emptyState}>
-              <Trophy className={styles.emptyStateIcon} />
-              <p className={styles.emptyStateText}>No tournament drafts found.</p>
-              <p className={styles.emptyStateSubtext}>
-                Click &quot;Create New Tournament&quot; to get started.
-              </p>
-            </div>
-          ) : (
-            <>
-              {tournaments.slice(0, displayCount).map((tournament) => (
-                <div
-                  key={tournament.id}
-                  className={styles.tournamentCard}
-                  onClick={() => selectTournament(tournament)}
-                >
-                  <div className={styles.tournamentId}>#{tournament.id}</div>
-                  <div className={styles.tournamentContent}>
-                    <div className={styles.tournamentMain}>
-                      <div className={styles.tournamentInfo}>
-                        {tournament.title && (
-                          <div className={styles.tournamentTitle}>
-                            {tournament.title}
-                          </div>
-                        )}
-                        <div className={styles.tournamentDate}>
-                          <Calendar className={styles.tournamentDateIcon} />
-                          {formatGameDate(tournament.tournament_date || "")}
-                          {formatTime(tournament.tournament_time) && (
-                            <span className={styles.tournamentTime}>
-                              {formatTime(tournament.tournament_time)}
-                            </span>
-                          )}
-                        </div>
-                        <div className={styles.tournamentVenue}>
-                          <MapPin className={styles.tournamentVenueIcon} />
-                          {tournament.venue}
-                        </div>
-                      </div>
-
-                      <div className={styles.tournamentMeta}>
-                        <div className={styles.tournamentMetaItem}>
-                          <Users className={styles.tournamentMetaIcon} />
-                          {tournament.status === "in_progress" &&
-                          tournament.remaining_players !== undefined
-                            ? `${tournament.remaining_players}/${tournament.player_count}`
-                            : `${tournament.player_count} players`}
-                        </div>
-                        <div className={styles.tournamentMetaItem}>
-                          <User className={styles.tournamentMetaIcon} />
-                          {getDirectorDisplayName(tournament)}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className={styles.tournamentActions} onClick={(e) => e.stopPropagation()}>
-                      {/* Timer display for in_progress tournaments */}
-                      {tournament.status === "in_progress" && tournament.timer_remaining_seconds != null && (() => {
-                        const remainingTime = tournament.timer_remaining_seconds;
-                        const isRunning = tournament.timer_is_running && !tournament.timer_is_paused;
-                        const currentBlinds = getCurrentBlinds(tournament);
-                        const timeColorClass = remainingTime < 60
-                          ? styles.timerTimeRed
-                          : remainingTime < 300
-                            ? styles.timerTimeYellow
-                            : styles.timerTimeGreen;
-                        return (
-                          <div className={styles.timerDisplay}>
-                            <Clock className={styles.timerIcon} />
-                            <span className={`${styles.timerTime} ${timeColorClass}`}>
-                              {formatTimerDisplay(remainingTime)}
-                            </span>
-                            {tournament.timer_current_level && (
-                              <span className={styles.timerLevel}>
-                                L{tournament.timer_current_level}
-                              </span>
-                            )}
-                            {currentBlinds && (
-                              <span className={styles.timerBlinds}>
-                                {currentBlinds.smallBlind}/{currentBlinds.bigBlind}
-                              </span>
-                            )}
-                            <button
-                              onClick={() => handleCardTimerToggle(tournament.id, !!tournament.timer_is_paused)}
-                              className={`${styles.timerButton} ${isRunning ? styles.timerButtonPause : styles.timerButtonPlay}`}
-                              title={isRunning ? "Pause timer" : "Resume timer"}
-                            >
-                              {isRunning ? <Pause size={14} /> : <Play size={14} />}
-                            </button>
-                          </div>
-                        );
-                      })()}
-
-                      <span
-                        className={`${styles.statusBadge} ${
-                          tournament.status === "in_progress"
-                            ? styles.statusInProgress
-                            : tournament.status === "integrated"
-                              ? styles.statusIntegrated
-                              : styles.statusFinalized
-                        }`}
-                      >
-                        {tournament.status === "in_progress"
-                          ? "In Progress"
-                          : tournament.status === "integrated"
-                            ? "Integrated"
-                            : "Finalized"}
-                      </span>
-
-                      {/* Delete Button */}
-                      <button
-                        onClick={() => {
-                          const tournamentName = `${new Date(tournament.tournament_date).toLocaleDateString()} - ${tournament.venue}`;
-                          deleteTournament(tournament.id, tournamentName);
-                        }}
-                        className={styles.deleteButton}
-                        title="Delete Tournament"
-                      >
-                        <X size={14} />
-                        Delete
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              ))}
-              {/* Load More Button */}
-              {showLoadMore && (
-                <div className={styles.loadMoreContainer}>
-                  <button
-                    onClick={handleLoadMore}
-                    className={styles.loadMoreButton}
-                  >
-                    <Plus size={16} />
-                    Load More Tournaments ({tournaments.length - displayCount} remaining)
-                  </button>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-
-        {/* Create Tournament Modal */}
-          {showCreateModal && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-start justify-center z-50 overflow-y-auto py-4">
-              <Card className="w-full max-w-96 mx-4 my-auto max-h-[calc(100vh-2rem)] overflow-y-auto">
-                <CardHeader>
-                  <CardTitle>Create New Tournament</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Time
-                      </label>
-                      <select
-                        value={newTournament.tournament_time}
-                        onChange={(e) =>
-                          setNewTournament({
-                            ...newTournament,
-                            tournament_time: e.target.value,
-                          })
-                        }
-                        className="w-full px-3 py-2 border rounded text-black"
-                      >
-                        <option value="">Select time...</option>
-                        {/* Generate times from 1:00 PM (13:00) to 9:00 PM (21:00) in 30-minute increments */}
-                        {Array.from({ length: 17 }, (_, i) => {
-                          const totalMinutes = 13 * 60 + i * 30; // Start at 1:00 PM (13:00)
-                          const hour = Math.floor(totalMinutes / 60);
-                          const minute = totalMinutes % 60;
-
-                          // Stop at 9:00 PM (21:00)
-                          if (hour > 21) return null;
-
-                          const time24 = `${hour.toString().padStart(2, "0")}:${minute.toString().padStart(2, "0")}`;
-                          const hour12 = hour > 12 ? hour - 12 : hour;
-                          const displayTime = `${hour12}:${minute.toString().padStart(2, "0")} PM`;
-
-                          return (
-                            <option
-                              key={time24}
-                              value={time24}
-                            >
-                              {displayTime}
-                            </option>
-                          );
-                        }).filter(Boolean)}
-                      </select>
-                    </div>
-
-                    {/* Competition Periods Selector */}
-                    {availablePeriods.length > 0 && (
-                      <div className="col-span-2">
-                        <div className="flex items-center justify-between mb-2">
-                          <label className="block text-sm font-medium text-gray-900">
-                            Competition Periods
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => setShowNewPeriodModal(true)}
-                            className="flex items-center gap-1 px-2 py-1 text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 rounded transition-colors"
-                            title="Add new competition period"
-                          >
-                            <Plus size={12} />
-                            New
-                          </button>
-                        </div>
-                        {periodsLoading ? (
-                          <div className="text-sm text-gray-500">
-                            Loading periods...
-                          </div>
-                        ) : (
-                          <div className="space-y-3">
-                            {/* Monthly Periods */}
-                            {availablePeriods.filter(
-                              (p) => p.period_type === "monthly",
-                            ).length > 0 && (
-                              <div>
-                                <div className="text-xs font-medium text-gray-600 mb-1">
-                                  Monthly
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {availablePeriods
-                                    .filter((p) => p.period_type === "monthly")
-                                    .slice(0, 6)
-                                    .map((period) => (
-                                      <label
-                                        key={period.id}
-                                        className={`flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer text-sm ${
-                                          newTournament.period_ids.includes(
-                                            period.id,
-                                          )
-                                            ? "bg-blue-100 border-blue-500 text-blue-800"
-                                            : "bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100"
-                                        }`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={newTournament.period_ids.includes(
-                                            period.id,
-                                          )}
-                                          onChange={(e) => {
-                                            const newIds = e.target.checked
-                                              ? [
-                                                  ...newTournament.period_ids,
-                                                  period.id,
-                                                ]
-                                              : newTournament.period_ids.filter(
-                                                  (id) => id !== period.id,
-                                                );
-                                            setNewTournament((prev) => ({
-                                              ...prev,
-                                              period_ids: newIds,
-                                            }));
-                                          }}
-                                          className="sr-only"
-                                        />
-                                        {newTournament.period_ids.includes(
-                                          period.id,
-                                        ) && (
-                                          <Check
-                                            size={12}
-                                            className="text-blue-600"
-                                          />
-                                        )}
-                                        {period.name}
-                                      </label>
-                                    ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Quarterly Periods */}
-                            {availablePeriods.filter(
-                              (p) => p.period_type === "quarterly",
-                            ).length > 0 && (
-                              <div>
-                                <div className="text-xs font-medium text-gray-600 mb-1">
-                                  Quarterly
-                                </div>
-                                <div className="flex flex-wrap gap-2">
-                                  {availablePeriods
-                                    .filter(
-                                      (p) => p.period_type === "quarterly",
-                                    )
-                                    .slice(0, 4)
-                                    .map((period) => (
-                                      <label
-                                        key={period.id}
-                                        className={`flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer text-sm ${
-                                          newTournament.period_ids.includes(
-                                            period.id,
-                                          )
-                                            ? "bg-green-100 border-green-500 text-green-800"
-                                            : "bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100"
-                                        }`}
-                                      >
-                                        <input
-                                          type="checkbox"
-                                          checked={newTournament.period_ids.includes(
-                                            period.id,
-                                          )}
-                                          onChange={(e) => {
-                                            const newIds = e.target.checked
-                                              ? [
-                                                  ...newTournament.period_ids,
-                                                  period.id,
-                                                ]
-                                              : newTournament.period_ids.filter(
-                                                  (id) => id !== period.id,
-                                                );
-                                            setNewTournament((prev) => ({
-                                              ...prev,
-                                              period_ids: newIds,
-                                            }));
-                                          }}
-                                          className="sr-only"
-                                        />
-                                        {newTournament.period_ids.includes(
-                                          period.id,
-                                        ) && (
-                                          <Check
-                                            size={12}
-                                            className="text-green-600"
-                                          />
-                                        )}
-                                        {period.name}
-                                      </label>
-                                    ))}
-                                </div>
-                              </div>
-                            )}
-
-                            {/* Warning if no periods match */}
-                            {newTournament.tournament_date &&
-                              newTournament.period_ids.length === 0 && (
-                                <div className="text-xs text-amber-600 bg-amber-50 px-2 py-1 rounded">
-                                  No active periods cover this date. The game
-                                  will not appear in rankings until a period is
-                                  created.
-                                </div>
-                              )}
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Venue *
-                      </label>
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setShowVenueDropdown(!showVenueDropdown)
-                          }
-                          className="w-full px-3 py-2 border rounded text-black text-left bg-white flex items-center justify-between"
-                        >
-                          <span
-                            className={
-                              newTournament.venue_id
-                                ? "text-black"
-                                : "text-gray-500"
-                            }
-                          >
-                            {getSelectedVenueName() || "Select venue..."}
-                          </span>
-                          <ChevronDown size={16} />
-                        </button>
-
-                        {showVenueDropdown && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border rounded shadow-lg max-h-60 overflow-y-auto">
-                            {loadingVenues ? (
-                              <div className="px-3 py-2 text-gray-500">
-                                Loading venues...
-                              </div>
-                            ) : venues.length === 0 ? (
-                              <div className="px-3 py-2 text-gray-500">
-                                No venues available. Add venues in the admin
-                                settings.
-                              </div>
-                            ) : (
-                              venues.map((venue) => (
-                                <button
-                                  key={venue.id}
-                                  type="button"
-                                  onClick={() => handleVenueSelect(venue.id)}
-                                  className={`w-full px-3 py-2 text-left hover:bg-gray-100 text-black ${
-                                    newTournament.venue_id === venue.id
-                                      ? "bg-blue-50"
-                                      : ""
-                                  }`}
-                                >
-                                  {venue.name}
-                                </button>
-                              ))
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Tournament Director
-                      </label>
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() => setShowTDDropdown(!showTDDropdown)}
-                          className="w-full px-3 py-2 border rounded text-black text-left bg-white flex items-center justify-between"
-                        >
-                          <span
-                            className={
-                              newTournament.tournament_director_uid
-                                ? "text-black"
-                                : "text-gray-500"
-                            }
-                          >
-                            {newTournament.director_name || "Select director..."}
-                          </span>
-                          <ChevronDown size={16} />
-                        </button>
-
-                        {showTDDropdown && (
-                          <div className="absolute z-10 w-full mt-1 bg-white border rounded shadow-lg max-h-60 overflow-y-auto">
-                            {loadingAdmins ? (
-                              <div className="px-3 py-2 text-gray-500">
-                                Loading...
-                              </div>
-                            ) : leagueAdmins.length === 0 ? (
-                              <div className="px-3 py-2 text-gray-500">
-                                No admins found
-                              </div>
-                            ) : (
-                              leagueAdmins.map((admin) => {
-                                const displayName = admin.nickname
-                                  ? admin.nickname
-                                  : `${admin.firstName || ""} ${admin.lastName || ""}`.trim() || admin.playerUid;
-                                return (
-                                  <button
-                                    key={admin.playerUid}
-                                    type="button"
-                                    onClick={() => {
-                                      setNewTournament({
-                                        ...newTournament,
-                                        tournament_director_uid: admin.playerUid,
-                                        director_name: displayName,
-                                      });
-                                      setShowTDDropdown(false);
-                                    }}
-                                    className={`w-full px-3 py-2 text-left hover:bg-gray-100 text-black ${
-                                      newTournament.tournament_director_uid === admin.playerUid
-                                        ? "bg-blue-50"
-                                        : ""
-                                    }`}
-                                  >
-                                    {displayName}
-                                  </button>
-                                );
-                              })
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Title
-                        <span className="ml-1 text-xs text-gray-500 font-normal">
-                          (optional)
-                        </span>
-                      </label>
-                      <textarea
-                        rows={1}
-                        value={newTournament.title}
-                        onChange={(e) =>
-                          setNewTournament({
-                            ...newTournament,
-                            title: e.target.value,
-                          })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.preventDefault();
-                        }}
-                        className="w-full px-3 py-2 border rounded text-black resize-none overflow-hidden"
-                        placeholder="Custom display title"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Date *
-                      </label>
-                      <input
-                        type="date"
-                        value={newTournament.tournament_date}
-                        onChange={(e) =>
-                          setNewTournament({
-                            ...newTournament,
-                            tournament_date: e.target.value,
-                          })
-                        }
-                        className="w-full px-3 py-2 border rounded text-black"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Start Points
-                      </label>
-                      <input
-                        type="number"
-                        value={newTournament.start_points}
-                        onChange={(e) =>
-                          setNewTournament({
-                            ...newTournament,
-                            start_points: parseInt(e.target.value) || 0,
-                          })
-                        }
-                        className="w-full px-3 py-2 border rounded text-black"
-                        placeholder="Starting points"
-                      />
-                    </div>
-
-                    {/* Game Options Collapsible */}
-                    <div className="border-t pt-4">
-                      <button
-                        type="button"
-                        onClick={() => setShowGameOptions(!showGameOptions)}
-                        className="flex items-center gap-2 text-sm font-medium text-gray-700 hover:text-gray-900"
-                      >
-                        <ChevronDown
-                          className={`h-4 w-4 transition-transform ${showGameOptions ? "rotate-180" : ""}`}
-                        />
-                        Game Options
-                      </button>
-                      {showGameOptions && (
-                        <div className="mt-3 space-y-3 pl-6">
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <label className="block text-sm font-medium text-gray-900">
-                                Allow Chat
-                              </label>
-                              <p className="text-xs text-gray-500">
-                                {newTournament.allow_chat
-                                  ? "Chat enabled"
-                                  : "Chat disabled"}
-                              </p>
-                            </div>
-                            <select
-                              value={newTournament.allow_chat ? "on" : "off"}
-                              onChange={(e) => {
-                                setNewTournament({
-                                  ...newTournament,
-                                  allow_chat: e.target.value === "on",
-                                });
-                              }}
-                              className="px-3 py-1.5 border rounded text-black text-sm"
-                            >
-                              <option value="on">On</option>
-                              <option value="off">Off</option>
-                            </select>
-                          </div>
-                          {/* Allow Self Check-In */}
-                          <div className="flex items-center justify-between">
-                            <div>
-                              <label className="block text-sm font-medium text-gray-900">
-                                Allow Self Check-In
-                              </label>
-                              <p className="text-xs text-gray-500">
-                                {newTournament.allow_self_checkin
-                                  ? "Self check-in enabled"
-                                  : "Self check-in disabled"}
-                              </p>
-                            </div>
-                            <select
-                              value={
-                                newTournament.allow_self_checkin ? "on" : "off"
-                              }
-                              onChange={(e) => {
-                                setNewTournament({
-                                  ...newTournament,
-                                  allow_self_checkin: e.target.value === "on",
-                                });
-                              }}
-                              className="px-3 py-1.5 border rounded text-black text-sm"
-                            >
-                              <option value="on">On</option>
-                              <option value="off">Off</option>
-                            </select>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="flex gap-2 pt-4">
-                      <button
-                        onClick={createTournament}
-                        className="flex-1 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700"
-                      >
-                        Create Tournament
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowCreateModal(false);
-                          setShowVenueDropdown(false);
-                        }}
-                        className="flex-1 px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-          )}
-
-          {/* New Competition Period Modal */}
-          {showNewPeriodModal && (
-            <div className="fixed inset-0 bg-black bg-opacity-50 flex items-start justify-center z-[60] overflow-y-auto py-4">
-              <Card className="w-full max-w-96 mx-4 my-auto max-h-[calc(100vh-2rem)] overflow-y-auto">
-                <CardHeader>
-                  <CardTitle className="text-lg">
-                    Add Competition Period
-                  </CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="space-y-4">
-                    {/* Quick fill buttons */}
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={prefillCurrentMonth}
-                        className="flex-1 px-3 py-2 bg-blue-100 hover:bg-blue-200 text-blue-800 rounded text-sm transition-colors"
-                      >
-                        New Month
-                      </button>
-                      <button
-                        type="button"
-                        onClick={prefillCurrentQuarter}
-                        className="flex-1 px-3 py-2 bg-green-100 hover:bg-green-200 text-green-800 rounded text-sm transition-colors"
-                      >
-                        New Quarter
-                      </button>
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Period Name *
-                      </label>
-                      <textarea
-                        rows={1}
-                        value={newPeriod.name}
-                        onChange={(e) =>
-                          setNewPeriod({ ...newPeriod, name: e.target.value })
-                        }
-                        onKeyDown={(e) => {
-                          if (e.key === "Enter") e.preventDefault();
-                        }}
-                        className="w-full px-3 py-2 border rounded text-black resize-none overflow-hidden"
-                        placeholder="e.g., January 2026 or Q1 2026"
-                      />
-                    </div>
-
-                    <div>
-                      <label className="block text-sm font-medium text-gray-900 mb-1">
-                        Period Type *
-                      </label>
-                      <select
-                        value={newPeriod.period_type}
-                        onChange={(e) =>
-                          setNewPeriod({
-                            ...newPeriod,
-                            period_type: e.target.value as
-                              | "monthly"
-                              | "quarterly",
-                          })
-                        }
-                        className="w-full px-3 py-2 border rounded text-black"
-                      >
-                        <option value="monthly">Monthly</option>
-                        <option value="quarterly">Quarterly</option>
-                      </select>
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className="block text-sm font-medium text-gray-900 mb-1">
-                          Start Date *
-                        </label>
-                        <input
-                          type="date"
-                          value={newPeriod.start_date}
-                          onChange={(e) =>
-                            setNewPeriod({
-                              ...newPeriod,
-                              start_date: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 border rounded text-black"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-sm font-medium text-gray-900 mb-1">
-                          End Date *
-                        </label>
-                        <input
-                          type="date"
-                          value={newPeriod.end_date}
-                          onChange={(e) =>
-                            setNewPeriod({
-                              ...newPeriod,
-                              end_date: e.target.value,
-                            })
-                          }
-                          className="w-full px-3 py-2 border rounded text-black"
-                        />
-                      </div>
-                    </div>
-
-                    <div className="flex gap-2 pt-4">
-                      <button
-                        onClick={createNewPeriod}
-                        disabled={savingNewPeriod}
-                        className="flex-1 px-4 py-2 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50"
-                      >
-                        {savingNewPeriod ? "Creating..." : "Create Period"}
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowNewPeriodModal(false);
-                          setNewPeriod({
-                            name: "",
-                            period_type: "monthly",
-                            start_date: "",
-                            end_date: "",
-                          });
-                        }}
-                        className="flex-1 px-4 py-2 bg-gray-600 text-white rounded hover:bg-gray-700"
-                      >
-                        Cancel
-                      </button>
-                    </div>
-                  </div>
-                </CardContent>
-              </Card>
-            </div>
-        )}
-      </div>
-    );
-  }
-
   // Tournament Entry Interface
   return (
     <div className="min-h-screen bg-gray-100 p-4">
-      {/* Toast Notification for Auto-Calculations */}
+      {/* Toast Notification */}
       {toast && (
         <div className="fixed top-4 right-4 z-50 max-w-md animate-slide-in">
           <div
@@ -2395,6 +1124,7 @@ export function FullAdminScreen({
       {hasPendingChanges && (
         <div className="text-yellow-600 fixed text-sm">Saving changes...</div>
       )}
+
       {/* Screen Navigation Tabs */}
       <ScreenTabs
         currentScreen={currentScreen}
@@ -2403,386 +1133,348 @@ export function FullAdminScreen({
 
       <div className="max-w-6xl mx-auto">
         {/* Tournament Status */}
-        {currentDraft && (
-          <div className="mb-6">
-            {/* // Action Buttons */}
-            <div className="flex flex-row gap-2">
+        <div className="mb-6">
+          {/* Action Buttons */}
+          <div className="flex flex-row gap-2">
+            <button
+              onClick={() => {
+                clearTournamentState();
+                onBackToSelection();
+              }}
+              className="flex items-center gap-2 px-3 py-1 bg-gray-600 text-white rounded hover:bg-gray-700 text-sm"
+            >
+              <ArrowLeft size={16} />
+              Back to Tournaments
+            </button>
+
+            <button
+              onClick={exportTournament}
+              className="flex items-center gap-2 px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm"
+            >
+              <Download size={16} />
+              Export
+            </button>
+
+            {/* QR Code */}
+            {currentDraft?.status === "in_progress" && (
               <button
-                onClick={() => {
-                  clearTournamentState();
-                  setCurrentView("welcome");
-                }}
-                className="flex items-center gap-2 px-3 py-1 bg-gray-600 text-white rounded hover:bg-gray-700 text-sm"
+                onClick={generateCheckInQR}
+                disabled={generatingQR}
+                className="flex items-center gap-2 px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors disabled:opacity-50"
               >
-                <ArrowLeft size={16} />
-                Back to Tournaments
+                <QrCode className="h-4 w-4" />
+                {generatingQR ? "Generating..." : "QR"}
               </button>
-
-              <button
-                onClick={exportTournament}
-                className="flex items-center gap-2 px-3 py-1 bg-blue-600 text-white rounded hover:bg-blue-700 text-sm"
-              >
-                <Download size={16} />
-                Export
-              </button>
-
-              {/* QR Code */}
-              {currentDraft?.status === "in_progress" && (
-                <button
-                  onClick={generateCheckInQR}
-                  disabled={generatingQR}
-                  className="flex items-center gap-2  px-4 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg transition-colors disabled:opacity-50"
-                >
-                  <QrCode className="h-4 w-4" />
-                  {generatingQR ? "Generating..." : "QR"}
-                </button>
-              )}
-            </div>
-
-            {/* Tournament Info Header */}
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between my-5 gap-3">
-              <div>
-                {currentDraft?.title && (
-                  <h2 className="text-2xl font-bold text-cyan-700 mb-1">
-                    {currentDraft.title}
-                  </h2>
-                )}
-                <h2 className="text-xl font-bold text-gray-900">
-                  {currentDraft?.venue} <br />{" "}
-                  {formatGameDate(currentDraft?.tournament_date || "")}
-                  {formatTime(currentDraft?.tournament_time) && (
-                    <>
-                      <br />
-                      <span className="text-sm">
-                        {formatTime(currentDraft?.tournament_time)}
-                      </span>
-                    </>
-                  )}
-                </h2>
-                <p className="text-gray-600">
-                  Director: {currentDraft?.director_name} | Players:{" "}
-                  {players.length}
-                </p>
-
-                {/* Competition Periods Display/Edit */}
-                <div className="mt-2">
-                  {!editingPeriods ? (
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm text-gray-500">Periods:</span>
-                      {periodsLoading ? (
-                        <span className="text-xs text-gray-400">
-                          Loading...
-                        </span>
-                      ) : draftPeriodIds.length > 0 ? (
-                        <>
-                          {availablePeriods
-                            .filter((p) => draftPeriodIds.includes(p.id))
-                            .map((period) => (
-                              <span
-                                key={period.id}
-                                className={`text-xs px-2 py-0.5 rounded ${
-                                  period.period_type === "monthly"
-                                    ? "bg-blue-100 text-blue-800"
-                                    : "bg-green-100 text-green-800"
-                                }`}
-                              >
-                                {period.name}
-                              </span>
-                            ))}
-                        </>
-                      ) : (
-                        <span className="text-xs text-amber-600">
-                          None assigned
-                        </span>
-                      )}
-                      {currentDraft?.status === "in_progress" && (
-                        <button
-                          onClick={() => setEditingPeriods(true)}
-                          className="text-xs text-blue-600 hover:text-blue-800 underline ml-2"
-                        >
-                          Edit
-                        </button>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="bg-gray-50 p-3 rounded-lg border">
-                      <div className="text-sm font-medium text-gray-700 mb-2">
-                        Select Competition Periods
-                      </div>
-                      <div className="space-y-2">
-                        {/* Monthly Periods */}
-                        {availablePeriods.filter(
-                          (p) => p.period_type === "monthly",
-                        ).length > 0 && (
-                          <div>
-                            <div className="text-xs font-medium text-gray-600 mb-1">
-                              Monthly
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {availablePeriods
-                                .filter((p) => p.period_type === "monthly")
-                                .map((period) => (
-                                  <label
-                                    key={period.id}
-                                    className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
-                                      draftPeriodIds.includes(period.id)
-                                        ? "bg-blue-100 border-blue-500 text-blue-800"
-                                        : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
-                                    }`}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={draftPeriodIds.includes(
-                                        period.id,
-                                      )}
-                                      onChange={(e) => {
-                                        const newIds = e.target.checked
-                                          ? [...draftPeriodIds, period.id]
-                                          : draftPeriodIds.filter(
-                                              (id) => id !== period.id,
-                                            );
-                                        setDraftPeriodIds(newIds);
-                                      }}
-                                      className="sr-only"
-                                    />
-                                    {draftPeriodIds.includes(period.id) && (
-                                      <Check
-                                        size={10}
-                                        className="text-blue-600"
-                                      />
-                                    )}
-                                    {period.name}
-                                  </label>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Quarterly Periods */}
-                        {availablePeriods.filter(
-                          (p) => p.period_type === "quarterly",
-                        ).length > 0 && (
-                          <div>
-                            <div className="text-xs font-medium text-gray-600 mb-1">
-                              Quarterly
-                            </div>
-                            <div className="flex flex-wrap gap-1">
-                              {availablePeriods
-                                .filter((p) => p.period_type === "quarterly")
-                                .map((period) => (
-                                  <label
-                                    key={period.id}
-                                    className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
-                                      draftPeriodIds.includes(period.id)
-                                        ? "bg-green-100 border-green-500 text-green-800"
-                                        : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
-                                    }`}
-                                  >
-                                    <input
-                                      type="checkbox"
-                                      checked={draftPeriodIds.includes(
-                                        period.id,
-                                      )}
-                                      onChange={(e) => {
-                                        const newIds = e.target.checked
-                                          ? [...draftPeriodIds, period.id]
-                                          : draftPeriodIds.filter(
-                                              (id) => id !== period.id,
-                                            );
-                                        setDraftPeriodIds(newIds);
-                                      }}
-                                      className="sr-only"
-                                    />
-                                    {draftPeriodIds.includes(period.id) && (
-                                      <Check
-                                        size={10}
-                                        className="text-green-600"
-                                      />
-                                    )}
-                                    {period.name}
-                                  </label>
-                                ))}
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      <div className="flex gap-2 mt-3">
-                        <button
-                          onClick={savePeriods}
-                          disabled={savingPeriods}
-                          className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs disabled:opacity-50"
-                        >
-                          {savingPeriods ? "Saving..." : "Save"}
-                        </button>
-                        <button
-                          onClick={() => {
-                            // Reset to original
-                            if (currentDraft?.period_ids) {
-                              try {
-                                const ids = JSON.parse(currentDraft.period_ids);
-                                setDraftPeriodIds(
-                                  Array.isArray(ids) ? ids : [],
-                                );
-                              } catch {
-                                setDraftPeriodIds([]);
-                              }
-                            } else {
-                              setDraftPeriodIds([]);
-                            }
-                            setEditingPeriods(false);
-                          }}
-                          className="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded text-xs"
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Buttons and info */}
-              <div className="flex items-center gap-3">
-                <div className="text-sm text-gray-500">
-                  <div>Last updated: {lastUpdated.toLocaleTimeString()}</div>
-                  <div className="flex items-center gap-1 mt-1">
-                    <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
-                    Auto-refreshing
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Status Banner */}
-            {currentDraft && (
-              <>
-                <div
-                  className={`p-3 flex flex-col sm:flex-row sm:justify-between gap-3 sm:gap-11 rounded-lg mb-4 ${
-                    currentDraft.status === "integrated"
-                      ? "bg-green-50 border border-green-200"
-                      : "bg-blue-50 border border-blue-200"
-                  }`}
-                >
-                  <div>
-                    <span
-                      className={`font-medium ${
-                        currentDraft.status === "integrated"
-                          ? "text-green-900"
-                          : "text-blue-900"
-                      }`}
-                    >
-                      Status:{" "}
-                      {currentDraft.status.charAt(0).toUpperCase() +
-                        currentDraft.status.slice(1)}
-                    </span>
-                  </div>
-                  <div>
-                    <span
-                      className={`text-sm ${
-                        currentDraft.status === "integrated"
-                          ? "text-green-700"
-                          : "text-blue-700"
-                      }`}
-                    >
-                      {currentDraft.status === "integrated"
-                        ? "✅ Tournament completed and integrated"
-                        : "🔄 Tournament in progress - players can check in"}
-                    </span>
-                    {currentDraft.status === "integrated" && (
-                      <div className="mt-3 space-y-2">
-                        <div className="text-sm text-blue-700">
-                          ✅ This tournament has been integrated into the main
-                          system.
-                        </div>
-                        <div className="flex items-center gap-3 pt-2 border-t border-blue-200">
-                          <button
-                            onClick={revertIntegration}
-                            disabled={isReverting}
-                            className="flex items-center gap-2 px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-400 text-white rounded text-sm transition-colors"
-                          >
-                            {isReverting ? (
-                              <>
-                                <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                                Reverting...
-                              </>
-                            ) : (
-                              <>
-                                <svg
-                                  className="w-4 h-4"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"
-                                  />
-                                </svg>
-                                Revert to Draft
-                              </>
-                            )}
-                          </button>
-                          <span className="text-xs text-orange-700">
-                            ⚠️ This will delete main database entries and
-                            restore draft status
-                          </span>
-                        </div>
-                      </div>
-                    )}
-                    {currentDraft.status === "in_progress" && (
-                      <div className="mt-2 text-sm text-blue-700">
-                        📝 Draft mode - You can add/edit players and then
-                        integrate when ready.
-                      </div>
-                    )}
-                  </div>
-                  {/* Integration Preview */}
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() =>
-                        setShowIntegrationPreview(!showIntegrationPreview)
-                      }
-                      disabled={
-                        players.length === 0 ||
-                        currentDraft?.status === "integrated"
-                      }
-                      className={`px-3 py-1 text-sm flex items-center gap-2 ${
-                        players.length > 0 &&
-                        currentDraft?.status !== "integrated"
-                          ? "bg-blue-600 hover:bg-blue-700 text-white"
-                          : "bg-gray-400 text-gray-200 cursor-not-allowed"
-                      }`}
-                    >
-                      <Trophy className="h-4 w-4" />
-                      {currentDraft?.status === "integrated"
-                        ? "Already Integrated"
-                        : showIntegrationPreview
-                          ? "Hide Integration Preview"
-                          : "Preview Integration"}
-                    </button>
-                  </div>
-                </div>
-                {showIntegrationPreview &&
-                  players.length > 0 &&
-                  currentDraft &&
-                  currentDraft.status !== "integrated" && (
-                    <TournamentValidationStatus
-                      players={players}
-                      isIntegrated={false}
-                      isIntegrating={isIntegrating}
-                      onIntegrate={integrateToMainSystem}
-                      onAutoCalculateKOPositions={autoCalculateKOPositions}
-                      pendingClaimsCount={pendingClaimsCountProp}
-                      onOpenClaimsDrawer={onOpenClaimsDrawer}
-                    />
-                  )}
-              </>
             )}
           </div>
-        )}
+
+          {/* Tournament Info Header */}
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between my-5 gap-3">
+            <div>
+              {currentDraft?.title && (
+                <h2 className="text-2xl font-bold text-cyan-700 mb-1">
+                  {currentDraft.title}
+                </h2>
+              )}
+              <h2 className="text-xl font-bold text-gray-900">
+                {currentDraft?.venue} <br />{" "}
+                {formatGameDate(currentDraft?.tournament_date || "")}
+                {formatTime(currentDraft?.tournament_time) && (
+                  <>
+                    <br />
+                    <span className="text-sm">
+                      {formatTime(currentDraft?.tournament_time)}
+                    </span>
+                  </>
+                )}
+              </h2>
+              <p className="text-gray-600">
+                Director: {currentDraft?.director_name} | Players: {players.length}
+              </p>
+
+              {/* Competition Periods Display/Edit */}
+              <div className="mt-2">
+                {!editingPeriods ? (
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <span className="text-sm text-gray-500">Periods:</span>
+                    {periodsLoading ? (
+                      <span className="text-xs text-gray-400">Loading...</span>
+                    ) : draftPeriodIds.length > 0 ? (
+                      <>
+                        {availablePeriods
+                          .filter((p) => draftPeriodIds.includes(p.id))
+                          .map((period) => (
+                            <span
+                              key={period.id}
+                              className={`text-xs px-2 py-0.5 rounded ${
+                                period.period_type === "monthly"
+                                  ? "bg-blue-100 text-blue-800"
+                                  : "bg-green-100 text-green-800"
+                              }`}
+                            >
+                              {period.name}
+                            </span>
+                          ))}
+                      </>
+                    ) : (
+                      <span className="text-xs text-amber-600">None assigned</span>
+                    )}
+                    {currentDraft?.status === "in_progress" && (
+                      <button
+                        onClick={() => setEditingPeriods(true)}
+                        className="text-xs text-blue-600 hover:text-blue-800 underline ml-2"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="bg-gray-50 p-3 rounded-lg border">
+                    <div className="text-sm font-medium text-gray-700 mb-2">
+                      Select Competition Periods
+                    </div>
+                    <div className="space-y-2">
+                      {/* Monthly Periods */}
+                      {availablePeriods.filter((p) => p.period_type === "monthly").length > 0 && (
+                        <div>
+                          <div className="text-xs font-medium text-gray-600 mb-1">
+                            Monthly
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {availablePeriods
+                              .filter((p) => p.period_type === "monthly")
+                              .map((period) => (
+                                <label
+                                  key={period.id}
+                                  className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
+                                    draftPeriodIds.includes(period.id)
+                                      ? "bg-blue-100 border-blue-500 text-blue-800"
+                                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={draftPeriodIds.includes(period.id)}
+                                    onChange={(e) => {
+                                      const newIds = e.target.checked
+                                        ? [...draftPeriodIds, period.id]
+                                        : draftPeriodIds.filter((id) => id !== period.id);
+                                      setDraftPeriodIds(newIds);
+                                    }}
+                                    className="sr-only"
+                                  />
+                                  {draftPeriodIds.includes(period.id) && (
+                                    <Check size={10} className="text-blue-600" />
+                                  )}
+                                  {period.name}
+                                </label>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Quarterly Periods */}
+                      {availablePeriods.filter((p) => p.period_type === "quarterly").length > 0 && (
+                        <div>
+                          <div className="text-xs font-medium text-gray-600 mb-1">
+                            Quarterly
+                          </div>
+                          <div className="flex flex-wrap gap-1">
+                            {availablePeriods
+                              .filter((p) => p.period_type === "quarterly")
+                              .map((period) => (
+                                <label
+                                  key={period.id}
+                                  className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
+                                    draftPeriodIds.includes(period.id)
+                                      ? "bg-green-100 border-green-500 text-green-800"
+                                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={draftPeriodIds.includes(period.id)}
+                                    onChange={(e) => {
+                                      const newIds = e.target.checked
+                                        ? [...draftPeriodIds, period.id]
+                                        : draftPeriodIds.filter((id) => id !== period.id);
+                                      setDraftPeriodIds(newIds);
+                                    }}
+                                    className="sr-only"
+                                  />
+                                  {draftPeriodIds.includes(period.id) && (
+                                    <Check size={10} className="text-green-600" />
+                                  )}
+                                  {period.name}
+                                </label>
+                              ))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex gap-2 mt-3">
+                      <button
+                        onClick={savePeriods}
+                        disabled={savingPeriods}
+                        className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs disabled:opacity-50"
+                      >
+                        {savingPeriods ? "Saving..." : "Save"}
+                      </button>
+                      <button
+                        onClick={() => {
+                          if (currentDraft?.period_ids) {
+                            try {
+                              const ids = JSON.parse(currentDraft.period_ids);
+                              setDraftPeriodIds(Array.isArray(ids) ? ids : []);
+                            } catch {
+                              setDraftPeriodIds([]);
+                            }
+                          } else {
+                            setDraftPeriodIds([]);
+                          }
+                          setEditingPeriods(false);
+                        }}
+                        className="px-3 py-1 bg-gray-200 hover:bg-gray-300 text-gray-700 rounded text-xs"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Last updated info */}
+            <div className="flex items-center gap-3">
+              <div className="text-sm text-gray-500">
+                <div>Last updated: {lastUpdated.toLocaleTimeString()}</div>
+                <div className="flex items-center gap-1 mt-1">
+                  <div className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                  Auto-refreshing
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Status Banner */}
+          <div
+            className={`p-3 flex flex-col sm:flex-row sm:justify-between gap-3 sm:gap-11 rounded-lg mb-4 ${
+              currentDraft.status === "integrated"
+                ? "bg-green-50 border border-green-200"
+                : "bg-blue-50 border border-blue-200"
+            }`}
+          >
+            <div>
+              <span
+                className={`font-medium ${
+                  currentDraft.status === "integrated"
+                    ? "text-green-900"
+                    : "text-blue-900"
+                }`}
+              >
+                Status:{" "}
+                {currentDraft.status.charAt(0).toUpperCase() +
+                  currentDraft.status.slice(1)}
+              </span>
+            </div>
+            <div>
+              <span
+                className={`text-sm ${
+                  currentDraft.status === "integrated"
+                    ? "text-green-700"
+                    : "text-blue-700"
+                }`}
+              >
+                {currentDraft.status === "integrated"
+                  ? "✅ Tournament completed and integrated"
+                  : "🔄 Tournament in progress - players can check in"}
+              </span>
+              {currentDraft.status === "integrated" && (
+                <div className="mt-3 space-y-2">
+                  <div className="text-sm text-blue-700">
+                    ✅ This tournament has been integrated into the main system.
+                  </div>
+                  <div className="flex items-center gap-3 pt-2 border-t border-blue-200">
+                    <button
+                      onClick={revertIntegration}
+                      disabled={isReverting}
+                      className="flex items-center gap-2 px-3 py-1 bg-orange-600 hover:bg-orange-700 disabled:bg-orange-400 text-white rounded text-sm transition-colors"
+                    >
+                      {isReverting ? (
+                        <>
+                          <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
+                          Reverting...
+                        </>
+                      ) : (
+                        <>
+                          <svg
+                            className="w-4 h-4"
+                            fill="none"
+                            stroke="currentColor"
+                            viewBox="0 0 24 24"
+                          >
+                            <path
+                              strokeLinecap="round"
+                              strokeLinejoin="round"
+                              strokeWidth={2}
+                              d="M9 15L3 9m0 0l6-6M3 9h12a6 6 0 010 12h-3"
+                            />
+                          </svg>
+                          Revert to Draft
+                        </>
+                      )}
+                    </button>
+                    <span className="text-xs text-orange-700">
+                      ⚠️ This will delete main database entries and restore draft status
+                    </span>
+                  </div>
+                </div>
+              )}
+              {currentDraft.status === "in_progress" && (
+                <div className="mt-2 text-sm text-blue-700">
+                  📝 Draft mode - You can add/edit players and then integrate when ready.
+                </div>
+              )}
+            </div>
+            {/* Integration Preview */}
+            <div className="flex items-center gap-2">
+              <button
+                onClick={() => setShowIntegrationPreview(!showIntegrationPreview)}
+                disabled={
+                  players.length === 0 ||
+                  currentDraft?.status === "integrated"
+                }
+                className={`px-3 py-1 text-sm flex items-center gap-2 ${
+                  players.length > 0 && currentDraft?.status !== "integrated"
+                    ? "bg-blue-600 hover:bg-blue-700 text-white"
+                    : "bg-gray-400 text-gray-200 cursor-not-allowed"
+                }`}
+              >
+                <Trophy className="h-4 w-4" />
+                {currentDraft?.status === "integrated"
+                  ? "Already Integrated"
+                  : showIntegrationPreview
+                    ? "Hide Integration Preview"
+                    : "Preview Integration"}
+              </button>
+            </div>
+          </div>
+          {showIntegrationPreview &&
+            players.length > 0 &&
+            currentDraft.status !== "integrated" && (
+              <TournamentValidationStatus
+                players={players}
+                isIntegrated={false}
+                isIntegrating={isIntegrating}
+                onIntegrate={integrateToMainSystem}
+                onAutoCalculateKOPositions={autoCalculateKOPositions}
+                pendingClaimsCount={pendingClaimsCountProp}
+                onOpenClaimsDrawer={onOpenClaimsDrawer}
+              />
+            )}
+        </div>
+
         {showQRCode && (
           <QRCodeModal
             checkInUrl={checkInUrl}
@@ -2806,7 +1498,7 @@ export function FullAdminScreen({
 
         {/* Tournament Metadata */}
         <div className="grid grid-cols-1 lg:grid-cols-6 gap-4 mb-6">
-          {/* Date & Time - grouped on small screens */}
+          {/* Date & Time */}
           <div className="grid grid-cols-2 lg:contents gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-900 mb-1">
@@ -2816,7 +1508,6 @@ export function FullAdminScreen({
                 type="date"
                 value={formatDateForInput(currentDraft?.tournament_date || "")}
                 onChange={(e) => {
-                  // Only update if a valid date is selected (not empty/cleared)
                   const dateValue = e.target.value;
                   if (dateValue && /^\d{4}-\d{2}-\d{2}$/.test(dateValue)) {
                     updateTournamentField("tournament_date", dateValue);
@@ -2879,7 +1570,7 @@ export function FullAdminScreen({
               disabled={currentDraft?.status === "integrated"}
             />
           </div>
-          {/* Director & Start Points - grouped on small screens */}
+          {/* Director & Start Points */}
           <div className="grid grid-cols-2 lg:contents gap-4">
             <div>
               <label className="block text-sm font-medium text-gray-900 mb-1">
@@ -3010,180 +1701,167 @@ export function FullAdminScreen({
         </div>
 
         {/* Blind Schedule Selector & Game Timer */}
-        {currentDraft && (
-          <div className="mb-6">
-            {/* Blind Schedule Selector */}
-            <Card className="mb-4">
-              <CardHeader>
-                <CardTitle className="text-lg">Blind Schedule</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 sm:flex-wrap">
-                  <label className="text-sm font-medium text-gray-700">
-                    Schedule Type:
-                  </label>
-                  <select
-                    value={currentDraft.blind_schedule || ""}
-                    onChange={async (e) => {
-                      const newSchedule = e.target.value;
-                      try {
-                        const response = await fetch(
-                          `/api/tournament-drafts/${currentDraft.id}`,
-                          {
-                            method: "PATCH",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              blind_schedule: newSchedule,
-                            }),
-                          },
-                        );
-
-                        if (response.ok) {
-                          updateCurrentDraft({
-                            ...currentDraft,
+        <div className="mb-6">
+          {/* Blind Schedule Selector */}
+          <Card className="mb-4">
+            <CardHeader>
+              <CardTitle className="text-lg">Blind Schedule</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4 sm:flex-wrap">
+                <label className="text-sm font-medium text-gray-700">
+                  Schedule Type:
+                </label>
+                <select
+                  value={currentDraft.blind_schedule || ""}
+                  onChange={async (e) => {
+                    const newSchedule = e.target.value;
+                    try {
+                      const response = await fetch(
+                        `/api/tournament-drafts/${currentDraft.id}`,
+                        {
+                          method: "PATCH",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
                             blind_schedule: newSchedule,
-                            custom_blind_levels: null,
-                          });
-                          // Change schedule without resetting timer - finds matching blind level
-                          socket.emit("timer:changeSchedule", {
-                            tournamentId: currentDraft.id,
-                            scheduleId: newSchedule,
-                          });
-                        } else {
-                          console.error("Failed to update blind schedule");
-                        }
-                      } catch (error) {
-                        console.error("Error updating blind schedule:", error);
+                          }),
+                        },
+                      );
+
+                      if (response.ok) {
+                        updateCurrentDraft({
+                          ...currentDraft,
+                          blind_schedule: newSchedule,
+                          custom_blind_levels: null,
+                        });
+                        socket.emit("timer:changeSchedule", {
+                          tournamentId: currentDraft.id,
+                          scheduleId: newSchedule,
+                        });
+                      } else {
+                        console.error("Failed to update blind schedule");
                       }
-                    }}
-                    className="w-full sm:w-auto px-3 py-2 border border-gray-300 text-black rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
-                    disabled={currentDraft.status === "integrated"}
-                  >
-                    {leagueSchedules.length === 0 && (
-                      <option value="">Loading schedules...</option>
-                    )}
-                    {leagueSchedules.filter((s) => !s.isSystem).length > 0 && (
-                      <optgroup label="League Schedules">
-                        {leagueSchedules
-                          .filter((s) => !s.isSystem)
-                          .map((s) => (
-                            <option
-                              key={s.id}
-                              value={String(s.id)}
-                            >
-                              {s.name}
-                              {s.description ? ` - ${s.description}` : ""}
-                            </option>
-                          ))}
-                      </optgroup>
-                    )}
-                    <optgroup label="System Schedules">
+                    } catch (error) {
+                      console.error("Error updating blind schedule:", error);
+                    }
+                  }}
+                  className="w-full sm:w-auto px-3 py-2 border border-gray-300 text-black rounded-md focus:ring-2 focus:ring-blue-500 focus:border-blue-500"
+                  disabled={currentDraft.status === "integrated"}
+                >
+                  {leagueSchedules.length === 0 && (
+                    <option value="">Loading schedules...</option>
+                  )}
+                  {leagueSchedules.filter((s) => !s.isSystem).length > 0 && (
+                    <optgroup label="League Schedules">
                       {leagueSchedules
-                        .filter((s) => s.isSystem)
+                        .filter((s) => !s.isSystem)
                         .map((s) => (
-                          <option
-                            key={s.id}
-                            value={String(s.id)}
-                          >
+                          <option key={s.id} value={String(s.id)}>
                             {s.name}
                             {s.description ? ` - ${s.description}` : ""}
                           </option>
                         ))}
                     </optgroup>
-                  </select>
-                  <button
-                    onClick={() => setShowBlindEditModal(true)}
-                    className="px-3 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors text-sm font-medium"
-                    disabled={currentDraft.status === "integrated"}
-                  >
-                    Edit Blind Schedule
-                  </button>
-                  {currentDraft.custom_blind_levels && (
-                    <span className="text-sm text-blue-600 font-medium">
-                      (Customized)
-                    </span>
                   )}
-                  {currentDraft.status === "integrated" && (
-                    <span className="text-sm text-gray-500">
-                      Cannot change schedule for integrated tournaments
-                    </span>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                  <optgroup label="System Schedules">
+                    {leagueSchedules
+                      .filter((s) => s.isSystem)
+                      .map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name}
+                          {s.description ? ` - ${s.description}` : ""}
+                        </option>
+                      ))}
+                  </optgroup>
+                </select>
+                <button
+                  onClick={() => setShowBlindEditModal(true)}
+                  className="px-3 py-2 bg-gray-100 text-gray-700 rounded-md hover:bg-gray-200 transition-colors text-sm font-medium"
+                  disabled={currentDraft.status === "integrated"}
+                >
+                  Edit Blind Schedule
+                </button>
+                {currentDraft.custom_blind_levels && (
+                  <span className="text-sm text-blue-600 font-medium">
+                    (Customized)
+                  </span>
+                )}
+                {currentDraft.status === "integrated" && (
+                  <span className="text-sm text-gray-500">
+                    Cannot change schedule for integrated tournaments
+                  </span>
+                )}
+              </div>
+            </CardContent>
+          </Card>
 
-            {/* Blind Schedule Edit Modal */}
-            <BlindScheduleEditModal
-              isOpen={showBlindEditModal}
-              onClose={() => setShowBlindEditModal(false)}
-              tournamentId={currentDraft.id}
-              currentScheduleId={currentDraft.blind_schedule || "1"}
-              currentScheduleName={
-                leagueSchedules.find(
-                  (s) =>
-                    String(s.id) === String(currentDraft.blind_schedule ?? ""),
-                )?.name ?? "Custom"
-              }
-              customLevels={
-                currentDraft.custom_blind_levels
-                  ? (JSON.parse(
-                      currentDraft.custom_blind_levels,
-                    ) as BlindLevel[])
-                  : (leagueSchedules.find(
-                      (s) =>
-                        String(s.id) ===
-                        String(currentDraft.blind_schedule ?? ""),
-                    )?.levels ?? null)
-              }
-              isCustomized={Boolean(currentDraft.custom_blind_levels)}
-              currentTimerLevel={currentTimerLevel}
-              onSave={async (levels: BlindLevel[]) => {
-                const customLevelsJson = JSON.stringify(levels);
-                try {
-                  const response = await fetch(
-                    `/api/tournament-drafts/${currentDraft.id}`,
-                    {
-                      method: "PATCH",
-                      headers: { "Content-Type": "application/json" },
-                      body: JSON.stringify({
-                        custom_blind_levels: customLevelsJson,
-                      }),
-                    },
-                  );
-
-                  if (response.ok) {
-                    updateCurrentDraft({
-                      ...currentDraft,
+          {/* Blind Schedule Edit Modal */}
+          <BlindScheduleEditModal
+            isOpen={showBlindEditModal}
+            onClose={() => setShowBlindEditModal(false)}
+            tournamentId={currentDraft.id}
+            currentScheduleId={currentDraft.blind_schedule || "1"}
+            currentScheduleName={
+              leagueSchedules.find(
+                (s) =>
+                  String(s.id) === String(currentDraft.blind_schedule ?? ""),
+              )?.name ?? "Custom"
+            }
+            customLevels={
+              currentDraft.custom_blind_levels
+                ? (JSON.parse(currentDraft.custom_blind_levels) as BlindLevel[])
+                : (leagueSchedules.find(
+                    (s) =>
+                      String(s.id) === String(currentDraft.blind_schedule ?? ""),
+                  )?.levels ?? null)
+            }
+            isCustomized={Boolean(currentDraft.custom_blind_levels)}
+            currentTimerLevel={currentTimerLevel}
+            onSave={async (levels: BlindLevel[]) => {
+              const customLevelsJson = JSON.stringify(levels);
+              try {
+                const response = await fetch(
+                  `/api/tournament-drafts/${currentDraft.id}`,
+                  {
+                    method: "PATCH",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({
                       custom_blind_levels: customLevelsJson,
-                    });
-                    // Update timer blind levels without resetting time/level
-                    socket.emit("timer:updateLevels", {
-                      tournamentId: currentDraft.id,
-                      levels: levels,
-                    });
-                  } else {
-                    throw new Error("Failed to save custom blind levels");
-                  }
-                } catch (error) {
-                  console.error("Error saving blind schedule:", error);
-                  throw error;
-                }
-              }}
-              onSavedToLeague={loadBlindSchedules}
-            />
+                    }),
+                  },
+                );
 
-            {/* Game Timer */}
-            <GameTimer
-              tournamentId={currentDraft.id}
-              playersRemaining={playersRemaining}
-              isAdmin={true}
-              blindScheduleName={getBlindScheduleDisplayName(
-                currentDraft,
-                leagueSchedules,
-              )}
-            />
-          </div>
-        )}
+                if (response.ok) {
+                  updateCurrentDraft({
+                    ...currentDraft,
+                    custom_blind_levels: customLevelsJson,
+                  });
+                  socket.emit("timer:updateLevels", {
+                    tournamentId: currentDraft.id,
+                    levels: levels,
+                  });
+                } else {
+                  throw new Error("Failed to save custom blind levels");
+                }
+              } catch (error) {
+                console.error("Error saving blind schedule:", error);
+                throw error;
+              }
+            }}
+            onSavedToLeague={loadBlindSchedules}
+          />
+
+          {/* Game Timer */}
+          <GameTimer
+            tournamentId={currentDraft.id}
+            playersRemaining={playersRemaining}
+            isAdmin={true}
+            blindScheduleName={getBlindScheduleDisplayName(
+              currentDraft,
+              leagueSchedules,
+            )}
+          />
+        </div>
 
         {/* Add Player Section */}
         {currentDraft?.status !== "integrated" && (
@@ -3209,7 +1887,6 @@ export function FullAdminScreen({
                 id="player-search-input"
               />
 
-              {/* Close button - only show when dropdown is open */}
               {showPlayerDropdown && (
                 <button
                   type="button"
@@ -3268,13 +1945,13 @@ export function FullAdminScreen({
               </div>
               <div>
                 <span className="text-black">New Players:</span>
-                <span className="ml-2 font-medium text-black ">
+                <span className="ml-2 font-medium text-black">
                   {displayPlayers.filter((p) => p.is_new_player).length}
                 </span>
               </div>
               <div>
                 <span className="text-black">With Hitmen:</span>
-                <span className="ml-2 font-medium text-black ">
+                <span className="ml-2 font-medium text-black">
                   {displayPlayers.filter((p) => p.hitman_name !== null).length}
                 </span>
               </div>

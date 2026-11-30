@@ -6,6 +6,7 @@ import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { useScreenRouter } from "./hooks/useScreenRouter";
 import { useSocketConnectionStatus } from "./hooks/useSocketConnectionStatus";
+import { TournamentSelectionScreen } from "./components/TournamentSelectionScreen";
 import { FullAdminScreen } from "./screens/Screen1_FullAdmin/FullAdminScreen";
 import { GameTimerScreen } from "./screens/Screen2_GameTimer/GameTimerScreen";
 import { PlayerCheckInScreen } from "./screens/Screen3_PlayerCheckIn/PlayerCheckInScreen";
@@ -18,6 +19,7 @@ import {
   HitmanClaimsDrawer,
   HitmanClaimsButton,
 } from "@/components/td/HitmanClaimsDrawer";
+import type { TournamentDraft, Player } from "./types";
 
 // Pre-load audio files and prime the AudioContext on first user interaction
 // This enables timer sounds without requiring a separate "Enable Sound" click
@@ -63,39 +65,6 @@ async function unlockGlobalAudio() {
   }
 }
 
-interface TournamentDraft {
-  id: number;
-  tournament_date: string;
-  tournament_time?: string;
-  director_name: string;
-  title?: string | null;
-  venue: string | null;
-  venue_id: number | null;
-  start_points: number;
-  status: "in_progress" | "finalized" | "integrated";
-  created_at: string;
-  updated_at: string;
-  player_count: number;
-  blind_schedule?: string;
-  custom_blind_levels?: string | null;
-}
-
-interface Player {
-  id: number;
-  player_name: string;
-  player_uid: string | null;
-  is_new_player: boolean;
-  hitman_name: string | null;
-  ko_position: number | null;
-  placement: number | null;
-  added_by?: "admin" | "self_checkin";
-  checked_in_at?: string;
-  player_nickname?: string | null;
-  knockedout_at?: string | null;
-  t_assign?: number;
-  photo_url?: string | null;
-}
-
 export default function TournamentEntryPage() {
   const { currentScreen, setCurrentScreen } = useScreenRouter(1);
   const { connectionStatus, reconnectAttempt, manualReconnect } = useSocketConnectionStatus();
@@ -133,11 +102,6 @@ export default function TournamentEntryPage() {
   }, []);
 
   // Authentication is now handled by middleware - if we reach this page, user is an admin
-
-  // View state - determines whether to show tournament list or entry view
-  const [currentView, setCurrentView] = useState<"welcome" | "entry">(
-    "welcome",
-  );
 
   // Shared state for all screens
   const [currentDraft, setCurrentDraft] = useState<TournamentDraft | null>(
@@ -228,58 +192,27 @@ export default function TournamentEntryPage() {
     setDataVersion((prev) => prev + 1);
   }, []);
 
-  // Load tournament and player data
-  const loadData = useCallback(async () => {
+  // Load player data for selected tournament
+  const loadPlayersForDraft = useCallback(async (draftId: number) => {
     try {
-      // Load tournaments to find the active one
-      const tournamentsResponse = await fetch(
-        "/api/tournament-drafts?limit=20",
+      const playersResponse = await fetch(
+        `/api/tournament-drafts/${draftId}/players`,
       );
-      if (tournamentsResponse.ok) {
-        const tournaments: TournamentDraft[] = await tournamentsResponse.json();
-
-        // Only auto-select if no tournament is currently selected
-        if (!currentDraft) {
-          // Find the most recent in_progress tournament
-          const activeTournament = tournaments.find(
-            (t) => t.status === "in_progress",
-          );
-
-          if (activeTournament) {
-            setCurrentDraft(activeTournament);
-
-            // Load players for this tournament
-            const playersResponse = await fetch(
-              `/api/tournament-drafts/${activeTournament.id}/players`,
-            );
-            if (playersResponse.ok) {
-              const playersData: Player[] = await playersResponse.json();
-              setPlayers(playersData);
-            }
-          } else {
-            setCurrentDraft(null);
-            setPlayers([]);
-          }
-        } else {
-          // If a tournament is already selected, just reload its players
-          const playersResponse = await fetch(
-            `/api/tournament-drafts/${currentDraft.id}/players`,
-          );
-          if (playersResponse.ok) {
-            const playersData: Player[] = await playersResponse.json();
-            setPlayers(playersData);
-          }
-        }
+      if (playersResponse.ok) {
+        const playersData: Player[] = await playersResponse.json();
+        setPlayers(playersData);
       }
     } catch (error) {
-      console.error("Error loading data:", error);
+      console.error("Error loading players:", error);
     }
-  }, [currentDraft]);
+  }, []);
 
-  // Load data when authenticated or when data version changes
+  // Reload player data when dataVersion changes (for existing tournament)
   useEffect(() => {
-    loadData();
-  }, [loadData, dataVersion]);
+    if (currentDraft) {
+      loadPlayersForDraft(currentDraft.id);
+    }
+  }, [currentDraft, dataVersion, loadPlayersForDraft]);
 
   // Socket.IO real-time updates for admin screens
   useEffect(() => {
@@ -450,24 +383,30 @@ export default function TournamentEntryPage() {
     setDataVersion((prev) => prev + 1);
   }, []);
 
-  // Callback for Screen1 to update current draft selection
-  const handleDraftChange = useCallback((draft: TournamentDraft | null) => {
-    setCurrentDraft(draft);
-    if (draft) {
-      // When a draft is selected, switch to entry view
-      setCurrentView("entry");
-      // Reload players for this draft
-      fetch(`/api/tournament-drafts/${draft.id}/players`)
-        .then((res) => res.json())
-        .then((data) => setPlayers(data))
-        .catch((err) => console.error("Error loading players:", err));
-    } else {
-      // When draft is cleared, go back to welcome view
-      setCurrentView("welcome");
-      setPlayers([]);
-    }
-  }, []);
+  // Callback to handle tournament selection from selection screen
+  const handleSelectTournament = useCallback((tournament: TournamentDraft) => {
+    setCurrentDraft(tournament);
+    // Load players for this draft
+    loadPlayersForDraft(tournament.id);
+  }, [loadPlayersForDraft]);
 
+  // Callback to go back to tournament selection (clear current draft)
+  const handleBackToSelection = useCallback(() => {
+    setCurrentDraft(null);
+    setPlayers([]);
+    setCurrentScreen(1); // Reset to screen 1 for next tournament
+  }, [setCurrentScreen]);
+
+  // If no tournament is selected, show the selection screen
+  if (!currentDraft) {
+    return (
+      <TournamentSelectionScreen
+        onSelectTournament={handleSelectTournament}
+      />
+    );
+  }
+
+  // Tournament is selected - show admin screens 1-6
   return (
     <>
       {/* Disconnected overlay */}
@@ -500,11 +439,10 @@ export default function TournamentEntryPage() {
 
       {currentScreen === 1 && (
         <FullAdminScreen
-          currentView={currentView}
-          setCurrentView={setCurrentView}
           currentDraft={currentDraft}
           players={players}
-          onDraftChange={handleDraftChange}
+          onDraftChange={setCurrentDraft}
+          onBackToSelection={handleBackToSelection}
           onDataChange={handleDataChange}
           currentScreen={currentScreen}
           onScreenChange={setCurrentScreen}
@@ -561,21 +499,19 @@ export default function TournamentEntryPage() {
         />
       )}
 
-      {/* Hitman Claims & Reports - Global Overlay (appears on admin screens 1-6, not on tournament selection) */}
-      {currentDraft && currentView === "entry" && (
-        <>
-          <HitmanClaimsButton
-            pendingCount={pendingClaimsCount + pendingReportsCount}
-            onClick={() => setShowHitmanClaims(true)}
-          />
-          <HitmanClaimsDrawer
-            isOpen={showHitmanClaims}
-            onClose={() => setShowHitmanClaims(false)}
-            tournamentId={currentDraft.id}
-            onClaimsUpdated={handleClaimsUpdated}
-          />
-        </>
-      )}
+      {/* Hitman Claims & Reports - Global Overlay (appears on admin screens 1-6) */}
+      <>
+        <HitmanClaimsButton
+          pendingCount={pendingClaimsCount + pendingReportsCount}
+          onClick={() => setShowHitmanClaims(true)}
+        />
+        <HitmanClaimsDrawer
+          isOpen={showHitmanClaims}
+          onClose={() => setShowHitmanClaims(false)}
+          tournamentId={currentDraft.id}
+          onClaimsUpdated={handleClaimsUpdated}
+        />
+      </>
     </>
   );
 }
