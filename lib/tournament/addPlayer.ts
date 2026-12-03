@@ -49,6 +49,8 @@ function autoAssignTable(
 
 export type AddedBy = "admin" | "self_checkin" | "kiosk";
 
+export type ArrivalStatus = 'already_here' | 'on_my_way';
+
 export interface AddPlayerParams {
   tournamentDraftId: number;
   player_name: string;
@@ -56,6 +58,7 @@ export interface AddPlayerParams {
   player_uid?: string | null;
   is_new_player?: boolean;
   added_by: AddedBy;
+  arrival_status?: ArrivalStatus | null;
   request: NextRequest;
   // Additional metadata for audit logging
   auditMetadata?: Record<string, unknown>;
@@ -90,6 +93,7 @@ export async function addPlayerToTournament(
     player_uid = null,
     is_new_player = false,
     added_by,
+    arrival_status = null,
     request,
     auditMetadata = {},
   } = params;
@@ -173,8 +177,8 @@ export async function addPlayerToTournament(
     // Insert the player with table assignment
     await prisma.$queryRaw`
       INSERT INTO tournament_draft_players
-      (tournament_draft_id, player_name, player_nickname, player_uid, is_new_player, t_assign, added_by, checked_in_at)
-      VALUES (${tournamentDraftId}, ${player_name}, ${player_nickname}, ${finalPlayerUid}, ${is_new_player}, ${assignedTable}, ${added_by}, UTC_TIMESTAMP())
+      (tournament_draft_id, player_name, player_nickname, player_uid, is_new_player, t_assign, added_by, checked_in_at, arrival_status)
+      VALUES (${tournamentDraftId}, ${player_name}, ${player_nickname}, ${finalPlayerUid}, ${is_new_player}, ${assignedTable}, ${added_by}, UTC_TIMESTAMP(), ${arrival_status})
     `;
 
     const newPlayer = await prisma.$queryRaw<RawQueryResult[]>`

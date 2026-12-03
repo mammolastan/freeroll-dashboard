@@ -1,0 +1,62 @@
+/* ArrivalStatusSelector.css */
+
+.arrival-selector-popup {
+  animation: popupExpand 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  transform-origin: top center;
+}
+
+@keyframes popupExpand {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) scale(0.3) translateY(-8px);
+  }
+  50% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1.03) translateY(0);
+  }
+  70% {
+    transform: translateX(-50%) scale(0.98) translateY(0);
+  }
+  85% {
+    transform: translateX(-50%) scale(1.01) translateY(0);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) scale(1) translateY(0);
+  }
+}
+
+/* Arrow animation - slightly delayed */
+.arrival-selector-arrow {
+  transform: translateX(-50%) rotate(45deg);
+  animation: arrowFadeIn 0.25s ease-out 0.08s forwards;
+  opacity: 0;
+}
+
+@keyframes arrowFadeIn {
+  0% {
+    opacity: 0;
+    transform: translateX(-50%) rotate(45deg) scale(0.5);
+  }
+  60% {
+    opacity: 1;
+    transform: translateX(-50%) rotate(45deg) scale(1.1);
+  }
+  100% {
+    opacity: 1;
+    transform: translateX(-50%) rotate(45deg) scale(1);
+  }
+}
+
+/* Button hover effects */
+.arrival-selector-btn {
+  transition: transform 0.15s ease-out, background-color 0.2s ease;
+}
+
+.arrival-selector-btn:hover {
+  transform: scale(1.02);
+}
+
+.arrival-selector-btn:active {
+  transform: scale(0.98);
+}

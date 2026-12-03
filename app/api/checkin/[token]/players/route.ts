@@ -236,7 +236,7 @@ export async function PUT(
   try {
     const { token } = await params;
     const body = await request.json();
-    const { selected_player_uid, entered_name } = body;
+    const { selected_player_uid, entered_name, arrival_status } = body;
 
     // Get tournament by token
     const tournament = await prisma.$queryRaw<RawQueryResult[]>`
@@ -286,6 +286,11 @@ export async function PUT(
       is_new_player = false;
     }
 
+    // Validate arrival_status if provided
+    const validArrivalStatus = arrival_status === 'already_here' || arrival_status === 'on_my_way'
+      ? arrival_status
+      : null;
+
     // Add player to tournament using shared function
     const result = await addPlayerToTournament({
       tournamentDraftId: tournamentId,
@@ -294,11 +299,13 @@ export async function PUT(
       player_uid,
       is_new_player,
       added_by: "self_checkin",
+      arrival_status: validArrivalStatus,
       request,
       auditMetadata: {
         selectedFromSuggestions: selected_player_uid !== "new_player",
         selectedPlayerUid: selected_player_uid,
         enteredName: entered_name,
+        arrivalStatus: validArrivalStatus,
         token,
       },
     });

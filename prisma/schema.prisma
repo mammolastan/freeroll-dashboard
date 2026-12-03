@@ -121,6 +121,7 @@ model TournamentDraftPlayer {
   updated_at               DateTime                                @default(now()) @updatedAt @db.Timestamp(0)
   added_by                 tournament_draft_players_added_by?      @default(admin)
   checked_in_at            DateTime?                               @db.Timestamp(0)
+  arrival_status           tournament_draft_players_arrival_status?
   player_nickname          String?                                 @db.VarChar(255)
   hitman_claim_uid         String?                                 @db.VarChar(255)
   hitman_claim_name        String?                                 @db.VarChar(255)
@@ -531,6 +532,11 @@ enum tournament_draft_players_added_by {
   admin
   self_checkin
   kiosk
+}
+
+enum tournament_draft_players_arrival_status {
+  already_here
+  on_my_way
 }
 
 enum TournamentAuditLog_action_category {

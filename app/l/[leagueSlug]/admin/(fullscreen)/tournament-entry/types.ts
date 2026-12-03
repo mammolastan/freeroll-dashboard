@@ -49,6 +49,7 @@ export interface Player {
   placement: number | null;
   added_by?: "admin" | "self_checkin";
   checked_in_at?: string;
+  arrival_status?: "already_here" | "on_my_way" | null;
   player_nickname?: string | null;
   knockedout_at?: string | null;
   t_assign?: number;

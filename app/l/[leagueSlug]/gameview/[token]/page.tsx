@@ -2,12 +2,13 @@
 
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { useParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { useRealtimeGameData } from "@/lib/realtime/hooks/useRealtimeGameData";
 import { GameTimer } from "@/components/Timer/GameTimer";
 import { PlayerCheckInModal } from "@/components/PlayerCheckIn/PlayerCheckInModal";
+import { ArrivalStatusSelector, ArrivalStatus } from "@/components/PlayerCheckIn/ArrivalStatusSelector";
 import { QrCode, UserPlus, Check } from "lucide-react";
 import { QRCodeModal } from "@/app/l/[leagueSlug]/admin/(fullscreen)/tournament-entry/QRCodeModal";
 import { formatTime } from "@/lib/utils";
@@ -77,6 +78,8 @@ export default function GameViewPage() {
   const [showQRCode, setShowQRCode] = useState(false);
   const [checkInUrl, setCheckInUrl] = useState<string>("");
   const [checkInToast, setCheckInToast] = useState<string | null>(null);
+  const [showArrivalSelector, setShowArrivalSelector] = useState(false);
+  const checkInButtonRef = useRef<HTMLButtonElement>(null);
 
   // Check if the logged-in user is already checked in
   const isUserCheckedIn = session?.user?.uid && gameData?.players
@@ -97,60 +100,92 @@ export default function GameViewPage() {
     return () => clearTimeout(timer);
   }, [checkInToast]);
 
-const handleCheckInClick = async () => {
-    // If user is signed in AND not already checked in, check them in directly without the modal
-    if (session?.user?.uid && session?.user?.name && !isUserCheckedIn) {
-      setGettingToken(true);
+// Helper function to get check-in token
+  const getCheckInToken = async (): Promise<string | null> => {
+    if (checkInToken) return checkInToken;
+
+    const tokenResponse = await fetch(`/api/tournaments/${token}/checkin-token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+    });
+
+    if (!tokenResponse.ok) {
+      const errorData = await tokenResponse.json().catch(() => ({}));
+      if (tokenResponse.status === 403) {
+        alert(errorData.error || "Self check-in is not enabled for this tournament.");
+      } else if (tokenResponse.status === 404) {
+        alert("Tournament not found or check-in is not available.");
+      } else {
+        alert("Failed to start check-in. Please try again.");
+      }
+      return null;
+    }
+
+    const tokenData = await tokenResponse.json();
+    setCheckInToken(tokenData.token);
+    setCheckInLeagueSlug(tokenData.league_slug || null);
+    return tokenData.token;
+  };
+
+  // Handle arrival status selection - just update arrival status in background
+  const handleArrivalStatusSelected = async (status: ArrivalStatus | null) => {
+    setShowArrivalSelector(false);
+
+    // If a status was selected, update it in background (check-in already happened)
+    if (status && session?.user?.uid && session?.user?.name) {
       try {
-        // First get the check-in token if we don't have it
-        let tokenToUse = checkInToken;
-        if (!tokenToUse) {
-          const tokenResponse = await fetch(`/api/tournaments/${token}/checkin-token`, {
-            method: "POST",
+        const tokenToUse = await getCheckInToken();
+        if (tokenToUse) {
+          // Update arrival status in background - don't await
+          fetch(`/api/checkin/${tokenToUse}/players/arrival-status`, {
+            method: "PUT",
             headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              player_uid: session.user.uid,
+              arrival_status: status,
+            }),
+          }).catch(err => console.error("Error updating arrival status:", err));
+        }
+      } catch (error) {
+        console.error("Error getting token for arrival status:", error);
+      }
+    }
+  };
+
+  const handleCheckInClick = async () => {
+    // If user is signed in AND not already checked in, check in immediately
+    if (session?.user?.uid && session?.user?.name && !isUserCheckedIn) {
+      // Show success toast immediately
+      const displayName = session.user.nickname || session.user.name;
+      setCheckInToast(displayName);
+
+      // Show arrival selector popup immediately
+      setShowArrivalSelector(true);
+
+      // Perform check-in in background - don't wait
+      (async () => {
+        try {
+          const tokenToUse = await getCheckInToken();
+          if (!tokenToUse) return;
+
+          const response = await fetch(`/api/checkin/${tokenToUse}/players`, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              selected_player_uid: session.user.uid,
+              entered_name: session.user.name,
+            }),
           });
 
-          if (!tokenResponse.ok) {
-            const errorData = await tokenResponse.json().catch(() => ({}));
-            if (tokenResponse.status === 403) {
-              alert(errorData.error || "Self check-in is not enabled for this tournament.");
-            } else if (tokenResponse.status === 404) {
-              alert("Tournament not found or check-in is not available.");
-            } else {
-              alert("Failed to start check-in. Please try again.");
-            }
-            return;
+          if (!response.ok) {
+            const errorData = await response.json();
+            console.error("Check-in failed:", errorData.error);
           }
-
-          const tokenData = await tokenResponse.json();
-          tokenToUse = tokenData.token;
-          setCheckInToken(tokenData.token);
-          setCheckInLeagueSlug(tokenData.league_slug || null);
+        } catch (error) {
+          console.error("Error checking in:", error);
         }
+      })();
 
-        // Now perform the direct check-in
-        const response = await fetch(`/api/checkin/${tokenToUse}/players`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            selected_player_uid: session.user.uid,
-            entered_name: session.user.name,
-          }),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json();
-          throw new Error(errorData.error || "Failed to check in");
-        }
-
-        const displayName = session.user.nickname || session.user.name;
-        setCheckInToast(displayName);
-      } catch (error) {
-        console.error("Error checking in:", error);
-        alert(error instanceof Error ? error.message : "Error checking in. Please try again.");
-      } finally {
-        setGettingToken(false);
-      }
       return;
     }
 
@@ -256,7 +291,7 @@ const handleCheckInClick = async () => {
         {/* Check In Button */}
         <div className="mb-6 flex justify-center gap-4">
           {gameData.tournament.allow_self_checkin ? (
-            isUserCheckedIn ? (
+            isUserCheckedIn && !showArrivalSelector ? (
               <div className="flex flex-col items-center gap-2">
                 <button
                   disabled
@@ -274,14 +309,28 @@ const handleCheckInClick = async () => {
                 </button>
               </div>
             ) : (
-              <button
-                onClick={handleCheckInClick}
-                disabled={gettingToken}
-                className="bg-transparent hover:bg-cyan-600/20 border-cyan-500 text-cyan-400 hover:text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.2)] hover:shadow-[0_0_25px_rgba(6,182,212,0.4)] disabled:bg-gray-700 disabled:text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 transition-all border-2"
-              >
-                <UserPlus size={20} />
-                {gettingToken ? "Checking In..." : "Check In"}
-              </button>
+              <div className="relative">
+                <button
+                  ref={checkInButtonRef}
+                  onClick={handleCheckInClick}
+                  disabled={gettingToken || showArrivalSelector}
+                  className={
+                    isUserCheckedIn
+                      ? "bg-green-600/80 border-green-500/50 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border-2"
+                      : "bg-transparent hover:bg-cyan-600/20 border-cyan-500 text-cyan-400 hover:text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.2)] hover:shadow-[0_0_25px_rgba(6,182,212,0.4)] disabled:bg-gray-700 disabled:text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 transition-all border-2"
+                  }
+                >
+                  {isUserCheckedIn ? <Check size={20} /> : <UserPlus size={20} />}
+                  {isUserCheckedIn ? "Checked In" : gettingToken ? "Checking In..." : "Check In"}
+                </button>
+                {showArrivalSelector && (
+                  <ArrivalStatusSelector
+                    onSelect={handleArrivalStatusSelected}
+                    onClose={() => setShowArrivalSelector(false)}
+                    anchorRef={checkInButtonRef}
+                  />
+                )}
+              </div>
             )
           ) : (
             <button

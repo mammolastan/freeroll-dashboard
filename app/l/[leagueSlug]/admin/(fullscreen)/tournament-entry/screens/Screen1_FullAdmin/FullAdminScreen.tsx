@@ -1,5 +1,5 @@
 // app/admin/tournament-entry/screens/Screen1_FullAdmin/FullAdminScreen.tsx
-// Simplified: Entry view only (tournament selection is now handled by TournamentSelectionScreen)
+// Entry view only 
 
 "use client";
 
@@ -978,15 +978,24 @@ export function FullAdminScreen({
 
   // Render player indicator
   const renderPlayerIndicator = (player: Player) => {
-    if (player.added_by === "self_checkin") {
-      return (
-        <span
-          className="inline-block w-2 h-2 bg-blue-500 rounded-full ml-2"
-          title={`Self checked-in at ${player.checked_in_at ? new Date(player.checked_in_at).toLocaleTimeString() : "unknown time"}`}
-        ></span>
-      );
-    }
-    return null;
+    return (
+      <>
+        {player.added_by === "self_checkin" && (
+          <span
+            className="inline-block w-2 h-2 bg-blue-500 rounded-full ml-2"
+            title={`Self checked-in at ${player.checked_in_at ? new Date(player.checked_in_at).toLocaleTimeString() : "unknown time"}`}
+          ></span>
+        )}
+        {player.arrival_status === "on_my_way" && (
+          <span
+            className="inline-block px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded ml-2"
+            title="Player is on their way"
+          >
+            OTW
+          </span>
+        )}
+      </>
+    );
   };
 
   // Revert integration
