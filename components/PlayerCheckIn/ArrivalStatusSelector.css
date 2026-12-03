@@ -5,6 +5,16 @@
   transform-origin: top center;
 }
 
+/* Mobile: use fixed positioning to ensure popup stays within viewport */
+@media (max-width: 640px) {
+  .arrival-selector-popup {
+    position: fixed !important;
+    left: 50% !important;
+    top: 45% !important;
+    right: auto !important;
+  }
+}
+
 @keyframes popupExpand {
   0% {
     opacity: 0;
@@ -31,6 +41,13 @@
   transform: translateX(-50%) rotate(45deg);
   animation: arrowFadeIn 0.25s ease-out 0.08s forwards;
   opacity: 0;
+}
+
+/* Hide arrow on mobile since popup is viewport-centered */
+@media (max-width: 640px) {
+  .arrival-selector-arrow {
+    display: none;
+  }
 }
 
 @keyframes arrowFadeIn {
