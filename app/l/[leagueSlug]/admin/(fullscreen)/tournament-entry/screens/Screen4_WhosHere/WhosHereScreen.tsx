@@ -62,7 +62,7 @@ export function WhosHereScreen({ currentDraft, players }: WhosHereScreenProps) {
 
     const knockedOut = players
       .filter(p => p.ko_position !== null)
-      .sort((a, b) => a.player_name.localeCompare(b.player_name));
+      .sort((a, b) => (b.ko_position ?? 0) - (a.ko_position ?? 0));
 
     return { stillIn, knockedOut };
   }, [players]);
