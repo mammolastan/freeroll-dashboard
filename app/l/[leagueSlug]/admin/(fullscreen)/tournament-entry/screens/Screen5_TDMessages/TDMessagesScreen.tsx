@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import { TournamentFeed } from "@/components/TournamentFeed/TournamentFeed";
-import { ScreenTabs } from "../../components/ScreenTabs";
 import { ScreenNumber } from "../../hooks/useScreenRouter";
 
 interface TournamentDraft {
@@ -413,11 +412,6 @@ export function TDMessagesScreen({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-6">
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs
-        currentScreen={currentScreen}
-        onScreenChange={onScreenChange}
-      />
 
       {/* Header */}
       <div className="mb-6 text-center">

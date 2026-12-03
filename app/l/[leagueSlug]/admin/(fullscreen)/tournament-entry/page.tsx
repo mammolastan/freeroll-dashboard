@@ -10,9 +10,11 @@ import { TournamentSelectionScreen } from "./components/TournamentSelectionScree
 import { FullAdminScreen } from "./screens/Screen1_FullAdmin/FullAdminScreen";
 import { GameTimerScreen } from "./screens/Screen2_GameTimer/GameTimerScreen";
 import { PlayerCheckInScreen } from "./screens/Screen3_PlayerCheckIn/PlayerCheckInScreen";
+import { WhosHereScreen } from "./screens/Screen4_WhosHere/WhosHereScreen";
 import { PlayerControlScreen } from "./screens/Screen4_PlayerControl/PlayerControlScreen";
 import { TDMessagesScreen } from "./screens/Screen5_TDMessages/TDMessagesScreen";
 import { TableAssignmentScreen } from "./screens/Screen6_TableAssignment";
+import { ScreenTabs } from "./components/ScreenTabs";
 import { socket } from "@/lib/socketClient";
 import { setGlobalAudioState } from "@/hooks/useTimerAudio";
 import {
@@ -406,9 +408,12 @@ export default function TournamentEntryPage() {
     );
   }
 
-  // Tournament is selected - show admin screens 1-6
+  // Tournament is selected - show admin screens 1-7
   return (
-    <>
+    <div className="min-h-screen flex flex-col bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950">
+      {/* Global Screen Tabs - rendered once, always in the same position */}
+      <ScreenTabs currentScreen={currentScreen} onScreenChange={setCurrentScreen} />
+
       {/* Disconnected overlay */}
       {(connectionStatus === 'disconnected' || connectionStatus === 'reconnecting') && (
         <div
@@ -437,6 +442,7 @@ export default function TournamentEntryPage() {
         </div>
       )}
 
+      {/* Screen Content */}
       {currentScreen === 1 && (
         <FullAdminScreen
           currentDraft={currentDraft}
@@ -482,6 +488,13 @@ export default function TournamentEntryPage() {
       )}
 
       {currentScreen === 5 && (
+        <WhosHereScreen
+          currentDraft={currentDraft}
+          players={players}
+        />
+      )}
+
+      {currentScreen === 6 && (
         <TDMessagesScreen
           currentDraft={currentDraft}
           currentScreen={currentScreen}
@@ -489,7 +502,7 @@ export default function TournamentEntryPage() {
         />
       )}
 
-      {currentScreen === 6 && (
+      {currentScreen === 7 && (
         <TableAssignmentScreen
           currentDraft={currentDraft}
           players={players}
@@ -499,19 +512,17 @@ export default function TournamentEntryPage() {
         />
       )}
 
-      {/* Hitman Claims & Reports - Global Overlay (appears on admin screens 1-6) */}
-      <>
-        <HitmanClaimsButton
-          pendingCount={pendingClaimsCount + pendingReportsCount}
-          onClick={() => setShowHitmanClaims(true)}
-        />
-        <HitmanClaimsDrawer
-          isOpen={showHitmanClaims}
-          onClose={() => setShowHitmanClaims(false)}
-          tournamentId={currentDraft.id}
-          onClaimsUpdated={handleClaimsUpdated}
-        />
-      </>
-    </>
+      {/* Hitman Claims & Reports - Global Overlay (appears on admin screens 1-7) */}
+      <HitmanClaimsButton
+        pendingCount={pendingClaimsCount + pendingReportsCount}
+        onClick={() => setShowHitmanClaims(true)}
+      />
+      <HitmanClaimsDrawer
+        isOpen={showHitmanClaims}
+        onClose={() => setShowHitmanClaims(false)}
+        tournamentId={currentDraft.id}
+        onClaimsUpdated={handleClaimsUpdated}
+      />
+    </div>
   );
 }

@@ -4,7 +4,6 @@
 
 import React from 'react';
 import { PlayerCheckInCore } from '@/components/PlayerCheckIn/PlayerCheckInCore';
-import { ScreenTabs } from '../../components/ScreenTabs';
 import { ScreenNumber } from '../../hooks/useScreenRouter';
 
 interface TournamentDraft {
@@ -87,8 +86,6 @@ export function PlayerCheckInScreen({ currentDraft, players, onDataChange, curre
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-8">
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs currentScreen={currentScreen} onScreenChange={onScreenChange} />
 
       {/* Header */}
       <div className="max-w-4xl mx-auto">

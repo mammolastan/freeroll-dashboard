@@ -35,7 +35,6 @@ import {
 } from "@/lib/tournamentValidation";
 import { BlindLevel } from "@/lib/blindLevels";
 import { getBlindScheduleDisplayName } from "@/lib/blind-schedule-label";
-import { ScreenTabs } from "../../components/ScreenTabs";
 import { ScreenNumber } from "../../hooks/useScreenRouter";
 import { BlindScheduleEditModal } from "./BlindScheduleEditModal";
 import { useTDActionHistory } from "@/hooks/useTDActionHistory";
@@ -1134,11 +1133,6 @@ You can now edit the tournament and re-integrate when ready.`);
         <div className="text-yellow-600 fixed text-sm">Saving changes...</div>
       )}
 
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs
-        currentScreen={currentScreen}
-        onScreenChange={onScreenChange}
-      />
 
       <div className="max-w-6xl mx-auto">
         {/* Tournament Status */}

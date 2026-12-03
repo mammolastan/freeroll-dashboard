@@ -10,7 +10,6 @@ import React, {
   useMemo,
 } from "react";
 import { Target, Users, Trophy, X, History, ArrowRightLeft } from "lucide-react";
-import { ScreenTabs } from "../../components/ScreenTabs";
 import { ScreenNumber } from "../../hooks/useScreenRouter";
 import { useTDActionHistory } from "@/hooks/useTDActionHistory";
 import { ActionHistoryDrawer } from "@/components/td/ActionHistoryDrawer";
@@ -419,11 +418,6 @@ export function PlayerControlScreen({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-8">
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs
-        currentScreen={currentScreen}
-        onScreenChange={onScreenChange}
-      />
 
       {/* Toast Notification */}
       {toast && (

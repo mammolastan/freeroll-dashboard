@@ -6,7 +6,6 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { Maximize2, Minimize2 } from 'lucide-react';
 import { MinimalGameTimer } from './MinimalGameTimer';
 import { getBlindScheduleDisplayName } from '@/lib/blind-schedule-label';
-import { ScreenTabs } from '../../components/ScreenTabs';
 import { ScreenNumber } from '../../hooks/useScreenRouter';
 
 interface TournamentDraft {
@@ -120,8 +119,6 @@ export function GameTimerScreen({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col items-center justify-center p-2 sm:p-4 md:p-8">
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs currentScreen={currentScreen} onScreenChange={onScreenChange} />
 
       {/* Minimal Game Timer - Full Screen Display */}
       <div className="w-full flex-1 flex items-center justify-center">

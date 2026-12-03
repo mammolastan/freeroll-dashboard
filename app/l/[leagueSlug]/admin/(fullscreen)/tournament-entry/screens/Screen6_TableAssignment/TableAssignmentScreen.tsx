@@ -5,7 +5,6 @@
 import React, { useEffect, useState, useCallback } from 'react';
 import { Plus, Users, Target, X, UserPlus, Trophy, RotateCcw, User } from 'lucide-react';
 import Image from 'next/image';
-import { ScreenTabs } from '../../components/ScreenTabs';
 import { ScreenNumber } from '../../hooks/useScreenRouter';
 import { TableMap } from './TableMap';
 import { useTableAssignment } from './useTableAssignment';
@@ -257,8 +256,6 @@ export function TableAssignmentScreen({
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 flex flex-col relative">
-      {/* Screen Navigation Tabs */}
-      <ScreenTabs currentScreen={currentScreen} onScreenChange={onScreenChange} />
 
       {/* Header */}
       <div className="p-6 text-center">

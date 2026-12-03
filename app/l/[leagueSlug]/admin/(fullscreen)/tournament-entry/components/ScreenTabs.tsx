@@ -3,7 +3,7 @@
 'use client';
 
 import React from 'react';
-import { ClipboardList, Timer, UserCheck, X, MessageSquare, LayoutGrid } from 'lucide-react';
+import { ClipboardList, Timer, UserCheck, Users, X, MessageSquare, LayoutGrid } from 'lucide-react';
 import { ScreenNumber } from '../hooks/useScreenRouter';
 
 interface ScreenTabsProps {
@@ -16,8 +16,9 @@ const SCREEN_LABELS: Record<ScreenNumber, string> = {
   2: 'Timer',
   3: 'Check-In',
   4: 'Control',
-  5: 'Messages',
-  6: 'Tables',
+  5: "Who's Here",
+  6: 'Messages',
+  7: 'Tables',
 };
 
 const SCREEN_ICONS: Record<ScreenNumber, React.ComponentType<{ size?: number; className?: string; style?: React.CSSProperties }>> = {
@@ -25,17 +26,18 @@ const SCREEN_ICONS: Record<ScreenNumber, React.ComponentType<{ size?: number; cl
   2: Timer,
   3: UserCheck,
   4: X,
-  5: MessageSquare,
-  6: LayoutGrid,
+  5: Users,
+  6: MessageSquare,
+  7: LayoutGrid,
 };
 
 export function ScreenTabs({ currentScreen, onScreenChange }: ScreenTabsProps) {
-  const screens: ScreenNumber[] = [1, 2, 3, 4, 5, 6];
+  const screens: ScreenNumber[] = [1, 2, 3, 4, 5, 6, 7];
 
   return (
     <>
-      {/* Mobile: horizontal number tabs, sticky below navbar */}
-      <div className="flex items-center justify-center gap-1 pb-2 pt-2 md:hidden sticky top-16 z-40">
+      {/* Mobile: horizontal number tabs - consistent positioning */}
+      <div className="flex-shrink-0 flex items-center justify-center gap-1 py-2 md:hidden">
         {screens.map((screen) => {
           const isActive = currentScreen === screen;
           return (
