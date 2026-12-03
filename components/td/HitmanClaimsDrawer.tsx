@@ -249,7 +249,7 @@ export function HitmanClaimsDrawer({
         )}
 
         {/* Combined list */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-3">
+        <div className="flex-1 overflow-y-auto px-4 divide-y divide-gray-700">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Loader2 className="w-8 h-8 text-cyan-500 animate-spin" />
@@ -271,27 +271,15 @@ export function HitmanClaimsDrawer({
                 return (
                   <div
                     key={`claim-${claim.knockout_player_id}`}
-                    className="p-4 bg-gray-800 rounded-lg border border-gray-700"
+                    className="py-4"
                   >
-                    {/* Type badge and KO info */}
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-[10px] uppercase tracking-wider text-cyan-400 bg-cyan-500/20 px-1.5 py-0.5 rounded font-medium">
-                        Claim
-                      </span>
-                      {claim.ko_position && claim.placement && (
-                        <span className="text-xs text-orange-400 font-medium">
-                          KO#{claim.ko_position} | {claim.placement}
-                        </span>
-                      )}
-                    </div>
-
-                    {/* Claim info */}
+                    {/* Claim info - victim on first line, claimer on second */}
                     <div className="mb-3">
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="text-red-400 font-medium">
-                          {claim.eliminated_player_name}
-                        </span>
-                        <span className="text-gray-500">KO&apos;d by</span>
+                      <div className="text-lg text-red-400 font-semibold">
+                        {claim.eliminated_player_name}
+                      </div>
+                      <div className="text-base text-gray-300 mt-1">
+                        KO&apos;d by{" "}
                         <span className="text-cyan-400 font-medium">
                           {claim.claimer_name}
                         </span>
@@ -329,6 +317,13 @@ export function HitmanClaimsDrawer({
                         Reject
                       </button>
                     </div>
+
+                    {/* KO position info */}
+                    {claim.ko_position && claim.placement && (
+                      <div className="mt-2 text-sm text-gray-500">
+                        KO#{claim.ko_position} | {claim.placement}
+                      </div>
+                    )}
                   </div>
                 );
               } else {
@@ -338,31 +333,18 @@ export function HitmanClaimsDrawer({
                 return (
                   <div
                     key={`report-${report.victim_player_id}`}
-                    className="p-4 bg-gray-800 rounded-lg border border-orange-500/30"
+                    className="py-4"
                   >
-                    {/* Type badge and projected KO info */}
-                    <div className="flex items-center gap-2 mb-2">
-                      <span className="text-[10px] uppercase tracking-wider text-orange-400 bg-orange-500/20 px-1.5 py-0.5 rounded font-medium">
-                        Report
-                      </span>
-                      <span className="text-xs text-orange-400 font-medium">
-                        KO#{report.projected_ko_position} | {report.projected_placement}
-                      </span>
-                    </div>
-
-                    {/* Report info */}
+                    {/* Report info - victim on first line, hitman on second */}
                     <div className="mb-3">
-                      <div className="flex items-center gap-2 text-sm">
-                        <span className="text-red-400 font-medium">
-                          {report.victim_name}
-                        </span>
-                        <span className="text-gray-500">KO&apos;d by</span>
+                      <div className="text-lg text-red-400 font-semibold">
+                        {report.victim_name}
+                      </div>
+                      <div className="text-base text-gray-300 mt-1">
+                        KO&apos;d by{" "}
                         <span className="text-cyan-400 font-medium">
                           {report.hitman_name || "Unknown"}
                         </span>
-                      </div>
-                      <div className="mt-1 text-xs text-gray-500">
-                        by {report.reporter_name || "Player"}
                       </div>
                     </div>
 
@@ -396,6 +378,11 @@ export function HitmanClaimsDrawer({
                         )}
                         Reject
                       </button>
+                    </div>
+
+                    {/* KO position and reporter attribution */}
+                    <div className="mt-2 text-sm text-gray-500">
+                      KO#{report.projected_ko_position} | {report.projected_placement} · Reported by {report.reporter_name || "Player"}
                     </div>
                   </div>
                 );
