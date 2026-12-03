@@ -21,7 +21,7 @@ export async function PUT(
     }
 
     // Validate arrival_status
-    if (arrival_status && arrival_status !== 'already_here' && arrival_status !== 'on_my_way') {
+    if (arrival_status && arrival_status !== 'already_here' && arrival_status !== 'omw') {
       return NextResponse.json(
         { error: "Invalid arrival status" },
         { status: 400 }

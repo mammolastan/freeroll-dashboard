@@ -536,7 +536,7 @@ enum tournament_draft_players_added_by {
 
 enum tournament_draft_players_arrival_status {
   already_here
-  on_my_way
+  omw
 }
 
 enum TournamentAuditLog_action_category {

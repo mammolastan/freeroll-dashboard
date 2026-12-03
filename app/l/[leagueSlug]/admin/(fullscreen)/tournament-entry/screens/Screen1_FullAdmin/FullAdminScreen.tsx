@@ -986,7 +986,7 @@ export function FullAdminScreen({
             title={`Self checked-in at ${player.checked_in_at ? new Date(player.checked_in_at).toLocaleTimeString() : "unknown time"}`}
           ></span>
         )}
-        {player.arrival_status === "on_my_way" && (
+        {player.arrival_status === "omw" && (
           <span
             className="inline-block px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded ml-2"
             title="Player is on their way"

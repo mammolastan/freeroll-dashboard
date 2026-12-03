@@ -5,37 +5,6 @@
   transform-origin: top center;
 }
 
-/* Mobile: constrain popup to viewport while keeping it below the button */
-@media (max-width: 640px) {
-  .arrival-selector-popup {
-    left: 1rem !important;
-    right: 1rem !important;
-    transform: none !important;
-    animation: popupExpandMobile 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-  }
-}
-
-@keyframes popupExpandMobile {
-  0% {
-    opacity: 0;
-    transform: scale(0.3) translateY(-8px);
-  }
-  50% {
-    opacity: 1;
-    transform: scale(1.03) translateY(0);
-  }
-  70% {
-    transform: scale(0.98) translateY(0);
-  }
-  85% {
-    transform: scale(1.01) translateY(0);
-  }
-  100% {
-    opacity: 1;
-    transform: scale(1) translateY(0);
-  }
-}
-
 @keyframes popupExpand {
   0% {
     opacity: 0;
@@ -62,13 +31,6 @@
   transform: translateX(-50%) rotate(45deg);
   animation: arrowFadeIn 0.25s ease-out 0.08s forwards;
   opacity: 0;
-}
-
-/* Hide arrow on mobile since popup is viewport-centered */
-@media (max-width: 640px) {
-  .arrival-selector-arrow {
-    display: none;
-  }
 }
 
 @keyframes arrowFadeIn {

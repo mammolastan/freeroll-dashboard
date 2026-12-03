@@ -49,7 +49,7 @@ function autoAssignTable(
 
 export type AddedBy = "admin" | "self_checkin" | "kiosk";
 
-export type ArrivalStatus = 'already_here' | 'on_my_way';
+export type ArrivalStatus = 'already_here' | 'omw';
 
 export interface AddPlayerParams {
   tournamentDraftId: number;

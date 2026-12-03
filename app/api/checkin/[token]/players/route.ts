@@ -287,7 +287,7 @@ export async function PUT(
     }
 
     // Validate arrival_status if provided
-    const validArrivalStatus = arrival_status === 'already_here' || arrival_status === 'on_my_way'
+    const validArrivalStatus = arrival_status === 'already_here' || arrival_status === 'omw'
       ? arrival_status
       : null;
 

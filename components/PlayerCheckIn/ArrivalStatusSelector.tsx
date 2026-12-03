@@ -2,11 +2,11 @@
 
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState, useLayoutEffect } from "react";
 import { MapPin, Navigation } from "lucide-react";
 import "./ArrivalStatusSelector.css";
 
-export type ArrivalStatus = "already_here" | "on_my_way";
+export type ArrivalStatus = "already_here" | "omw";
 
 interface ArrivalStatusSelectorProps {
   onSelect: (status: ArrivalStatus | null) => void;
@@ -20,6 +20,17 @@ export function ArrivalStatusSelector({
   anchorRef,
 }: ArrivalStatusSelectorProps) {
   const popupRef = useRef<HTMLDivElement>(null);
+  const [mobilePosition, setMobilePosition] = useState<{ top: number } | null>(null);
+
+  // On mobile, use fixed positioning centered in viewport
+  useLayoutEffect(() => {
+    const isMobile = window.innerWidth <= 640;
+    if (!isMobile || !anchorRef?.current) return;
+
+    const buttonRect = anchorRef.current.getBoundingClientRect();
+    // Position below the button
+    setMobilePosition({ top: buttonRect.bottom + 12 });
+  }, [anchorRef]);
 
   // Handle click outside to close (and complete check-in with null status)
   useEffect(() => {
@@ -49,13 +60,23 @@ export function ArrivalStatusSelector({
     };
   }, [onSelect, anchorRef]);
 
+  // Use fixed positioning on mobile, absolute on desktop
+  const isMobilePositioned = mobilePosition !== null;
+
   return (
     <div
       ref={popupRef}
-      className="arrival-selector-popup absolute top-full left-1/2 mt-3 z-50"
+      className={
+        isMobilePositioned
+          ? "arrival-selector-popup fixed left-1/2 z-50"
+          : "arrival-selector-popup absolute top-full left-1/2 mt-3 z-50"
+      }
+      style={isMobilePositioned ? { top: mobilePosition.top } : undefined}
     >
-      {/* Arrow pointing up */}
-      <div className="arrival-selector-arrow absolute left-1/2 -top-2 w-4 h-4 bg-gray-800" />
+      {/* Arrow - hide on mobile since popup is viewport-centered */}
+      {!isMobilePositioned && (
+        <div className="arrival-selector-arrow absolute left-1/2 -top-2 w-4 h-4 bg-gray-800" />
+      )}
       <div className="bg-gray-800 rounded-xl shadow-xl p-4">
         <div className="flex gap-3">
           <button
@@ -68,7 +89,7 @@ export function ArrivalStatusSelector({
             </span>
           </button>
           <button
-            onClick={() => onSelect("on_my_way")}
+            onClick={() => onSelect("omw")}
             className="arrival-selector-btn flex flex-col items-center gap-2 px-5 py-3 bg-amber-600/20 hover:bg-amber-600/40 border border-amber-500/50 hover:border-amber-400 rounded-lg group"
           >
             <Navigation className="w-6 h-6 text-amber-400 group-hover:text-amber-300" />
