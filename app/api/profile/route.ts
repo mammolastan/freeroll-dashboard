@@ -28,6 +28,7 @@ export async function GET() {
         favorite_pro: true,
         phone_number: true,
         sms_opt_in: true,
+        birthday: true,
         created: true,
       },
     });
@@ -60,7 +61,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { nickname, favorite_hand, favorite_pro, phone_number, sms_opt_in } = await request.json();
+    const { nickname, favorite_hand, favorite_pro, phone_number, sms_opt_in, birthday } = await request.json();
 
     // Validate nickname
     if (nickname !== null && nickname !== undefined) {
@@ -113,6 +114,16 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    // Validate birthday (format: MM-DD)
+    if (birthday !== null && birthday !== undefined && birthday !== "") {
+      if (typeof birthday !== "string" || !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(birthday)) {
+        return NextResponse.json(
+          { error: "Invalid birthday format" },
+          { status: 400 }
+        );
+      }
+    }
+
     // Determine sms_opted_in_at: set on new opt-in, clear on opt-out
     const currentPlayer = sms_opt_in !== undefined
       ? await prisma.players_v2.findUnique({
@@ -139,6 +150,7 @@ export async function PATCH(request: NextRequest) {
         nickname: nickname?.trim() || null,
         favorite_hand: favorite_hand?.trim() || null,
         favorite_pro: favorite_pro?.trim() || null,
+        birthday: birthday?.trim() || null,
         ...smsData,
       },
       select: {
@@ -151,6 +163,7 @@ export async function PATCH(request: NextRequest) {
         favorite_pro: true,
         phone_number: true,
         sms_opt_in: true,
+        birthday: true,
       },
     });
 

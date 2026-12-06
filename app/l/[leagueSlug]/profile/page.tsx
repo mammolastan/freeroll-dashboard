@@ -23,6 +23,8 @@ export default function ProfilePage({
   const [nickname, setNickname] = useState("");
   const [favoriteHand, setFavoriteHand] = useState("");
   const [favoritePro, setFavoritePro] = useState("");
+  const [birthdayMonth, setBirthdayMonth] = useState("");
+  const [birthdayDay, setBirthdayDay] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [smsOptIn, setSmsOptIn] = useState(false);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
@@ -80,6 +82,14 @@ export default function ProfilePage({
     }
   }, [session?.user?.uid]);
 
+  // Auto-dismiss toast messages
+  useEffect(() => {
+    if (message) {
+      const timer = setTimeout(() => setMessage(null), 3000);
+      return () => clearTimeout(timer);
+    }
+  }, [message]);
+
   const fetchProfile = async () => {
     try {
       const res = await fetch("/api/profile");
@@ -91,6 +101,12 @@ export default function ProfilePage({
         setPhotoUrl(data.photo_url);
         setPhoneNumber(data.phone_number || "");
         setSmsOptIn(data.sms_opt_in || false);
+        // Parse birthday (MM-DD format)
+        if (data.birthday) {
+          const [month, day] = data.birthday.split("-");
+          setBirthdayMonth(month || "");
+          setBirthdayDay(day || "");
+        }
       }
     } catch (error) {
       console.error("Failed to load profile:", error);
@@ -104,6 +120,9 @@ export default function ProfilePage({
     setMessage(null);
 
     try {
+      // Format birthday as MM-DD if both month and day are set
+      const birthday = birthdayMonth && birthdayDay ? `${birthdayMonth}-${birthdayDay}` : null;
+
       const res = await fetch("/api/profile", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
@@ -111,6 +130,7 @@ export default function ProfilePage({
           nickname: nickname.trim() || null,
           favorite_hand: favoriteHand.trim() || null,
           favorite_pro: favoritePro.trim() || null,
+          birthday,
           phone_number: phoneNumber.trim() || null,
           sms_opt_in: smsOptIn,
         }),
@@ -423,16 +443,18 @@ export default function ProfilePage({
       <div className="max-w-2xl mx-auto">
         <h1 className="text-3xl font-bold text-gray-900 mb-8">My Profile</h1>
 
-        {/* Message */}
+        {/* Fixed Toast Message */}
         {message && (
-          <div
-            className={`mb-6 p-4 rounded-lg ${
-              message.type === "success"
-                ? "bg-green-100 text-green-800 border border-green-200"
-                : "bg-red-100 text-red-800 border border-red-200"
-            }`}
-          >
-            {message.text}
+          <div className="fixed top-4 left-1/2 -translate-x-1/2 z-50 animate-in fade-in slide-in-from-top-2 duration-300">
+            <div
+              className={`px-6 py-3 rounded-lg shadow-lg ${
+                message.type === "success"
+                  ? "bg-green-600 text-white"
+                  : "bg-red-600 text-white"
+              }`}
+            >
+              {message.text}
+            </div>
           </div>
         )}
 
@@ -587,6 +609,46 @@ export default function ProfilePage({
                   maxLength={100}
                   className="w-full px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
                 />
+              </div>
+
+              {/* Birthday */}
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Birthday <span className="text-gray-400 font-normal">(optional)</span>
+                </label>
+                <div className="flex gap-2">
+                  <select
+                    value={birthdayMonth}
+                    onChange={(e) => setBirthdayMonth(e.target.value)}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Month</option>
+                    <option value="01">January</option>
+                    <option value="02">February</option>
+                    <option value="03">March</option>
+                    <option value="04">April</option>
+                    <option value="05">May</option>
+                    <option value="06">June</option>
+                    <option value="07">July</option>
+                    <option value="08">August</option>
+                    <option value="09">September</option>
+                    <option value="10">October</option>
+                    <option value="11">November</option>
+                    <option value="12">December</option>
+                  </select>
+                  <select
+                    value={birthdayDay}
+                    onChange={(e) => setBirthdayDay(e.target.value)}
+                    className="w-24 px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                    <option value="">Day</option>
+                    {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
+                      <option key={day} value={day.toString().padStart(2, "0")}>
+                        {day}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               {/* SMS Notifications - only shown if SMS is enabled for this league */}
