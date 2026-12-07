@@ -10,6 +10,7 @@ interface ScheduleRow {
   description: string;
   levels: BlindLevel[];
   isSystem: boolean;
+  self_checkin_cutoff_level?: number | null;
 }
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
   onClose: () => void;
   editingSchedule: ScheduleRow | null;   // null = create mode
   systemSchedules: ScheduleRow[];         // for seeding a new schedule
-  onSave: (name: string, description: string, levels: BlindLevel[], id?: number) => Promise<void>;
+  onSave: (name: string, description: string, levels: BlindLevel[], id?: number, selfCheckinCutoffLevel?: number | null) => Promise<void>;
 }
 
 export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, systemSchedules, onSave }: Props) {
@@ -25,6 +26,7 @@ export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, syst
   const [description, setDescription] = useState("");
   const [levels, setLevels] = useState<BlindLevel[]>([]);
   const [seedId, setSeedId] = useState<number | null>(null);
+  const [checkinCutoffLevel, setCheckinCutoffLevel] = useState<number | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -35,6 +37,7 @@ export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, syst
       setDescription(editingSchedule.description);
       setLevels(JSON.parse(JSON.stringify(editingSchedule.levels)));
       setSeedId(null);
+      setCheckinCutoffLevel(editingSchedule.self_checkin_cutoff_level ?? null);
     } else {
       setName("");
       setDescription("");
@@ -42,6 +45,7 @@ export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, syst
       const seed = systemSchedules[0] ?? null;
       setSeedId(seed?.id ?? null);
       setLevels(seed ? JSON.parse(JSON.stringify(seed.levels)) : []);
+      setCheckinCutoffLevel(null);
       setError("");
     }
   }, [isOpen, editingSchedule, systemSchedules]);
@@ -92,7 +96,7 @@ export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, syst
     if (levels.length === 0) { setError("At least one level is required."); return; }
     setIsSaving(true);
     try {
-      await onSave(name.trim(), description.trim(), levels, editingSchedule?.id);
+      await onSave(name.trim(), description.trim(), levels, editingSchedule?.id, checkinCutoffLevel);
       onClose();
     } catch {
       setError("Failed to save. Please try again.");
@@ -233,6 +237,30 @@ export function BlindScheduleAdminModal({ isOpen, onClose, editingSchedule, syst
               className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-700 rounded hover:bg-blue-100 text-sm">
               <Plus size={14} /> Add Break
             </button>
+          </div>
+
+          {/* Self Check-in Cutoff */}
+          <div className="pt-4 border-t border-gray-200">
+            <label className="block text-sm font-medium text-gray-700 mb-1">Self Check-in Cutoff</label>
+            <select
+              value={checkinCutoffLevel ?? ""}
+              onChange={(e) => setCheckinCutoffLevel(e.target.value === "" ? null : parseInt(e.target.value))}
+              className="px-3 py-2 border border-gray-300 rounded-md text-black"
+            >
+              <option value="">No limit</option>
+              {levels
+                .filter((l) => !l.isbreak)
+                .map((l) => (
+                  <option key={l.level} value={l.level}>
+                    Level {l.level} - {l.smallBlind}/{l.bigBlind}
+                  </option>
+                ))}
+            </select>
+            <p className="text-xs text-gray-400 mt-1">
+              {checkinCutoffLevel
+                ? `Players can self check-in during levels 1–${checkinCutoffLevel}. After level ${checkinCutoffLevel} ends, check-in closes.`
+                : "Players can self check-in at any time during the tournament."}
+            </p>
           </div>
 
           {error && <p className="text-red-500 text-sm">{error}</p>}

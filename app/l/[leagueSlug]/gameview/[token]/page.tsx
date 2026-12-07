@@ -86,6 +86,11 @@ export default function GameViewPage() {
     ? gameData.players.some(p => p.uid === session.user.uid)
     : false;
 
+  // Check if self check-in cutoff has been reached
+  const cutoffLevel = gameData?.tournament?.selfCheckinCutoffLevel;
+  const currentLevel = gameData?.tournament?.currentLevel ?? 1;
+  const isCheckinClosed = cutoffLevel !== null && cutoffLevel !== undefined && currentLevel > cutoffLevel;
+
   React.useEffect(() => {
     if (typeof window !== "undefined") {
       const basePath = leagueSlug ? `/l/${leagueSlug}/gameview/${token}` : `/gameview/${token}`;
@@ -289,82 +294,104 @@ export default function GameViewPage() {
         <TournamentHeader tournament={gameData.tournament} />
 
         {/* Check In Button */}
-        <div className="mb-6 flex justify-center gap-4">
-          {gameData.tournament.allow_self_checkin ? (
-            isUserCheckedIn && !showArrivalSelector ? (
-              <div className="flex flex-col items-center gap-2">
+        <div className="mb-6 flex flex-col items-center gap-2">
+          <div className="flex justify-center gap-4">
+            {gameData.tournament.allow_self_checkin ? (
+              isCheckinClosed ? (
+                // Check-in closed due to cutoff
                 <button
                   disabled
-                  className="bg-green-600/80 border-green-500/50 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border cursor-default"
+                  className="bg-gray-700 cursor-not-allowed border-gray-600 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border"
                 >
-                  <Check size={20} />
-                  Checked In
+                  <UserPlus size={20} />
+                  Check-in Closed
                 </button>
-                <button
-                  onClick={handleCheckInClick}
-                  disabled={gettingToken}
-                  className="text-cyan-400 hover:text-cyan-300 text-sm underline underline-offset-2 transition-colors"
-                >
-                  {gettingToken ? "Getting Ready..." : "Check in someone else"}
-                </button>
-              </div>
+              ) : isUserCheckedIn && !showArrivalSelector ? (
+                <div className="flex flex-col items-center gap-2">
+                  <button
+                    disabled
+                    className="bg-green-600/80 border-green-500/50 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border cursor-default"
+                  >
+                    <Check size={20} />
+                    Checked In
+                  </button>
+                  <button
+                    onClick={handleCheckInClick}
+                    disabled={gettingToken}
+                    className="text-cyan-400 hover:text-cyan-300 text-sm underline underline-offset-2 transition-colors"
+                  >
+                    {gettingToken ? "Getting Ready..." : "Check in someone else"}
+                  </button>
+                </div>
+              ) : (
+                <div className="relative">
+                  <button
+                    ref={checkInButtonRef}
+                    onClick={handleCheckInClick}
+                    disabled={gettingToken || showArrivalSelector}
+                    className={
+                      isUserCheckedIn
+                        ? "bg-green-600/80 border-green-500/50 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border-2"
+                        : "bg-transparent hover:bg-cyan-600/20 border-cyan-500 text-cyan-400 hover:text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.2)] hover:shadow-[0_0_25px_rgba(6,182,212,0.4)] disabled:bg-gray-700 disabled:text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 transition-all border-2"
+                    }
+                  >
+                    {isUserCheckedIn ? <Check size={20} /> : <UserPlus size={20} />}
+                    {isUserCheckedIn ? "Checked In" : gettingToken ? "Checking In..." : "Check In"}
+                  </button>
+                  {showArrivalSelector && (
+                    <ArrivalStatusSelector
+                      onSelect={handleArrivalStatusSelected}
+                      onClose={() => setShowArrivalSelector(false)}
+                      anchorRef={checkInButtonRef}
+                    />
+                  )}
+                </div>
+              )
             ) : (
-              <div className="relative">
-                <button
-                  ref={checkInButtonRef}
-                  onClick={handleCheckInClick}
-                  disabled={gettingToken || showArrivalSelector}
-                  className={
-                    isUserCheckedIn
-                      ? "bg-green-600/80 border-green-500/50 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border-2"
-                      : "bg-transparent hover:bg-cyan-600/20 border-cyan-500 text-cyan-400 hover:text-cyan-300 shadow-[0_0_15px_rgba(6,182,212,0.2)] hover:shadow-[0_0_25px_rgba(6,182,212,0.4)] disabled:bg-gray-700 disabled:text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 transition-all border-2"
-                  }
-                >
-                  {isUserCheckedIn ? <Check size={20} /> : <UserPlus size={20} />}
-                  {isUserCheckedIn ? "Checked In" : gettingToken ? "Checking In..." : "Check In"}
-                </button>
-                {showArrivalSelector && (
-                  <ArrivalStatusSelector
-                    onSelect={handleArrivalStatusSelected}
-                    onClose={() => setShowArrivalSelector(false)}
-                    anchorRef={checkInButtonRef}
-                  />
-                )}
-              </div>
-            )
-          ) : (
+              <button
+                disabled
+                className="bg-gray-700 cursor-not-allowed border-gray-600 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border"
+              >
+                <UserPlus size={20} />
+                Check-in with TD
+              </button>
+            )}
+
+            {/* Share Button */}
             <button
-              disabled
-              className="bg-gray-700 cursor-not-allowed border-gray-600 text-white px-6 py-3 rounded-lg font-medium flex items-center gap-2 border"
+              onClick={() => setShowQRCode(true)}
+              className="flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-all shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:shadow-[0_0_25px_rgba(168,85,247,0.5)] border border-purple-500/50 disabled:opacity-50"
             >
-              <UserPlus size={20} />
-              Check-in with TD
+              <QrCode className="h-4 w-4" /> Share
             </button>
+
+            {showQRCode && gameData && (
+              <QRCodeModal
+                checkInUrl={checkInUrl}
+                showQRCode={showQRCode}
+                setShowQRCode={setShowQRCode}
+                currentDraft={{
+                  tournament_date: formatLeagueDate(
+                    typeof gameData.tournament.date === "string"
+                      ? gameData.tournament.date
+                      : gameData.tournament.date.toISOString(),
+                    gameData.tournament.timezone
+                  ),
+                  venue: gameData.tournament.venue || "",
+                }}
+              />
+            )}
+          </div>
+          {/* Check-in cutoff message */}
+          {gameData.tournament.allow_self_checkin && cutoffLevel != null && !isCheckinClosed && (
+            <p className="text-gray-400 text-sm">
+              Check-in closes after Level {cutoffLevel}
+            </p>
           )}
-
-          {/* Share Button */}
-          <button
-            onClick={() => setShowQRCode(true)}
-            className="flex items-center gap-2 px-6 py-3 bg-purple-600 hover:bg-purple-500 text-white rounded-lg transition-all shadow-[0_0_15px_rgba(168,85,247,0.3)] hover:shadow-[0_0_25px_rgba(168,85,247,0.5)] border border-purple-500/50 disabled:opacity-50"
-          >
-            <QrCode className="h-4 w-4" /> Share
-          </button>
-
-          {showQRCode && gameData && (
-            <QRCodeModal
-              checkInUrl={checkInUrl}
-              showQRCode={showQRCode}
-              setShowQRCode={setShowQRCode}
-              currentDraft={{
-                tournament_date: formatLeagueDate(
-                  typeof gameData.tournament.date === "string"
-                    ? gameData.tournament.date
-                    : gameData.tournament.date.toISOString(),
-                  gameData.tournament.timezone
-                ),
-                venue: gameData.tournament.venue || "",
-              }}
-            />
+          {isCheckinClosed && (
+            <p className="text-orange-400 text-sm">
+              Check-in is closed. See the Tournament Director.
+            </p>
           )}
         </div>
 

@@ -53,25 +53,44 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
     }
 
     const body = await req.json();
-    const { name, description, levels } = body;
+    const { name, description, levels, self_checkin_cutoff_level } = body;
 
     const nameVal = name?.trim() ?? null;
     const descVal = description?.trim() ?? null;
     const levelsVal = levels ? JSON.stringify(levels) : null;
+    // Handle cutoff: undefined = don't change, null = clear, number = set
+    const cutoffProvided = "self_checkin_cutoff_level" in body;
+    const cutoffVal = cutoffProvided
+      ? (self_checkin_cutoff_level != null ? Number(self_checkin_cutoff_level) : null)
+      : undefined;
 
     if (nameVal !== null && nameVal.length === 0) {
       return NextResponse.json({ error: "Name cannot be empty" }, { status: 400 });
     }
 
-    await prisma.$queryRaw`
-      UPDATE blind_schedules
-      SET
-        name        = COALESCE(${nameVal}, name),
-        description = COALESCE(${descVal}, description),
-        levels      = COALESCE(${levelsVal}, levels),
-        updated_at  = CURRENT_TIMESTAMP
-      WHERE id = ${scheduleId}
-    `;
+    // Build update with optional cutoff
+    if (cutoffProvided) {
+      await prisma.$queryRaw`
+        UPDATE blind_schedules
+        SET
+          name        = COALESCE(${nameVal}, name),
+          description = COALESCE(${descVal}, description),
+          levels      = COALESCE(${levelsVal}, levels),
+          self_checkin_cutoff_level = ${cutoffVal},
+          updated_at  = CURRENT_TIMESTAMP
+        WHERE id = ${scheduleId}
+      `;
+    } else {
+      await prisma.$queryRaw`
+        UPDATE blind_schedules
+        SET
+          name        = COALESCE(${nameVal}, name),
+          description = COALESCE(${descVal}, description),
+          levels      = COALESCE(${levelsVal}, levels),
+          updated_at  = CURRENT_TIMESTAMP
+        WHERE id = ${scheduleId}
+      `;
+    }
 
     return NextResponse.json({ success: true });
   } catch (error) {

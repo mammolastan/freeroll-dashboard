@@ -4,6 +4,34 @@ import { prisma } from "@/lib/prisma";
 import { RawQueryResult, PlayerSearchResult } from "@/types";
 import { addPlayerToTournament } from "@/lib/tournament/addPlayer";
 
+// Helper to check if self check-in cutoff has been reached
+async function isCheckinCutoffReached(tournamentId: number): Promise<{ reached: boolean; cutoffLevel: number | null; currentLevel: number }> {
+  const result = await prisma.$queryRaw<{
+    timer_current_level: number | null;
+    self_checkin_cutoff_level: number | null;
+  }[]>`
+    SELECT td.timer_current_level, bs.self_checkin_cutoff_level
+    FROM tournament_drafts td
+    LEFT JOIN blind_schedules bs ON td.blind_schedule = bs.id
+    WHERE td.id = ${tournamentId}
+  `;
+
+  if (!result.length) {
+    return { reached: false, cutoffLevel: null, currentLevel: 1 };
+  }
+
+  const currentLevel = result[0].timer_current_level ?? 1;
+  const cutoffLevel = result[0].self_checkin_cutoff_level;
+
+  // If cutoff is null, no limit
+  if (cutoffLevel === null) {
+    return { reached: false, cutoffLevel: null, currentLevel };
+  }
+
+  // Cutoff reached if current level > cutoff level
+  return { reached: currentLevel > cutoffLevel, cutoffLevel, currentLevel };
+}
+
 // Get list of checked-in players for a tournament
 export async function GET(
   request: NextRequest,
@@ -89,6 +117,19 @@ export async function POST(
 
     const tournamentId = tournament[0].id as number;
     const tournamentLeagueId = tournament[0].league_id as number;
+
+    // Check if self check-in cutoff has been reached
+    const cutoffStatus = await isCheckinCutoffReached(tournamentId);
+    if (cutoffStatus.reached) {
+      return NextResponse.json(
+        {
+          type: "error",
+          error: "Self check-in has closed. Please see the Tournament Director.",
+          cutoff_reached: true,
+        },
+        { status: 403 }
+      );
+    }
 
     // Check if player already checked in
     const existingPlayer = await prisma.$queryRaw<RawQueryResult[]>`
@@ -252,6 +293,19 @@ export async function PUT(
     }
 
     const tournamentId = tournament[0].id as number;
+
+    // Check if self check-in cutoff has been reached
+    const cutoffStatus = await isCheckinCutoffReached(tournamentId);
+    if (cutoffStatus.reached) {
+      return NextResponse.json(
+        {
+          type: "error",
+          error: "Self check-in has closed. Please see the Tournament Director.",
+          cutoff_reached: true,
+        },
+        { status: 403 }
+      );
+    }
 
     let player_name, player_uid, player_nickname, is_new_player;
 

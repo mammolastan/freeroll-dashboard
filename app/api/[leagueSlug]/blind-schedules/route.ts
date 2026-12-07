@@ -32,12 +32,13 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
       name: string;
       description: string;
       levels: string;
+      self_checkin_cutoff_level: number | null;
       is_active: number;
       created_by: string | null;
       created_at: Date;
       updated_at: Date;
     }[]>`
-      SELECT id, league_id, name, description, levels, is_active, created_by, created_at, updated_at
+      SELECT id, league_id, name, description, levels, self_checkin_cutoff_level, is_active, created_by, created_at, updated_at
       FROM blind_schedules
       WHERE is_active = 1
         AND (league_id IS NULL OR league_id = ${leagueId})
@@ -51,6 +52,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
       is_active: Boolean(s.is_active),
       isSystem: s.league_id === null,
       levels: JSON.parse(s.levels),
+      self_checkin_cutoff_level: s.self_checkin_cutoff_level != null ? Number(s.self_checkin_cutoff_level) : null,
     }));
 
     return NextResponse.json(result);
@@ -80,7 +82,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     const body = await req.json();
-    const { name, description, levels } = body;
+    const { name, description, levels, self_checkin_cutoff_level } = body;
 
     if (!name || typeof name !== "string" || name.trim().length === 0) {
       return NextResponse.json({ error: "Name is required" }, { status: 400 });
@@ -90,10 +92,11 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     const levelsJson = JSON.stringify(levels);
+    const cutoffLevel = self_checkin_cutoff_level != null ? Number(self_checkin_cutoff_level) : null;
 
     await prisma.$queryRaw`
-      INSERT INTO blind_schedules (league_id, name, description, levels, is_active, created_by)
-      VALUES (${leagueId}, ${name.trim()}, ${(description ?? "").trim()}, ${levelsJson}, 1, ${session.user.uid})
+      INSERT INTO blind_schedules (league_id, name, description, levels, self_checkin_cutoff_level, is_active, created_by)
+      VALUES (${leagueId}, ${name.trim()}, ${(description ?? "").trim()}, ${levelsJson}, ${cutoffLevel}, 1, ${session.user.uid})
     `;
 
     const inserted = await prisma.$queryRaw<{ id: number }[]>`

@@ -222,6 +222,9 @@ export function useRealtimeGameData(tournamentId: string | number) {
           allow_chat: true,
           allow_self_checkin: true,
           game_started: false,
+          defaultTDMessage: '',
+          currentLevel: 1,
+          selfCheckinCutoffLevel: null,
         },
         players
       }));

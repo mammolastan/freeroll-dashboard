@@ -37,6 +37,8 @@ export interface Tournament {
   allow_self_checkin: boolean; // whether players can self check-in from gameview
   game_started: boolean; // whether the tournament has started
   defaultTDMessage: string; // markdown - fallback shown when no TD messages exist
+  currentLevel?: number; // current blind level (1-based)
+  selfCheckinCutoffLevel?: number | null; // null = no cutoff
 }
 
 export interface GameViewData {

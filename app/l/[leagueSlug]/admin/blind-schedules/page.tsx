@@ -13,6 +13,7 @@ interface ScheduleRow {
   levels: BlindLevel[];
   isSystem: boolean;
   league_id: number | null;
+  self_checkin_cutoff_level?: number | null;
 }
 
 export default function BlindSchedulesPage() {
@@ -47,7 +48,7 @@ export default function BlindSchedulesPage() {
     if (res.ok) fetchSchedules();
   };
 
-  const handleSave = async (name: string, description: string, levels: BlindLevel[], scheduleId?: number) => {
+  const handleSave = async (name: string, description: string, levels: BlindLevel[], scheduleId?: number, selfCheckinCutoffLevel?: number | null) => {
     const url = scheduleId
       ? `/api/${leagueSlug}/blind-schedules/${scheduleId}`
       : `/api/${leagueSlug}/blind-schedules`;
@@ -56,7 +57,7 @@ export default function BlindSchedulesPage() {
     const res = await fetch(url, {
       method,
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ name, description, levels }),
+      body: JSON.stringify({ name, description, levels, self_checkin_cutoff_level: selfCheckinCutoffLevel }),
     });
     if (!res.ok) throw new Error("Failed to save");
     fetchSchedules();

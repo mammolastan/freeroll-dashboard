@@ -19,6 +19,8 @@ interface TournamentDraftRow {
   allow_chat: boolean | null | number;
   allow_self_checkin: boolean | null | number;
   game_started: boolean | number;
+  timer_current_level: number | null;
+  self_checkin_cutoff_level: number | null;
 }
 
 function normalizeTournamentTime(raw: unknown): string | null {
@@ -48,9 +50,12 @@ export async function fetchTournamentRealtimeSnapshot(
       td.league_id,
       td.allow_chat,
       td.allow_self_checkin,
-      td.game_started
+      td.game_started,
+      td.timer_current_level,
+      bs.self_checkin_cutoff_level
     FROM tournament_drafts td
     LEFT JOIN venues v ON td.venue_id = v.id
+    LEFT JOIN blind_schedules bs ON td.blind_schedule = bs.id
     WHERE td.id = ${tournamentId}
   `;
 
@@ -89,5 +94,7 @@ export async function fetchTournamentRealtimeSnapshot(
     allow_self_checkin: effectiveAllowSelfCheckin,
     game_started: Boolean(row.game_started),
     defaultTDMessage: leagueConfig.gameDefaults.defaultTDMessage || '',
+    currentLevel: row.timer_current_level != null ? Number(row.timer_current_level) : 1,
+    selfCheckinCutoffLevel: row.self_checkin_cutoff_level != null ? Number(row.self_checkin_cutoff_level) : null,
   };
 }
