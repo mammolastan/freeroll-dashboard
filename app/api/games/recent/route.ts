@@ -21,7 +21,7 @@ async function fetchRecentGames(leagueId: number) {
       g.uid as game_uid,
       g.date as game_date,
       v.name as venue,
-      td.title as game_title,
+      COALESCE(g.title, td.title) as game_title,
       COUNT(a.player_id) as totalPlayers
     FROM games g
     JOIN venues v ON v.id = g.venue_id
@@ -29,7 +29,7 @@ async function fetchRecentGames(leagueId: number) {
     LEFT JOIN appearances a ON a.game_id = g.id
     WHERE g.date IS NOT NULL
     AND g.league_id = ${leagueId}
-    GROUP BY g.id, g.uid, g.date, v.name, td.title
+    GROUP BY g.id, g.uid, g.date, v.name, g.title, td.title
     ORDER BY g.date DESC, g.time DESC
     LIMIT 15
   `;

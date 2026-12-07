@@ -51,6 +51,7 @@ interface Game {
   time: string | null;
   director: string | null;
   bonusPoints: number;
+  title: string | null;
   venue: Venue;
   periods: Period[];
   playerCount: number;
@@ -349,7 +350,10 @@ function GameRow({
       >
         <div className="flex items-center gap-4">
           <div className="text-left">
-            <div className="text-white font-medium">{formatGameDate(game.date)}</div>
+            {game.title && (
+              <div className="text-cyan-400 font-medium">{game.title}</div>
+            )}
+            <div className={game.title ? "text-white/60 text-sm" : "text-white font-medium"}>{formatGameDate(game.date)}</div>
             <div className="text-white/40 text-sm flex items-center gap-1">
               <MapPin className="w-3 h-3" />
               {game.venue.name}
@@ -423,6 +427,7 @@ function GameEditor({
   const [venueId, setVenueId] = useState(game.venue.id);
   const [date, setDate] = useState(game.date);
   const [bonusPoints, setBonusPoints] = useState(game.bonusPoints.toString());
+  const [title, setTitle] = useState(game.title || "");
   const [selectedPeriodIds, setSelectedPeriodIds] = useState<number[]>(
     game.periods.map((p) => p.id)
   );
@@ -434,6 +439,7 @@ function GameEditor({
     venueId !== game.venue.id ||
     date !== game.date ||
     bonusPoints !== game.bonusPoints.toString() ||
+    title !== (game.title || "") ||
     JSON.stringify(selectedPeriodIds.sort()) !==
       JSON.stringify(game.periods.map((p) => p.id).sort());
 
@@ -452,6 +458,7 @@ function GameEditor({
             date,
             bonusPoints: parseInt(bonusPoints, 10) || 0,
             periodIds: selectedPeriodIds,
+            title,
           }),
         }
       );
@@ -488,6 +495,20 @@ function GameEditor({
 
   return (
     <div className="px-4 pb-4 border-t border-white/10 pt-4">
+      {/* Title */}
+      <div className="mb-4">
+        <label className="block text-white/60 text-xs uppercase tracking-widest mb-1">
+          Title
+        </label>
+        <input
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+          placeholder="Optional custom title for this game"
+          className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder:text-white/30 focus:outline-none focus:border-cyan-500"
+        />
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Venue */}
         <div>
@@ -621,9 +642,18 @@ function GameEditor({
 
       {/* Game Info */}
       <div className="mt-4 pt-4 border-t border-white/10">
-        <div className="text-white/30 text-xs">
-          Game UID: {game.uid} | Players: {game.playerCount}
-          {game.director && ` | Director: ${game.director}`}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-white/50 text-sm">
+          {game.director && (
+            <span>
+              <span className="text-white/30">TD:</span> {game.director}
+            </span>
+          )}
+          <span>
+            <span className="text-white/30">Players:</span> {game.playerCount}
+          </span>
+          <span className="text-white/30 text-xs">
+            UID: {game.uid}
+          </span>
         </div>
       </div>
 

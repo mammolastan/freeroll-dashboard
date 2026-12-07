@@ -22,6 +22,7 @@ interface DraftTournament {
   status: string;
   period_ids?: string | null;
   league_id: number;
+  title?: string | null;
 }
 
 interface DraftPlayer {
@@ -229,6 +230,7 @@ export async function POST(
             director: draft.director_name,
             tournament_draft_id: draftId,
             bonus_points: draft.start_points, // Store bonus points at game level
+            title: draft.title, // Copy tournament title to game
           }
         });
 

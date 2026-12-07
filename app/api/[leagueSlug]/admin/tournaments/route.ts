@@ -99,6 +99,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     time: game.time,
     director: game.director,
     bonusPoints: game.bonus_points,
+    title: game.title,
     venue: {
       id: game.venues.id,
       name: game.venues.name,

@@ -44,13 +44,14 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   }
 
   const body = await req.json();
-  const { venueId, date, bonusPoints, periodIds } = body;
+  const { venueId, date, bonusPoints, periodIds, title } = body;
 
   // Build update data
   const updateData: {
     venue_id?: number;
     date?: Date;
     bonus_points?: number;
+    title?: string | null;
   } = {};
 
   if (venueId !== undefined) {
@@ -77,6 +78,11 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       );
     }
     updateData.bonus_points = bp;
+  }
+
+  if (title !== undefined) {
+    // Allow empty string to clear title, or set to new value
+    updateData.title = title === "" ? null : title;
   }
 
   // Update game in a transaction
@@ -156,6 +162,7 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
       time: updatedGame.time,
       director: updatedGame.director,
       bonusPoints: updatedGame.bonus_points,
+      title: updatedGame.title,
       venue: {
         id: updatedGame.venues.id,
         name: updatedGame.venues.name,

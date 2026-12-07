@@ -107,7 +107,7 @@ export async function GET(
         photo_url: player.photo_url,
       })),
       venue: players[0].Venue,
-      game_title: game.tournament_drafts?.title || null,
+      game_title: game.title || game.tournament_drafts?.title || null,
       date: gameDate,
       totalPlayers,
       totalKnockouts,
