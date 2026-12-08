@@ -23,11 +23,11 @@ model PasswordReset {
 
 model Badge {
   badge_id          String        @id @db.VarChar(36)
-  quote             String        @db.Text
+  quote             String?       @db.Text
   short_description String        @db.VarChar(100)
-  long_description  String        @db.Text
+  long_description  String?       @db.Text
   criteria          String        @db.VarChar(100)
-  category          String        @db.VarChar(30)
+  category          String?       @db.VarChar(30)
   rarity            Int           @db.TinyInt
   icon              String?       @db.VarChar(255)
   enabled           Boolean?      @default(true)
