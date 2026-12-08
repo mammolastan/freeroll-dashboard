@@ -2,11 +2,12 @@
 
 "use client";
 
-import { useState, useEffect, useRef, use } from "react";
+import { useState, useEffect, useRef, use, useCallback } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Camera, User, Save, Loader2, KeyRound, Eye, EyeOff } from "lucide-react";
 import CropModal from "./CropModal";
+import BirthdayPicker from "./BirthdayPicker";
 import { logClientError } from "@/lib/client-error-logger";
 
 export default function ProfilePage({
@@ -56,6 +57,43 @@ export default function ProfilePage({
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Track saved values to detect unsaved changes
+  const [savedValues, setSavedValues] = useState({
+    nickname: "",
+    favoriteHand: "",
+    favoritePro: "",
+    birthdayMonth: "",
+    birthdayDay: "",
+    phoneNumber: "",
+    smsOptIn: false,
+  });
+
+  // Check if form has unsaved changes
+  const isDirty = useCallback(() => {
+    return (
+      nickname !== savedValues.nickname ||
+      favoriteHand !== savedValues.favoriteHand ||
+      favoritePro !== savedValues.favoritePro ||
+      birthdayMonth !== savedValues.birthdayMonth ||
+      birthdayDay !== savedValues.birthdayDay ||
+      phoneNumber !== savedValues.phoneNumber ||
+      smsOptIn !== savedValues.smsOptIn
+    );
+  }, [nickname, favoriteHand, favoritePro, birthdayMonth, birthdayDay, phoneNumber, smsOptIn, savedValues]);
+
+  // Warn user before leaving page with unsaved changes
+  useEffect(() => {
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      if (isDirty()) {
+        e.preventDefault();
+        e.returnValue = "";
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    return () => window.removeEventListener("beforeunload", handleBeforeUnload);
+  }, [isDirty]);
+
   // Redirect if not authenticated
   useEffect(() => {
     if (status === "unauthenticated") {
@@ -95,18 +133,41 @@ export default function ProfilePage({
       const res = await fetch("/api/profile");
       if (res.ok) {
         const data = await res.json();
-        setNickname(data.nickname || "");
-        setFavoriteHand(data.favorite_hand || "");
-        setFavoritePro(data.favorite_pro || "");
-        setPhotoUrl(data.photo_url);
-        setPhoneNumber(data.phone_number || "");
-        setSmsOptIn(data.sms_opt_in || false);
+        const loadedNickname = data.nickname || "";
+        const loadedFavoriteHand = data.favorite_hand || "";
+        const loadedFavoritePro = data.favorite_pro || "";
+        const loadedPhoneNumber = data.phone_number || "";
+        const loadedSmsOptIn = data.sms_opt_in || false;
+        let loadedMonth = "";
+        let loadedDay = "";
+
         // Parse birthday (MM-DD format)
         if (data.birthday) {
           const [month, day] = data.birthday.split("-");
-          setBirthdayMonth(month || "");
-          setBirthdayDay(day || "");
+          loadedMonth = month || "";
+          loadedDay = day || "";
         }
+
+        // Set current form values
+        setNickname(loadedNickname);
+        setFavoriteHand(loadedFavoriteHand);
+        setFavoritePro(loadedFavoritePro);
+        setPhotoUrl(data.photo_url);
+        setPhoneNumber(loadedPhoneNumber);
+        setSmsOptIn(loadedSmsOptIn);
+        setBirthdayMonth(loadedMonth);
+        setBirthdayDay(loadedDay);
+
+        // Store as saved values for dirty checking
+        setSavedValues({
+          nickname: loadedNickname,
+          favoriteHand: loadedFavoriteHand,
+          favoritePro: loadedFavoritePro,
+          birthdayMonth: loadedMonth,
+          birthdayDay: loadedDay,
+          phoneNumber: loadedPhoneNumber,
+          smsOptIn: loadedSmsOptIn,
+        });
       }
     } catch (error) {
       console.error("Failed to load profile:", error);
@@ -139,6 +200,17 @@ export default function ProfilePage({
       if (res.ok) {
         const data = await res.json();
         setMessage({ type: "success", text: "Profile updated!" });
+
+        // Update saved values so form is no longer dirty
+        setSavedValues({
+          nickname: nickname.trim(),
+          favoriteHand: favoriteHand.trim(),
+          favoritePro: favoritePro.trim(),
+          birthdayMonth,
+          birthdayDay,
+          phoneNumber: phoneNumber.trim(),
+          smsOptIn,
+        });
 
         // Update the session so navbar/other components reflect change
         await updateSession({
@@ -616,39 +688,12 @@ export default function ProfilePage({
                 <label className="block text-sm font-medium text-gray-700 mb-1">
                   Birthday <span className="text-gray-400 font-normal">(optional)</span>
                 </label>
-                <div className="flex gap-2">
-                  <select
-                    value={birthdayMonth}
-                    onChange={(e) => setBirthdayMonth(e.target.value)}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Month</option>
-                    <option value="01">January</option>
-                    <option value="02">February</option>
-                    <option value="03">March</option>
-                    <option value="04">April</option>
-                    <option value="05">May</option>
-                    <option value="06">June</option>
-                    <option value="07">July</option>
-                    <option value="08">August</option>
-                    <option value="09">September</option>
-                    <option value="10">October</option>
-                    <option value="11">November</option>
-                    <option value="12">December</option>
-                  </select>
-                  <select
-                    value={birthdayDay}
-                    onChange={(e) => setBirthdayDay(e.target.value)}
-                    className="w-24 px-3 py-2 border border-gray-300 rounded-md text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500"
-                  >
-                    <option value="">Day</option>
-                    {Array.from({ length: 31 }, (_, i) => i + 1).map((day) => (
-                      <option key={day} value={day.toString().padStart(2, "0")}>
-                        {day}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                <BirthdayPicker
+                  month={birthdayMonth}
+                  day={birthdayDay}
+                  onMonthChange={setBirthdayMonth}
+                  onDayChange={setBirthdayDay}
+                />
               </div>
 
               {/* SMS Notifications - only shown if SMS is enabled for this league */}
@@ -683,7 +728,7 @@ export default function ProfilePage({
               )}
 
               {/* Save Button */}
-              <div className="pt-2">
+              <div className="pt-2 flex items-center gap-3">
                 <button
                   onClick={handleSaveProfile}
                   disabled={isSaving}
@@ -696,6 +741,11 @@ export default function ProfilePage({
                   )}
                   Save Profile
                 </button>
+                {isDirty() && !isSaving && (
+                  <span className="text-sm text-amber-600 font-medium">
+                    Unsaved changes
+                  </span>
+                )}
               </div>
             </div>
 
