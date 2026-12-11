@@ -365,6 +365,28 @@ export async function POST(
           }
         }
 
+        // 11. Copy trigger assignments to permanent game_trigger_awards records
+        const draftTriggers = await tx.draft_trigger_assignments.findMany({
+          where: { tournament_draft_id: draftId },
+          include: { trigger_type: true }
+        });
+
+        for (const trigger of draftTriggers) {
+          // Find the player_uid for this draft player
+          const draftPlayer = playersWithPlacements.find(p => p.id === trigger.draft_player_id);
+          if (draftPlayer?.player_uid) {
+            await tx.game_trigger_awards.create({
+              data: {
+                game_id: game.id,
+                player_uid: draftPlayer.player_uid,
+                trigger_type_id: trigger.trigger_type_id,
+                quantity: trigger.quantity,
+                total_points: trigger.trigger_type.points * trigger.quantity
+              }
+            });
+          }
+        }
+
         // Update draft status to integrated and reset timer/game state
         await tx.$queryRaw`
         UPDATE tournament_drafts

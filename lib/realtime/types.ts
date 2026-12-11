@@ -1,5 +1,18 @@
 // lib/realtime/types.ts
 
+export interface TriggerAssignment {
+  id: number;
+  triggerTypeId: number;
+  quantity: number;
+  triggerType: {
+    id: number;
+    name: string;
+    points: number;
+    icon: string | null;
+  };
+  totalPoints: number;
+}
+
 export interface Player {
   id: number;
   name: string;
@@ -20,6 +33,7 @@ export interface Player {
     nickname: string | null;
   };
   ko_report_status?: 'none' | 'pending' | 'approved' | 'rejected' | null;
+  trigger_assignments?: TriggerAssignment[];
 }
 
 export interface Tournament {

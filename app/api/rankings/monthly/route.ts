@@ -72,7 +72,16 @@ async function calculateMonthlyRankings(
         CONCAT(COALESCE(pl.first_name, ''), ' ', COALESCE(pl.last_name, '')) as name,
         pl.uid,
         pl.nickname,
-        SUM(a.points + COALESCE(g.bonus_points, 0)) as totalPoints,
+        SUM(a.points + COALESCE(g.bonus_points, 0)) +
+        COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          JOIN games gtag ON gtag.id = gta.game_id
+          WHERE gta.player_uid = pl.uid
+          AND gtag.league_id = ${leagueId}
+          AND gtag.date >= DATE(${startOfMonth})
+          AND gtag.date <= DATE(${endOfMonth})
+        ), 0) as totalPoints,
         AVG(a.player_score) as avgScore
       FROM appearances a
       JOIN games g ON g.id = a.game_id
@@ -110,7 +119,18 @@ async function calculateMonthlyRankings(
           SELECT
             CONCAT(COALESCE(pl.first_name, ''), ' ', COALESCE(pl.last_name, '')) as name,
             pl.uid,
-            SUM(a.points + COALESCE(g.bonus_points, 0)) as totalPoints,
+            SUM(a.points + COALESCE(g.bonus_points, 0)) +
+            COALESCE((
+              SELECT SUM(gta.total_points)
+              FROM game_trigger_awards gta
+              JOIN games gtag ON gtag.id = gta.game_id
+              JOIN venues gtav ON gtav.id = gtag.venue_id
+              WHERE gta.player_uid = pl.uid
+              AND gtag.league_id = ${leagueId}
+              AND gtav.name = ${venue.name}
+              AND gtag.date >= DATE(${startOfMonth})
+              AND gtag.date <= DATE(${endOfMonth})
+            ), 0) as totalPoints,
             AVG(a.player_score) as avgScore
           FROM appearances a
           JOIN games g ON g.id = a.game_id

@@ -25,6 +25,7 @@ import {
   MessageSquare,
   Sparkles,
   Wrench,
+  Zap,
 } from "lucide-react";
 
 interface AdminSidebarProps {
@@ -75,6 +76,11 @@ export default function AdminSidebar({ leagueSlug, role }: AdminSidebarProps) {
           href: `${base}/scoring`,
           label: "Scoring",
           icon: Trophy,
+        },
+        {
+          href: `${base}/bonus-triggers`,
+          label: "Bonus Triggers",
+          icon: Zap,
         },
         { href: `${base}/navigation`, label: "Navigation", icon: LayoutGrid },
         { href: `${base}/sms`, label: "SMS", icon: MessageSquare },

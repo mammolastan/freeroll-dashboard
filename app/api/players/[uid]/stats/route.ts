@@ -92,6 +92,19 @@ export async function GET(
     const earliestGameDate =
       earliestGameQuery[0]?.earliest_date?.toISOString() || null;
 
+    // Get trigger points for the player within date range
+    const triggerPointsQuery = await prisma.$queryRaw<{ triggerPoints: bigint }[]>`
+      SELECT COALESCE(SUM(gta.total_points), 0) as triggerPoints
+      FROM game_trigger_awards gta
+      JOIN games g ON g.id = gta.game_id
+      JOIN venues v ON v.id = g.venue_id
+      WHERE gta.player_uid = ${playerUID}
+      AND g.league_id = ${leagueId}
+      ${dateCondition}
+      ${venueCondition}
+    `;
+    const triggerPoints = Number(triggerPointsQuery[0]?.triggerPoints || 0);
+
     // Quarterly stats - aggregates from appearances
     const quarterlyStats: {
       gamesPlayed: number;
@@ -295,9 +308,10 @@ export async function GET(
     const response = {
       quarterlyStats: {
         gamesPlayed: Number(quarterlyStats[0]?.gamesPlayed || 0),
-        totalPoints: Number(quarterlyStats[0]?.totalPoints || 0),
+        totalPoints: Number(quarterlyStats[0]?.totalPoints || 0) + triggerPoints,
         placementPoints: Number(quarterlyStats[0]?.placementPoints || 0),
         bonusPoints: Number(quarterlyStats[0]?.bonusPoints || 0),
+        triggerPoints: triggerPoints,
         knockouts: Number(quarterlyStats[0]?.knockouts || 0),
         finalTables: Number(quarterlyStats[0]?.finalTables || 0),
         firstPlaceFinishes: Number(quarterlyStats[0]?.firstPlaceFinishes || 0),

@@ -40,10 +40,12 @@ import { BlindScheduleEditModal } from "./BlindScheduleEditModal";
 import { useTDActionHistory } from "@/hooks/useTDActionHistory";
 import { ActionHistoryDrawer } from "@/components/td/ActionHistoryDrawer";
 import MoveKnockoutModal from "../../components/MoveKnockoutModal";
+import { TriggerAssignmentModal } from "../../components/TriggerAssignmentModal";
 import { useOptimisticUpdates } from "./hooks/useOptimisticUpdates";
 import { useSortedPlayerList } from "./hooks/useSortedPlayerList";
 import { usePeriodManager } from "./hooks/usePeriodManager";
 import { useHitmanManager } from "./hooks/useHitmanManager";
+import { useTriggerAssignments } from "../../hooks/useTriggerAssignments";
 import { calculateKoPositions } from "../../utils/koPositionUtils";
 import type { TournamentDraft, Player, LeagueAdmin, LeagueSchedule, PlayerSearchResult } from "../../types";
 
@@ -150,6 +152,20 @@ export function FullAdminScreen({
     playerId: number;
     playerName: string;
   } | null>(null);
+
+  // Trigger assignment modal state
+  const [triggerAssignmentModal, setTriggerAssignmentModal] = useState<{
+    playerId: number;
+    playerName: string;
+    playerNickname?: string | null;
+  } | null>(null);
+
+  // Trigger assignments hook
+  const {
+    assignments: triggerAssignments,
+    refetch: refetchTriggerAssignments,
+    getPlayerAssignments,
+  } = useTriggerAssignments(currentDraft?.id ?? null);
 
   // Toast notification state
   const [toast, setToast] = useState<{
@@ -1499,6 +1515,21 @@ You can now edit the tournament and re-integrate when ready.`);
           />
         )}
 
+        {/* Trigger Assignment Modal */}
+        {triggerAssignmentModal && currentDraft && (
+          <TriggerAssignmentModal
+            isOpen={true}
+            onClose={() => setTriggerAssignmentModal(null)}
+            draftId={currentDraft.id}
+            player={{
+              id: triggerAssignmentModal.playerId,
+              player_name: triggerAssignmentModal.playerName,
+              player_nickname: triggerAssignmentModal.playerNickname,
+            }}
+            onAssignmentChange={refetchTriggerAssignments}
+          />
+        )}
+
         {/* Tournament Metadata */}
         <div className="grid grid-cols-1 lg:grid-cols-6 gap-4 mb-6">
           {/* Date & Time */}
@@ -2068,6 +2099,14 @@ You can now edit the tournament and re-integrate when ready.`);
                     setMoveKnockoutModal({
                       playerId: player.id,
                       playerName: player.player_name,
+                    })
+                  }
+                  triggerAssignments={getPlayerAssignments(player.id)}
+                  onTriggerClick={() =>
+                    setTriggerAssignmentModal({
+                      playerId: player.id,
+                      playerName: player.player_name,
+                      playerNickname: player.player_nickname,
                     })
                   }
                   onRemove={() => {

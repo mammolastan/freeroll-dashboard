@@ -10,6 +10,7 @@ import React, {
   useMemo,
   useCallback,
 } from "react";
+import { createPortal } from "react-dom";
 import { useSession } from "next-auth/react";
 import { useTournamentFeed } from "@/lib/realtime/hooks/useTournamentFeed";
 import { FeedItem } from "./FeedItem";
@@ -28,11 +29,122 @@ import {
   Trophy,
   Users,
   Skull,
+  Zap,
 } from "lucide-react";
-import { Player } from "@/lib/realtime/types";
+import { Player, TriggerAssignment } from "@/lib/realtime/types";
 import PlayerAvatar from "@/components/ui/PlayerAvatar";
 
 type FeedTab = "all" | "td" | "chat" | "players" | "eliminated" | "allPlayers";
+
+// Compact trigger badges for player cards with hold-to-view modal
+function PlayerTriggerBadges({
+  assignments,
+  playerName
+}: {
+  assignments?: TriggerAssignment[];
+  playerName?: string;
+}) {
+  const [showModal, setShowModal] = useState(false);
+  const [position, setPosition] = useState({ x: 0, y: 0 });
+
+  if (!assignments || assignments.length === 0) return null;
+
+  const totalPoints = assignments.reduce((sum, a) => sum + a.totalPoints, 0);
+  const totalQuantity = assignments.reduce((sum, a) => sum + a.quantity, 0);
+
+  const handlePressStart = (e: React.MouseEvent | React.TouchEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+
+    // Get coordinates from touch or mouse event
+    let clientX: number, clientY: number;
+    if ('touches' in e) {
+      clientX = e.touches[0].clientX;
+      clientY = e.touches[0].clientY;
+    } else {
+      clientX = e.clientX;
+      clientY = e.clientY;
+    }
+
+    setPosition({ x: clientX, y: clientY });
+    setShowModal(true);
+  };
+
+  const handlePressEnd = () => {
+    setShowModal(false);
+  };
+
+  // Calculate modal position - appear above the tap point, centered horizontally
+  const modalStyle: React.CSSProperties = {
+    position: 'fixed',
+    left: Math.max(16, Math.min(position.x - 140, window.innerWidth - 296)), // 280px width + 16px margin
+    top: Math.max(16, position.y - 120), // Position above tap point
+    zIndex: 9999,
+    pointerEvents: 'none',
+  };
+
+  return (
+    <>
+      <button
+        onMouseDown={handlePressStart}
+        onMouseUp={handlePressEnd}
+        onMouseLeave={handlePressEnd}
+        onTouchStart={handlePressStart}
+        onTouchEnd={handlePressEnd}
+        onTouchCancel={handlePressEnd}
+        className="inline-flex items-center gap-0.5 px-1 py-0.5 bg-yellow-500/20 text-yellow-300 text-[10px] rounded border border-yellow-500/30 select-none touch-none"
+      >
+        {assignments.length === 1 && assignments[0].triggerType.icon ? (
+          <span className="text-xs">{assignments[0].triggerType.icon}</span>
+        ) : (
+          <Zap size={8} className="text-yellow-400" />
+        )}
+        {totalQuantity > 1 && (
+          <span className="font-medium">{totalQuantity}</span>
+        )}
+      </button>
+
+      {/* Trigger Details Modal - shows while holding, rendered via Portal */}
+      {showModal && typeof document !== 'undefined' && createPortal(
+        <div style={modalStyle}>
+          <div className="rounded-lg shadow-2xl w-[280px] overflow-hidden border-2 border-yellow-600" style={{ backgroundColor: '#1a1a1a' }}>
+            <div className="p-3 space-y-2" style={{ backgroundColor: '#1a1a1a' }}>
+              {assignments.map((assignment) => (
+                <div
+                  key={assignment.id}
+                  className="flex items-center justify-between gap-3 px-2 py-1.5 rounded"
+                  style={{ backgroundColor: '#252525' }}
+                >
+                  <div className="flex items-center gap-2">
+                    {assignment.triggerType.icon ? (
+                      <span className="text-lg">{assignment.triggerType.icon}</span>
+                    ) : (
+                      <Zap size={14} className="text-yellow-400" />
+                    )}
+                    <span className="text-gray-100 text-sm">{assignment.triggerType.name}</span>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-yellow-300 font-medium text-sm">+{assignment.totalPoints}</div>
+                    {assignment.quantity > 1 && (
+                      <div className="text-gray-400 text-xs">
+                        {assignment.quantity} × {assignment.triggerType.points}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="px-4 py-2 border-t border-yellow-600 flex justify-between items-center" style={{ backgroundColor: '#2a2000' }}>
+              <span className="text-gray-300 text-xs">Total Bonus</span>
+              <span className="text-yellow-200 font-bold">+{totalPoints} pts</span>
+            </div>
+          </div>
+        </div>,
+        document.body
+      )}
+    </>
+  );
+}
 
 interface TournamentFeedProps {
   tournamentId: number;
@@ -127,6 +239,7 @@ function PlayersGrid({
                 <span className={`text-xs ${textColor}`}>
                   {player.nickname || player.name}
                 </span>
+                <PlayerTriggerBadges assignments={player.trigger_assignments} playerName={player.nickname || player.name} />
               </div>
             );
           })}
@@ -178,9 +291,12 @@ function PlayersGrid({
                 size="sm"
                 showFallback={false}
               />
-              <span className={`text-xs ${textColor} truncate flex-1`}>
-                {player.nickname || player.name}
-              </span>
+              <div className="flex-1 min-w-0 flex flex-col gap-0.5">
+                <span className={`text-xs ${textColor} truncate`}>
+                  {player.nickname || player.name}
+                </span>
+                <PlayerTriggerBadges assignments={player.trigger_assignments} playerName={player.nickname || player.name} />
+              </div>
               <PendingReportIndicator player={player} />
             </div>
           ))}
@@ -195,6 +311,7 @@ function PlayersGrid({
               className={`text-xs ${textColor} px-2 py-1 ${gridBg} rounded border ${player.ko_report_status === 'pending' ? 'border-orange-500/40' : gridBorder} ${clickableStyles} flex items-center gap-1`}
             >
               {player.nickname || player.name}
+              <PlayerTriggerBadges assignments={player.trigger_assignments} playerName={player.nickname || player.name} />
               <PendingReportIndicator player={player} />
             </span>
           ))}
