@@ -116,6 +116,9 @@ export function FullAdminScreen({
     allowSelfCheckIn: true,
   });
 
+  // Bonus triggers feature flag
+  const [bonusPointsEnabled, setBonusPointsEnabled] = useState(false);
+
   // League admins for TD dropdown
   const [leagueAdmins, setLeagueAdmins] = useState<LeagueAdmin[]>([]);
   const [loadingAdmins, setLoadingAdmins] = useState(false);
@@ -197,6 +200,7 @@ export function FullAdminScreen({
               allowSelfCheckIn: data.gameDefaults.allowSelfCheckIn ?? true,
             });
           }
+          setBonusPointsEnabled(data.bonusPointsEnabled ?? false);
         }
       } catch (err) {
         console.error("Failed to fetch league config:", err);
@@ -2109,6 +2113,7 @@ You can now edit the tournament and re-integrate when ready.`);
                       playerNickname: player.player_nickname,
                     })
                   }
+                  bonusPointsEnabled={bonusPointsEnabled}
                   onRemove={() => {
                     if (
                       confirm(`Remove ${player.player_name} from tournament?`)

@@ -54,6 +54,7 @@ interface PlayerRowProps {
     renderPlayerIndicator: (player: Player) => React.ReactNode;
     triggerAssignments?: TriggerAssignment[];
     onTriggerClick?: () => void;
+    bonusPointsEnabled?: boolean;
 }
 
 export function PlayerRow({
@@ -76,6 +77,7 @@ export function PlayerRow({
     renderPlayerIndicator,
     triggerAssignments,
     onTriggerClick,
+    bonusPointsEnabled = false,
 }: PlayerRowProps) {
     // Always include "unknown" option at the start
     const allOptions = [
@@ -112,7 +114,7 @@ export function PlayerRow({
                         </span>
                     ) : ''}
                     {/* Trigger Badges */}
-                    {triggerAssignments && triggerAssignments.length > 0 && (
+                    {bonusPointsEnabled && triggerAssignments && triggerAssignments.length > 0 && (
                         <PlayerTriggerBadges
                             assignments={triggerAssignments}
                             compact={true}
@@ -120,7 +122,7 @@ export function PlayerRow({
                         />
                     )}
                     {/* Add Trigger Button */}
-                    {!isIntegrated && onTriggerClick && (!triggerAssignments || triggerAssignments.length === 0) && (
+                    {bonusPointsEnabled && !isIntegrated && onTriggerClick && (!triggerAssignments || triggerAssignments.length === 0) && (
                         <button
                             onClick={onTriggerClick}
                             className="inline-flex items-center gap-0.5 px-1.5 py-1 text-gray-400 hover:text-yellow-600 hover:bg-yellow-50 rounded text-xs transition-colors"

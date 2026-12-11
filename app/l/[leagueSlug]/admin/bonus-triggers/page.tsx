@@ -23,6 +23,8 @@ export default function BonusTriggersAdminPage() {
   const { leagueSlug } = useParams();
   const [triggers, setTriggers] = useState<BonusTrigger[]>([]);
   const [loading, setLoading] = useState(true);
+  const [featureEnabled, setFeatureEnabled] = useState<boolean | null>(null);
+  const [savingFeature, setSavingFeature] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingTrigger, setEditingTrigger] = useState<BonusTrigger | null>(
     null
@@ -50,6 +52,45 @@ export default function BonusTriggersAdminPage() {
     setTimeout(() => setToast(null), 3000);
   };
 
+  // Fetch feature enabled status
+  const fetchFeatureStatus = useCallback(async () => {
+    try {
+      const res = await fetch(`/api/${leagueSlug}/admin/config`);
+      if (res.ok) {
+        const data = await res.json();
+        setFeatureEnabled(data.config?.bonusPointsEnabled ?? false);
+      }
+    } catch (error) {
+      console.error("Error fetching feature status:", error);
+    }
+  }, [leagueSlug]);
+
+  const toggleFeature = async () => {
+    setSavingFeature(true);
+    try {
+      const res = await fetch(`/api/${leagueSlug}/admin/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ bonusPointsEnabled: !featureEnabled }),
+      });
+
+      if (res.ok) {
+        setFeatureEnabled(!featureEnabled);
+        showToast(
+          featureEnabled ? "Bonus triggers disabled" : "Bonus triggers enabled",
+          "success"
+        );
+      } else {
+        showToast("Failed to update setting", "error");
+      }
+    } catch (error) {
+      console.error("Error toggling feature:", error);
+      showToast("Failed to update setting", "error");
+    } finally {
+      setSavingFeature(false);
+    }
+  };
+
   const fetchTriggers = useCallback(async () => {
     try {
       const res = await fetch(
@@ -67,8 +108,9 @@ export default function BonusTriggersAdminPage() {
   }, [leagueSlug]);
 
   useEffect(() => {
+    fetchFeatureStatus();
     fetchTriggers();
-  }, [fetchTriggers]);
+  }, [fetchFeatureStatus, fetchTriggers]);
 
   const resetForm = () => {
     setFormData({
@@ -266,6 +308,35 @@ export default function BonusTriggersAdminPage() {
         </div>
       )}
 
+      {/* Feature Toggle */}
+      <div className="bg-white/5 border border-white/10 rounded-xl p-5 mb-6">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-white font-medium">Enable Bonus Triggers</h3>
+            <p className="text-white/40 text-sm mt-1">
+              When enabled, tournament directors can assign bonus triggers to players during games.
+              Bonus points will be included in rankings and player stats.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={featureEnabled ?? false}
+            onClick={toggleFeature}
+            disabled={savingFeature || featureEnabled === null}
+            className={`relative shrink-0 w-12 h-7 rounded-full transition-colors outline-none focus:outline-none disabled:opacity-50 ${
+              featureEnabled ? "bg-cyan-600" : "bg-white/20"
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-5 h-5 bg-white rounded-full transition-transform ${
+                featureEnabled ? "translate-x-5" : "translate-x-0"
+              }`}
+            />
+          </button>
+        </div>
+      </div>
+
       {/* Header */}
       <div className="flex items-center justify-between mb-6">
         <div>
@@ -278,7 +349,12 @@ export default function BonusTriggersAdminPage() {
         </div>
         <button
           onClick={openCreateModal}
-          className="flex items-center gap-1.5 px-3 py-1.5 bg-cyan-600 hover:bg-cyan-700 text-white text-sm rounded-lg transition-colors"
+          disabled={!featureEnabled}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-white text-sm rounded-lg transition-colors ${
+            featureEnabled
+              ? "bg-cyan-600 hover:bg-cyan-700"
+              : "bg-white/10 cursor-not-allowed"
+          }`}
         >
           <Plus size={16} />
           Add Trigger
