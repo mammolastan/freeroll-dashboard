@@ -193,7 +193,7 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
   ],
   participationPoints: 1,
   knockoutPoints: 1,
-  bonusPointsEnabled: true,
+  bonusPointsEnabled: false,
   tiebreakerRule: 'most_knockouts',
   tournamentFeedEnabled: true,
   chatEnabled: true,

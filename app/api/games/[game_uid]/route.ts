@@ -48,7 +48,11 @@ export async function GET(
         p.uid as UID,
         a.placement as Placement,
         (SELECT COUNT(*) FROM knockouts k WHERE k.hitman = p.id AND k.game_id = g.id) as Knockouts,
-        (a.points + COALESCE(g.bonus_points, 0)) as Total_Points,
+        (a.points + COALESCE(g.bonus_points, 0) + COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+        ), 0)) as Total_Points,
         a.player_score as Player_Score,
         v.name as Venue,
         p.nickname,
@@ -76,6 +80,46 @@ export async function GET(
       WHERE gp.game_id = ${game.id}
       ORDER BY cp.display_order ASC
     `;
+
+    // Get trigger awards for all players in this game
+    const triggerAwards = await prisma.$queryRaw<
+      Array<{
+        player_uid: string;
+        trigger_name: string;
+        trigger_icon: string | null;
+        quantity: number;
+        total_points: number;
+      }>
+    >`
+      SELECT
+        gta.player_uid COLLATE utf8mb4_unicode_ci as player_uid,
+        btt.name as trigger_name,
+        btt.icon as trigger_icon,
+        gta.quantity,
+        gta.total_points
+      FROM game_trigger_awards gta
+      JOIN bonus_trigger_types btt ON btt.id = gta.trigger_type_id
+      WHERE gta.game_id = ${game.id}
+      ORDER BY gta.player_uid, btt.name
+    `;
+
+    // Group trigger awards by player_uid
+    const triggersByPlayer = new Map<string, Array<{
+      name: string;
+      icon: string | null;
+      quantity: number;
+      points: number;
+    }>>();
+    for (const award of triggerAwards) {
+      const existing = triggersByPlayer.get(award.player_uid) || [];
+      existing.push({
+        name: award.trigger_name,
+        icon: award.trigger_icon,
+        quantity: award.quantity,
+        points: award.total_points,
+      });
+      triggersByPlayer.set(award.player_uid, existing);
+    }
 
     // Get league config for timezone
     const config = await getLeagueConfig(game.league_id);
@@ -105,6 +149,7 @@ export async function GET(
         totalPoints: Number(player.Total_Points),
         playerScore: player.Player_Score,
         photo_url: player.photo_url,
+        triggers: triggersByPlayer.get(player.UID) || [],
       })),
       venue: players[0].Venue,
       game_title: game.title || game.tournament_drafts?.title || null,

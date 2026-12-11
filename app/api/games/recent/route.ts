@@ -53,7 +53,11 @@ async function fetchRecentGames(leagueId: number) {
         SELECT
           CONCAT(COALESCE(p.first_name, ''), ' ', COALESCE(p.last_name, '')) as name,
           a.placement,
-          (a.points + COALESCE(g.bonus_points, 0)) as totalPoints,
+          (a.points + COALESCE(g.bonus_points, 0) + COALESCE((
+            SELECT SUM(gta.total_points)
+            FROM game_trigger_awards gta
+            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+          ), 0)) as totalPoints,
           (SELECT COUNT(*) FROM knockouts k WHERE k.hitman = p.id AND k.game_id = g.id) as knockouts,
           v.name as venue,
           p.uid,

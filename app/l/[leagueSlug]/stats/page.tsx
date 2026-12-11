@@ -25,7 +25,14 @@ async function getQuickStats(
   >`
     SELECT
       COUNT(DISTINCT CASE WHEN v.name != 'bonus' THEN g.id END) as gamesPlayed,
-      COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) as totalPoints
+      COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) +
+      COALESCE((
+        SELECT SUM(gta.total_points)
+        FROM game_trigger_awards gta
+        JOIN games gtag ON gtag.id = gta.game_id
+        WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+        AND gtag.league_id = ${leagueId}
+      ), 0) as totalPoints
     FROM appearances a
     JOIN games g ON g.id = a.game_id
     JOIN venues v ON v.id = g.venue_id
@@ -52,7 +59,16 @@ async function getQuickStats(
     >`
       SELECT
         p.uid,
-        CAST(SUM(a.points + COALESCE(g.bonus_points, 0)) AS SIGNED) as totalPoints
+        CAST(
+          SUM(a.points + COALESCE(g.bonus_points, 0)) +
+          COALESCE((
+            SELECT SUM(gta.total_points)
+            FROM game_trigger_awards gta
+            JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
+            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            AND gta_gp.period_id = ${currentPeriod.id}
+          ), 0)
+        AS SIGNED) as totalPoints
       FROM game_periods gp
       JOIN games g ON g.id = gp.game_id
       JOIN appearances a ON a.game_id = g.id

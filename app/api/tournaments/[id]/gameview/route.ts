@@ -1,7 +1,7 @@
 // app/api/tournaments/[id]/gameview/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { Player, GameViewData } from "@/lib/realtime/types";
+import { Player, GameViewData, TriggerAssignment } from "@/lib/realtime/types";
 import { fetchTournamentRealtimeSnapshot } from "@/lib/fetch-tournament-realtime-snapshot";
 
 interface PlayerRow {
@@ -64,6 +64,42 @@ export async function GET(
       ORDER BY tdp.created_at ASC
     `;
 
+    // Fetch trigger assignments for this tournament
+    const triggerAssignments = await prisma.draft_trigger_assignments.findMany({
+      where: { tournament_draft_id: tournamentId },
+      include: {
+        trigger_type: {
+          select: {
+            id: true,
+            name: true,
+            points: true,
+            icon: true,
+          },
+        },
+      },
+    });
+
+    // Group trigger assignments by draft_player_id
+    const triggersByPlayerId = new Map<number, TriggerAssignment[]>();
+    for (const assignment of triggerAssignments) {
+      const playerId = assignment.draft_player_id;
+      if (!triggersByPlayerId.has(playerId)) {
+        triggersByPlayerId.set(playerId, []);
+      }
+      triggersByPlayerId.get(playerId)!.push({
+        id: assignment.id,
+        triggerTypeId: assignment.trigger_type_id,
+        quantity: assignment.quantity,
+        triggerType: {
+          id: assignment.trigger_type.id,
+          name: assignment.trigger_type.name,
+          points: assignment.trigger_type.points,
+          icon: assignment.trigger_type.icon,
+        },
+        totalPoints: assignment.trigger_type.points * assignment.quantity,
+      });
+    }
+
     // Transform players data
     const players: Player[] = playersResult.map((row) => {
       const isActive = row.ko_position === null;
@@ -90,6 +126,7 @@ export async function GET(
           }
           : undefined,
         ko_report_status: row.ko_report_status as 'none' | 'pending' | 'approved' | 'rejected' | null,
+        trigger_assignments: triggersByPlayerId.get(row.id) || [],
       };
     });
 

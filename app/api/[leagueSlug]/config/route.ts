@@ -26,6 +26,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     leagueImageUrl: config.leagueImageUrl,
     timezone: config.timezone,
     badgesEnabled: config.badgesEnabled,
+    bonusPointsEnabled: config.bonusPointsEnabled,
     leaderboardPublic: config.leaderboardPublic,
     gameHistoryPublic: config.gameHistoryPublic,
     showStatsPublicly: config.showStatsPublicly,

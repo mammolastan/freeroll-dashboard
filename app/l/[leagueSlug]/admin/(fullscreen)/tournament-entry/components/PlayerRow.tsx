@@ -3,8 +3,9 @@
 'use client';
 
 import React from 'react';
-import { X, ArrowRightLeft } from 'lucide-react';
+import { X, ArrowRightLeft, Zap } from 'lucide-react';
 import { toOrdinal } from '@/lib/formatUtils';
+import { PlayerTriggerBadges } from './PlayerTriggerBadges';
 
 interface Player {
     id: number;
@@ -18,6 +19,19 @@ interface Player {
     checked_in_at?: string;
     player_nickname?: string | null;
     knockedout_at?: string | null;
+}
+
+interface TriggerAssignment {
+    id: number;
+    triggerTypeId: number;
+    quantity: number;
+    triggerType: {
+        id: number;
+        name: string;
+        points: number;
+        icon: string | null;
+    };
+    totalPoints: number;
 }
 
 interface PlayerRowProps {
@@ -38,6 +52,9 @@ interface PlayerRowProps {
     onMoveKnockout: () => void;
     onRemove: () => void;
     renderPlayerIndicator: (player: Player) => React.ReactNode;
+    triggerAssignments?: TriggerAssignment[];
+    onTriggerClick?: () => void;
+    bonusPointsEnabled?: boolean;
 }
 
 export function PlayerRow({
@@ -57,7 +74,10 @@ export function PlayerRow({
     onCrosshairClick,
     onMoveKnockout,
     onRemove,
-    renderPlayerIndicator
+    renderPlayerIndicator,
+    triggerAssignments,
+    onTriggerClick,
+    bonusPointsEnabled = false,
 }: PlayerRowProps) {
     // Always include "unknown" option at the start
     const allOptions = [
@@ -83,7 +103,7 @@ export function PlayerRow({
         >
             {/* Player Name Column */}
             <div className="flex items-center gap-2">
-                <div className="flex items-center gap-2 flex-1">
+                <div className="flex items-center gap-2 flex-1 flex-wrap">
                     <span className="font-medium text-gray-900">
                         {player.player_name} {player.player_nickname ? `(${player.player_nickname})` : ''}
                     </span>
@@ -93,6 +113,24 @@ export function PlayerRow({
                             NEW
                         </span>
                     ) : ''}
+                    {/* Trigger Badges */}
+                    {bonusPointsEnabled && triggerAssignments && triggerAssignments.length > 0 && (
+                        <PlayerTriggerBadges
+                            assignments={triggerAssignments}
+                            compact={true}
+                            onClick={onTriggerClick}
+                        />
+                    )}
+                    {/* Add Trigger Button */}
+                    {bonusPointsEnabled && !isIntegrated && onTriggerClick && (!triggerAssignments || triggerAssignments.length === 0) && (
+                        <button
+                            onClick={onTriggerClick}
+                            className="inline-flex items-center gap-0.5 px-1.5 py-1 text-gray-400 hover:text-yellow-600 hover:bg-yellow-50 rounded text-xs transition-colors"
+                            title="Assign bonus triggers"
+                        >
+                            <Zap size={14} />
+                        </button>
+                    )}
                 </div>
             </div>
 

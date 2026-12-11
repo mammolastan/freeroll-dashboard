@@ -55,9 +55,35 @@ async function fetchAdvancedRankings(
       p.nickname,
       p.photo_url,
       COUNT(DISTINCT CASE WHEN v.name != 'bonus' THEN g.id END) as gamesPlayed,
-      CAST(SUM(a.points + COALESCE(g.bonus_points, 0)) AS SIGNED) as totalPoints,
+      CAST(
+        SUM(a.points + COALESCE(g.bonus_points, 0)) +
+        COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          JOIN games gtag ON gtag.id = gta.game_id
+          JOIN venues gtav ON gtav.id = gtag.venue_id
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          AND gtag.league_id = ${leagueId}
+          ${startDateObj ? Prisma.sql`AND gtag.date >= DATE(${startDateObj})` : Prisma.sql``}
+          ${endDateObj ? Prisma.sql`AND gtag.date <= DATE(${endDateObj})` : Prisma.sql``}
+          ${venue && venue !== "all" ? Prisma.sql`AND gtav.name = ${venue}` : Prisma.sql``}
+        ), 0)
+      AS SIGNED) as totalPoints,
       CAST(SUM(CASE WHEN v.name != 'bonus' THEN a.points ELSE 0 END) AS SIGNED) as placementPoints,
-      CAST(SUM(CASE WHEN v.name != 'bonus' THEN COALESCE(g.bonus_points, 0) ELSE 0 END) AS SIGNED) as bonusPoints,
+      CAST(
+        SUM(CASE WHEN v.name != 'bonus' THEN COALESCE(g.bonus_points, 0) ELSE 0 END) +
+        COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          JOIN games gtag ON gtag.id = gta.game_id
+          JOIN venues gtav ON gtav.id = gtag.venue_id
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          AND gtag.league_id = ${leagueId}
+          ${startDateObj ? Prisma.sql`AND gtag.date >= DATE(${startDateObj})` : Prisma.sql``}
+          ${endDateObj ? Prisma.sql`AND gtag.date <= DATE(${endDateObj})` : Prisma.sql``}
+          ${venue && venue !== "all" ? Prisma.sql`AND gtav.name = ${venue}` : Prisma.sql``}
+        ), 0)
+      AS SIGNED) as bonusPoints,
       CAST((
         SELECT COUNT(*) FROM knockouts k
         JOIN games kg ON kg.id = k.game_id

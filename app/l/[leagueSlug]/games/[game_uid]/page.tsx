@@ -2,11 +2,18 @@
 'use client'
 import { useState, useEffect, use } from 'react'
 import { Card, CardHeader, CardTitle, CardContent } from '@/components/ui/card'
-import { Star, Users, ArrowLeft, Swords } from 'lucide-react'
+import { Star, Users, ArrowLeft, Swords, Zap } from 'lucide-react'
 import Link from 'next/link'
 import RotatingImageLoader from '@/components/ui/RotatingImageLoader'
 import PlayerAvatar from '@/components/ui/PlayerAvatar'
 import { useLeaguePrefix } from '@/lib/LeagueContext'
+
+interface TriggerAward {
+    name: string
+    icon: string | null
+    quantity: number
+    points: number
+}
 
 interface Player {
     name: string
@@ -20,6 +27,7 @@ interface Player {
     placementPoints: number
     nickname: string | null
     photo_url: string | null
+    triggers?: TriggerAward[]
 }
 
 interface CompetitionPeriod {
@@ -184,6 +192,27 @@ export default function GamePage({ params }: { params: Promise<{ game_uid: strin
                                             </>
                                         )}
                                     </div>
+                                    {/* Trigger Awards */}
+                                    {player.triggers && player.triggers.length > 0 && (
+                                        <div className="flex items-center gap-1">
+                                            {player.triggers.map((trigger, triggerIndex) => (
+                                                <span
+                                                    key={triggerIndex}
+                                                    className="inline-flex items-center gap-0.5 px-1.5 py-0.5 bg-yellow-100 text-yellow-800 text-xs rounded"
+                                                    title={`${trigger.name}: +${trigger.points} pts`}
+                                                >
+                                                    {trigger.icon ? (
+                                                        <span>{trigger.icon}</span>
+                                                    ) : (
+                                                        <Zap className="w-3 h-3 text-yellow-600" />
+                                                    )}
+                                                    {trigger.quantity > 1 && (
+                                                        <span className="font-medium">x{trigger.quantity}</span>
+                                                    )}
+                                                </span>
+                                            ))}
+                                        </div>
+                                    )}
                                     <div className="flex items-center">
                                         <Swords className="w-4 h-4 mr-1" />
                                         <span>{player.knockouts} KOs</span>

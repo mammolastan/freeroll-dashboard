@@ -143,7 +143,16 @@ async function fetchPeriodRankingsInternal(
       p.nickname,
       p.photo_url,
       COUNT(DISTINCT CASE WHEN v.name != 'bonus' THEN g.id END) as gamesPlayed,
-      CAST(SUM(a.points + COALESCE(g.bonus_points, 0)) AS SIGNED) as totalPoints,
+      CAST(
+        SUM(a.points + COALESCE(g.bonus_points, 0)) +
+        COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          AND gta_gp.period_id = ${periodId}
+        ), 0)
+      AS SIGNED) as totalPoints,
       CAST((
         SELECT COUNT(*) FROM knockouts k
         JOIN game_periods kgp ON kgp.game_id = k.game_id
