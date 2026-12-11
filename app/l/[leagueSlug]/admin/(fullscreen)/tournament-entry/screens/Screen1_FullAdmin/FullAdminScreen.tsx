@@ -518,7 +518,9 @@ export function FullAdminScreen({
         // Auto-assign KO position when hitman is selected
         if (field === "hitman_name" && value) {
           if (player.ko_position === null) {
-            const usedKoPositions = players
+            // Use displayPlayers to include optimistic updates from recent KOs
+            // This ensures correct position calculation when KOs happen in quick succession
+            const usedKoPositions = displayPlayers
               .filter((p) => p.ko_position !== null && p.id !== playerId)
               .map((p) => p.ko_position!);
 
@@ -700,7 +702,7 @@ export function FullAdminScreen({
         console.error("Error in updatePlayer:", error);
       }
     },
-    [players, currentDraft],
+    [players, displayPlayers, currentDraft],
   );
 
   // Hitman manager hook
