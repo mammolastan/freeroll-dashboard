@@ -63,7 +63,16 @@ export async function GET(
       }[]>`
         SELECT
           p.id as player_id,
-          CAST(SUM(a.points + COALESCE(g.bonus_points, 0)) AS SIGNED) as totalPoints,
+          CAST(
+            SUM(a.points + COALESCE(g.bonus_points, 0)) +
+            COALESCE((
+              SELECT SUM(gta.total_points)
+              FROM game_trigger_awards gta
+              JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
+              WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+              AND gta_gp.period_id = ${period.id}
+            ), 0)
+          AS SIGNED) as totalPoints,
           COUNT(DISTINCT g.id) as gamesPlayed,
           SUM(CASE WHEN a.placement <= 8 THEN 1 ELSE 0 END) as finalTables
         FROM game_periods gp
@@ -74,7 +83,7 @@ export async function GET(
         WHERE gp.period_id = ${period.id}
         AND g.league_id = ${leagueId}
         AND v.name != 'bonus'
-        GROUP BY p.id
+        GROUP BY p.id, p.uid
         HAVING COUNT(DISTINCT g.id) >= 1
         ORDER BY totalPoints DESC
       `;

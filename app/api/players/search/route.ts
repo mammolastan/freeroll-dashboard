@@ -72,7 +72,12 @@ export async function GET(request: NextRequest) {
           p.favorite_hand,
           p.favorite_pro,
           COUNT(DISTINCT a.game_id) as TotalGames,
-          COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) as TotalPoints,
+          COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) +
+          COALESCE((
+            SELECT SUM(gta.total_points)
+            FROM game_trigger_awards gta
+            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          ), 0) as TotalPoints,
           MAX(g.date) as LastGameDate
         FROM players_v2 p
         LEFT JOIN appearances a ON p.id = a.player_id
@@ -106,7 +111,12 @@ export async function GET(request: NextRequest) {
           p.favorite_pro,
           p.league_id,
           COUNT(DISTINCT a.game_id) as TotalGames,
-          COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) as TotalPoints,
+          COALESCE(SUM(a.points + COALESCE(g.bonus_points, 0)), 0) +
+          COALESCE((
+            SELECT SUM(gta.total_points)
+            FROM game_trigger_awards gta
+            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          ), 0) as TotalPoints,
           MAX(g.date) as LastGameDate
         FROM players_v2 p
         LEFT JOIN appearances a ON p.id = a.player_id

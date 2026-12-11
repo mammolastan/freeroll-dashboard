@@ -77,7 +77,7 @@ async function calculateMonthlyRankings(
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
-          WHERE gta.player_uid = pl.uid
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = pl.uid
           AND gtag.league_id = ${leagueId}
           AND gtag.date >= DATE(${startOfMonth})
           AND gtag.date <= DATE(${endOfMonth})
@@ -125,7 +125,7 @@ async function calculateMonthlyRankings(
               FROM game_trigger_awards gta
               JOIN games gtag ON gtag.id = gta.game_id
               JOIN venues gtav ON gtav.id = gtag.venue_id
-              WHERE gta.player_uid = pl.uid
+              WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = pl.uid
               AND gtag.league_id = ${leagueId}
               AND gtav.name = ${venue.name}
               AND gtag.date >= DATE(${startOfMonth})

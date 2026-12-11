@@ -207,7 +207,17 @@ export async function GET(
     >`
         SELECT
           v.name as venue,
-          SUM(a.points + COALESCE(g.bonus_points, 0)) as points
+          SUM(a.points + COALESCE(g.bonus_points, 0)) +
+          COALESCE((
+            SELECT SUM(gta.total_points)
+            FROM game_trigger_awards gta
+            JOIN games gtag ON gtag.id = gta.game_id
+            JOIN venues gtav ON gtav.id = gtag.venue_id
+            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            AND gtag.league_id = ${leagueId}
+            AND gtav.name = v.name
+            ${dateCondition}
+          ), 0) as points
         FROM appearances a
         JOIN games g ON g.id = a.game_id
         JOIN venues v ON v.id = g.venue_id
@@ -216,7 +226,7 @@ export async function GET(
         AND g.league_id = ${leagueId}
         ${dateCondition}
         ${venueCondition}
-        GROUP BY v.id, v.name
+        GROUP BY v.id, v.name, p.uid
         ORDER BY points DESC
       `;
 
@@ -256,9 +266,17 @@ export async function GET(
         g.date,
         v.name as venue,
         a.placement,
-        (a.points + COALESCE(g.bonus_points, 0)) as points,
+        (a.points + COALESCE(g.bonus_points, 0) + COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+        ), 0)) as points,
         a.points as placementPoints,
-        COALESCE(g.bonus_points, 0) as bonusPoints,
+        (COALESCE(g.bonus_points, 0) + COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+        ), 0)) as bonusPoints,
         (SELECT COUNT(*) FROM knockouts k WHERE k.hitman = a.player_id AND k.game_id = g.id) as knockouts,
         g.uid as game_uid
       FROM appearances a
@@ -310,7 +328,7 @@ export async function GET(
         gamesPlayed: Number(quarterlyStats[0]?.gamesPlayed || 0),
         totalPoints: Number(quarterlyStats[0]?.totalPoints || 0) + triggerPoints,
         placementPoints: Number(quarterlyStats[0]?.placementPoints || 0),
-        bonusPoints: Number(quarterlyStats[0]?.bonusPoints || 0),
+        bonusPoints: Number(quarterlyStats[0]?.bonusPoints || 0) + triggerPoints,
         triggerPoints: triggerPoints,
         knockouts: Number(quarterlyStats[0]?.knockouts || 0),
         finalTables: Number(quarterlyStats[0]?.finalTables || 0),

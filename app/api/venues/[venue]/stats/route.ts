@@ -63,7 +63,16 @@ export async function GET(
         p.uid as UID,
         p.nickname,
         COUNT(*) as gamesPlayed,
-        SUM(a.points + COALESCE(g.bonus_points, 0)) as totalPoints,
+        SUM(a.points + COALESCE(g.bonus_points, 0)) +
+        COALESCE((
+          SELECT SUM(gta.total_points)
+          FROM game_trigger_awards gta
+          JOIN games gtag ON gtag.id = gta.game_id
+          JOIN venues gtav ON gtav.id = gtag.venue_id
+          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          AND gtav.name = ${venue}
+          AND gtag.date >= DATE(${startDate}) AND gtag.date <= DATE(${endDate})
+        ), 0) as totalPoints,
         (SELECT COUNT(*) FROM knockouts k
          JOIN games kg ON kg.id = k.game_id
          JOIN venues kv ON kv.id = kg.venue_id
