@@ -1,0 +1,371 @@
+/* PlayerActionsModal.module.css */
+
+/* Overlay background */
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+/* Modal container */
+.modal {
+  background: #18181b; /* zinc-900 */
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 16px;
+  width: 100%;
+  max-width: 420px;
+  max-height: 85vh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  animation: fadeIn 0.15s ease-out;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+/* Muted modal for KO'd players - matches KO'd player card styling */
+.modal.modalKnockedOut {
+  background: rgba(45, 25, 30, 0.97);
+  border: 1px solid rgba(239, 68, 68, 0.3);
+}
+
+/* Header */
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.headerContent {
+  display: flex;
+  flex-direction: column;
+}
+
+.playerName {
+  font-size: 1.125rem;
+  font-weight: 600;
+  color: white;
+}
+
+.playerNickname {
+  font-size: 0.875rem;
+  color: #67e8f9; /* cyan-300 */
+  font-style: italic;
+}
+
+.closeButton {
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  border-radius: 8px;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.closeButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+/* Status bar */
+.statusBar {
+  padding: 12px 20px;
+  background: rgba(255, 255, 255, 0.03);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.statusText {
+  font-size: 0.9375rem;
+  font-weight: 700;
+  color: #e5e5e5;
+  letter-spacing: 0.01em;
+}
+
+/* Content area */
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+/* Action buttons */
+.actionList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.actionButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 10px;
+  color: white;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.actionButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.actionButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.actionButton.primary {
+  background: rgba(6, 182, 212, 0.15);
+  border-color: rgba(6, 182, 212, 0.3);
+  color: #67e8f9;
+}
+
+.actionButton.primary:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.25);
+  border-color: rgba(6, 182, 212, 0.4);
+}
+
+.actionButton.danger {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+.actionButton.danger:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.3);
+}
+
+.actionButton.warning {
+  background: rgba(234, 179, 8, 0.1);
+  border-color: rgba(234, 179, 8, 0.2);
+  color: #fde047;
+}
+
+.actionButton.warning:hover:not(:disabled) {
+  background: rgba(234, 179, 8, 0.15);
+  border-color: rgba(234, 179, 8, 0.3);
+}
+
+.actionButton.muted {
+  background: rgba(255, 255, 255, 0.02);
+  border-color: rgba(255, 255, 255, 0.05);
+  color: #9ca3af;
+}
+
+.actionButton.muted:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #d1d5db;
+}
+
+.actionIcon {
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+}
+
+.actionText {
+  flex: 1;
+}
+
+/* Sub-view header */
+.subViewHeader {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.backButton {
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: none;
+  border-radius: 8px;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.backButton:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: white;
+}
+
+.subViewTitle {
+  font-size: 1rem;
+  font-weight: 600;
+  color: white;
+}
+
+/* Hitman selection list */
+.hitmanList {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hitmanButton {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 16px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 8px;
+  color: white;
+  font-size: 0.9375rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: left;
+}
+
+.hitmanButton:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.hitmanButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hitmanButton.unknown {
+  background: rgba(156, 163, 175, 0.1);
+  border-color: rgba(156, 163, 175, 0.2);
+  color: #9ca3af;
+}
+
+.hitmanButton.unknown:hover:not(:disabled) {
+  background: rgba(156, 163, 175, 0.15);
+  border-color: rgba(156, 163, 175, 0.3);
+}
+
+.hitmanName {
+  font-weight: 500;
+}
+
+.hitmanNickname {
+  color: #67e8f9;
+  font-style: italic;
+  margin-left: 6px;
+}
+
+/* Remove confirmation */
+.confirmRemove {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.confirmText {
+  flex: 1;
+  color: #f87171;
+  font-weight: 500;
+}
+
+.confirmButton {
+  padding: 8px 12px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.confirmYes {
+  background: rgba(239, 68, 68, 0.2);
+  color: #f87171;
+}
+
+.confirmYes:hover {
+  background: rgba(239, 68, 68, 0.3);
+}
+
+.confirmNo {
+  background: rgba(255, 255, 255, 0.1);
+  color: #9ca3af;
+}
+
+.confirmNo:hover {
+  background: rgba(255, 255, 255, 0.15);
+  color: white;
+}
+
+/* Triggers sub-view */
+.triggersList {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.triggerTotal {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.2);
+  border-radius: 8px;
+  margin-top: 8px;
+}
+
+.triggerTotalLabel {
+  font-weight: 500;
+  color: #fde047;
+}
+
+.triggerTotalPoints {
+  font-size: 1.125rem;
+  font-weight: 700;
+  color: #fde047;
+}
+
+/* Loading spinner */
+.spinner {
+  display: inline-block;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.2);
+  border-top-color: white;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}

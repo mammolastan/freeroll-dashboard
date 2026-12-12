@@ -2,8 +2,11 @@
 
 'use client';
 
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
+import { X } from 'lucide-react';
 import styles from './WhosHereScreen.module.css';
+import { PlayerActionsModal } from './components/PlayerActionsModal';
+import MoveKnockoutModal from '../../components/MoveKnockoutModal';
 
 interface TournamentDraft {
   id: number;
@@ -31,11 +34,15 @@ interface Player {
   added_by?: 'admin' | 'self_checkin';
   checked_in_at?: string;
   player_nickname?: string | null;
+  knockedout_at?: string | null;
 }
 
 interface WhosHereScreenProps {
   currentDraft: TournamentDraft | null;
   players: Player[];
+  onDataChange?: () => void;
+  bonusPointsEnabled?: boolean;
+  leagueSlug?: string;
 }
 
 function getShortName(name: string): string {
@@ -53,7 +60,28 @@ function getCountCategory(count: number): string {
   return 'xxlarge';
 }
 
-export function WhosHereScreen({ currentDraft, players }: WhosHereScreenProps) {
+export function WhosHereScreen({
+  currentDraft,
+  players,
+  onDataChange,
+  bonusPointsEnabled = false,
+  leagueSlug = '',
+}: WhosHereScreenProps) {
+  // Selected player for actions modal
+  const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
+
+  // Move knockout modal state
+  const [moveKnockoutModal, setMoveKnockoutModal] = useState<{
+    playerId: number;
+    playerName: string;
+  } | null>(null);
+
+  // Toast notification state
+  const [toast, setToast] = useState<{
+    message: string;
+    type: 'success' | 'warning';
+  } | null>(null);
+
   // Split players into still in and KO'd
   const { stillIn, knockedOut } = useMemo(() => {
     const stillIn = players
@@ -66,6 +94,45 @@ export function WhosHereScreen({ currentDraft, players }: WhosHereScreenProps) {
 
     return { stillIn, knockedOut };
   }, [players]);
+
+  // Handle showing toast
+  const showToast = (message: string, type: 'success' | 'warning') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3000);
+  };
+
+  // Handle move knockout
+  const handleMoveKnockout = async (
+    playerId: number,
+    afterPlayerId: number | null,
+  ) => {
+    if (!currentDraft) return;
+
+    try {
+      const response = await fetch(
+        `/api/tournament-drafts/${currentDraft.id}/players/${playerId}/move-knockout`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Screen': 'WhosHere',
+          },
+          body: JSON.stringify({ afterPlayerId }),
+        }
+      );
+
+      if (!response.ok) {
+        throw new Error('Failed to move knockout');
+      }
+
+      setMoveKnockoutModal(null);
+      showToast('Knockout position updated', 'success');
+      onDataChange?.();
+    } catch (error) {
+      console.error('Error moving knockout:', error);
+      showToast('Error moving knockout', 'warning');
+    }
+  };
 
   if (!currentDraft) {
     return (
@@ -88,12 +155,43 @@ export function WhosHereScreen({ currentDraft, players }: WhosHereScreenProps) {
 
   return (
     <div className={styles.container}>
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed top-4 right-4 z-50 max-w-md animate-slide-in">
+          <div
+            className={`p-4 rounded-lg shadow-lg border ${
+              toast.type === 'success'
+                ? 'bg-green-900/90 border-green-500'
+                : 'bg-yellow-900/90 border-yellow-500'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <p
+                className={`text-sm font-medium ${
+                  toast.type === 'success'
+                    ? 'text-green-200'
+                    : 'text-yellow-200'
+                }`}
+              >
+                {toast.message}
+              </p>
+              <button
+                onClick={() => setToast(null)}
+                className="text-gray-400 hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       <div className={styles.header}>
         <div className={styles.badgeIn}>
           {stillIn.length} in
         </div>
         <div className={styles.badgeOut}>
-          {knockedOut.length} KO'd
+          {knockedOut.length} KO&apos;d
         </div>
       </div>
 
@@ -101,32 +199,64 @@ export function WhosHereScreen({ currentDraft, players }: WhosHereScreenProps) {
         <div className={styles.grid} data-count={countCategory}>
           {/* Still in players first */}
           {stillIn.map((player) => (
-            <div
+            <button
               key={player.id}
-              className={styles.playerCard}
+              className={`${styles.playerCard} ${styles.interactive}`}
               title={player.player_name}
+              onClick={() => setSelectedPlayer(player)}
             >
               <span className={styles.realName}>{getShortName(player.player_name)}</span>
               {player.player_nickname && (
                 <span className={styles.nickname}>{player.player_nickname}</span>
               )}
-            </div>
+            </button>
           ))}
           {/* KO'd players second */}
           {knockedOut.map((player) => (
-            <div
+            <button
               key={player.id}
-              className={`${styles.playerCard} ${styles.knockedOut}`}
+              className={`${styles.playerCard} ${styles.knockedOut} ${styles.interactive}`}
               title={`${player.player_name} (KO'd)`}
+              onClick={() => setSelectedPlayer(player)}
             >
               <span className={styles.realName}>{getShortName(player.player_name)}</span>
               {player.player_nickname && (
                 <span className={styles.nickname}>{player.player_nickname}</span>
               )}
-            </div>
+            </button>
           ))}
         </div>
       </div>
+
+      {/* Player Actions Modal */}
+      {selectedPlayer && (
+        <PlayerActionsModal
+          player={selectedPlayer}
+          allPlayers={players}
+          draftId={currentDraft.id}
+          totalPlayers={players.length}
+          bonusPointsEnabled={bonusPointsEnabled}
+          leagueSlug={leagueSlug}
+          onClose={() => setSelectedPlayer(null)}
+          onDataChange={() => onDataChange?.()}
+          onOpenMoveKnockoutModal={(playerId, playerName) => {
+            setMoveKnockoutModal({ playerId, playerName });
+          }}
+          onShowToast={showToast}
+        />
+      )}
+
+      {/* Move Knockout Modal */}
+      {moveKnockoutModal && (
+        <MoveKnockoutModal
+          playerId={moveKnockoutModal.playerId}
+          playerName={moveKnockoutModal.playerName}
+          knockedOutPlayers={players.filter(p => p.knockedout_at)}
+          totalPlayers={players.length}
+          onMove={handleMoveKnockout}
+          onClose={() => setMoveKnockoutModal(null)}
+        />
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@
 
 import React, { useState, useEffect, useCallback, useRef } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { useScreenRouter } from "./hooks/useScreenRouter";
 import { useSocketConnectionStatus } from "./hooks/useSocketConnectionStatus";
 import { TournamentSelectionScreen } from "./components/TournamentSelectionScreen";
@@ -73,6 +74,8 @@ export default function TournamentEntryPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const audioUnlockedRef = useRef(false);
+  const { data: session } = useSession();
+  const leagueSlug = session?.user?.leagueSlug || '';
 
   // Read the panel parameter for deep-linking (e.g., ?panel=hitman-claims)
   const initialOpenPanel = searchParams.get("panel");
@@ -117,6 +120,9 @@ export default function TournamentEntryPage() {
   const [pendingClaimsCount, setPendingClaimsCount] = useState(0);
   const [pendingReportsCount, setPendingReportsCount] = useState(0);
 
+  // Bonus points feature flag (from league config)
+  const [bonusPointsEnabled, setBonusPointsEnabled] = useState(false);
+
   // Auto-open hitman claims drawer when navigated via deep-link (e.g., from push notification)
   useEffect(() => {
     if (initialOpenPanel === "hitman-claims" && currentDraft) {
@@ -127,6 +133,22 @@ export default function TournamentEntryPage() {
       router.replace(url.pathname + url.search, { scroll: false });
     }
   }, [initialOpenPanel, currentDraft, router]);
+
+  // Fetch league config on mount for feature flags
+  useEffect(() => {
+    async function fetchLeagueConfig() {
+      try {
+        const res = await fetch("/api/config");
+        if (res.ok) {
+          const data = await res.json();
+          setBonusPointsEnabled(data.bonusPointsEnabled ?? false);
+        }
+      } catch (err) {
+        console.error("Failed to fetch league config:", err);
+      }
+    }
+    fetchLeagueConfig();
+  }, []);
 
   // Fetch initial pending claims and reports count, then listen for real-time updates
   useEffect(() => {
@@ -491,6 +513,9 @@ export default function TournamentEntryPage() {
         <WhosHereScreen
           currentDraft={currentDraft}
           players={players}
+          onDataChange={handleDataChange}
+          bonusPointsEnabled={bonusPointsEnabled}
+          leagueSlug={leagueSlug}
         />
       )}
 

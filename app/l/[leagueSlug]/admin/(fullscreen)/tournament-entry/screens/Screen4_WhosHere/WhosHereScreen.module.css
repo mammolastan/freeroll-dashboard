@@ -209,6 +209,28 @@
   color: rgba(147, 197, 253, 0.4);
 }
 
+/* Interactive player cards */
+.playerCard.interactive {
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.playerCard.interactive:hover {
+  background: rgba(6, 182, 212, 0.15);
+  border-color: rgba(6, 182, 212, 0.4);
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.2);
+}
+
+.playerCard.interactive:active {
+  transform: scale(0.98);
+}
+
+.playerCard.knockedOut.interactive:hover {
+  background: rgba(239, 68, 68, 0.15);
+  border-color: rgba(239, 68, 68, 0.4);
+  box-shadow: 0 0 12px rgba(239, 68, 68, 0.2);
+}
+
 /* Smaller text for larger player counts */
 .grid[data-count="large"] .playerCard,
 .grid[data-count="xlarge"] .playerCard {
