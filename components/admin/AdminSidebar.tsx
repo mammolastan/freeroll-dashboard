@@ -26,6 +26,7 @@ import {
   Sparkles,
   Wrench,
   Zap,
+  BookOpen,
 } from "lucide-react";
 
 interface AdminSidebarProps {
@@ -68,6 +69,7 @@ export default function AdminSidebar({ leagueSlug, role }: AdminSidebarProps) {
     { href: `${base}/badges`, label: "Badges", icon: Star },
     { href: `${base}/featured`, label: "Featured", icon: Sparkles },
     { href: `${base}/members`, label: "Players", icon: Users },
+    { href: `${base}/help`, label: "Help & Training", icon: BookOpen },
   ];
 
   const ownerItems: typeof adminItems = canManageRoles(role)
@@ -126,8 +128,10 @@ export default function AdminSidebar({ leagueSlug, role }: AdminSidebarProps) {
       {/* Sidebar */}
       <aside
         className={`
-          w-56 min-h-screen bg-black/90 md:bg-black/30 border-r border-white/10 flex flex-col
-          fixed md:static z-40 md:translate-x-0
+          w-56 bg-black/90 md:bg-black/30 border-r border-white/10 flex flex-col
+          fixed inset-y-0 left-0 h-[100dvh] overflow-y-auto overscroll-contain
+          md:static md:inset-auto md:h-auto md:min-h-screen md:overflow-visible
+          z-40 md:translate-x-0
           ${mounted ? "transition-transform duration-200 ease-in-out" : ""}
           ${isOpen ? "translate-x-0" : "-translate-x-full"}
         `}
