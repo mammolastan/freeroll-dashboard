@@ -101,7 +101,7 @@ export async function sendToCheckedInPlayers(
   >(
     `SELECT DISTINCT ps.id, ps.endpoint, ps.p256dh, ps.auth
      FROM push_subscriptions ps
-     INNER JOIN tournament_draft_players tdp ON ps.player_uid COLLATE utf8mb4_unicode_520_ci = tdp.player_uid
+     INNER JOIN tournament_draft_players tdp ON ps.player_uid = tdp.player_uid
      INNER JOIN tournament_drafts td ON tdp.tournament_draft_id = td.id
      WHERE tdp.tournament_draft_id = ?
        AND tdp.checked_in_at IS NOT NULL

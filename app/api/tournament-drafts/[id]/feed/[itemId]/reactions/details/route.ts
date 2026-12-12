@@ -26,7 +26,7 @@ export async function GET(
         r.count
       FROM feed_item_reactions r
       LEFT JOIN players_v2 p
-        ON r.user_uid COLLATE utf8mb4_unicode_ci = p.uid COLLATE utf8mb4_unicode_ci
+        ON r.user_uid = p.uid
       WHERE r.feed_item_id = ${itemId}
         AND r.tournament_draft_id = ${tournamentId}
         AND r.count > 0

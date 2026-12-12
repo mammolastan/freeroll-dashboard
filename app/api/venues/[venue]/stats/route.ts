@@ -69,7 +69,7 @@ export async function GET(
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
           JOIN venues gtav ON gtav.id = gtag.venue_id
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
           AND gtav.name = ${venue}
           AND gtag.date >= DATE(${startDate}) AND gtag.date <= DATE(${endDate})
         ), 0) as totalPoints,

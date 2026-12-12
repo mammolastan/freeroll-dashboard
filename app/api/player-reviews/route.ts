@@ -31,8 +31,8 @@ export async function GET(req: NextRequest) {
         pr.created_at,
         pr.updated_at
       FROM player_reviews pr
-      JOIN players_v2 p ON p.uid COLLATE utf8mb4_unicode_ci = pr.reviewer_uid
-      WHERE pr.reviewed_uid COLLATE utf8mb4_unicode_ci = ${reviewed_uid}
+      JOIN players_v2 p ON p.uid = pr.reviewer_uid
+      WHERE pr.reviewed_uid = ${reviewed_uid}
         AND pr.league_id = ${league_id}
       ORDER BY pr.created_at DESC
     `;

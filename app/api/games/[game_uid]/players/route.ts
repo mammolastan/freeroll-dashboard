@@ -55,11 +55,10 @@ export async function GET(
     });
 
     // Get trigger award points for all players in this game
-    // Use COLLATE to ensure consistent collation with players_v2.uid
     const triggerAwards = await prisma.$queryRaw<
       Array<{ player_uid: string; trigger_points: bigint }>
     >`
-      SELECT player_uid COLLATE utf8mb4_unicode_ci as player_uid, SUM(total_points) as trigger_points
+      SELECT player_uid as player_uid, SUM(total_points) as trigger_points
       FROM game_trigger_awards
       WHERE game_id = ${game.id}
       GROUP BY player_uid

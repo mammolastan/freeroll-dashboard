@@ -69,7 +69,7 @@ export async function GET(
               SELECT SUM(gta.total_points)
               FROM game_trigger_awards gta
               JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
-              WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+              WHERE gta.player_uid = p.uid
               AND gta_gp.period_id = ${period.id}
             ), 0)
           AS SIGNED) as totalPoints,

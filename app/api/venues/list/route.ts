@@ -76,7 +76,7 @@ export async function GET(request: Request) {
               FROM game_trigger_awards gta
               JOIN games gtag ON gtag.id = gta.game_id
               JOIN venues gtav ON gtav.id = gtag.venue_id
-              WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+              WHERE gta.player_uid = p.uid
               AND gtav.name = ${venue.name}
               AND gtag.league_id = ${leagueId}
               AND gtag.date >= DATE(${startDate}) AND gtag.date <= DATE(${endDate})

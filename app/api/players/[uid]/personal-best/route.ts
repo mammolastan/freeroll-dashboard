@@ -35,7 +35,7 @@ export async function GET(
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
           AND QUARTER(gtag.date) = QUARTER(g.date)
           AND YEAR(gtag.date) = YEAR(g.date)
         ), 0) as totalPoints,
@@ -86,7 +86,7 @@ export async function GET(
               SELECT SUM(gta.total_points)
               FROM game_trigger_awards gta
               JOIN games gtag ON gtag.id = gta.game_id
-              WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+              WHERE gta.player_uid = p.uid
               AND QUARTER(gtag.date) = ${playerQuarter.quarter}
               AND YEAR(gtag.date) = ${playerQuarter.year}
             ), 0) as totalPoints,

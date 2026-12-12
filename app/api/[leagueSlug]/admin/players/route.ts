@@ -126,11 +126,11 @@ export async function GET(
         COALESCE((
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
         ), 0) as total_points,
         MAX(g.date) as last_game_date
       FROM players_v2 p
-      LEFT JOIN league_roles lr ON lr.league_id = p.league_id AND lr.player_uid COLLATE utf8mb4_unicode_ci = p.uid COLLATE utf8mb4_unicode_ci
+      LEFT JOIN league_roles lr ON lr.league_id = p.league_id AND lr.player_uid = p.uid
       LEFT JOIN appearances a ON p.id = a.player_id
       LEFT JOIN games g ON g.id = a.game_id
       WHERE p.league_id = ${leagueId}
@@ -188,11 +188,11 @@ export async function GET(
         COALESCE((
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
         ), 0) as total_points,
         MAX(g.date) as last_game_date
       FROM players_v2 p
-      LEFT JOIN league_roles lr ON lr.league_id = p.league_id AND lr.player_uid COLLATE utf8mb4_unicode_ci = p.uid COLLATE utf8mb4_unicode_ci
+      LEFT JOIN league_roles lr ON lr.league_id = p.league_id AND lr.player_uid = p.uid
       LEFT JOIN appearances a ON p.id = a.player_id
       LEFT JOIN games g ON g.id = a.game_id
       WHERE p.league_id = ${leagueId}

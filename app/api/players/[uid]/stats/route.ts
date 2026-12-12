@@ -213,7 +213,7 @@ export async function GET(
             FROM game_trigger_awards gta
             JOIN games gtag ON gtag.id = gta.game_id
             JOIN venues gtav ON gtav.id = gtag.venue_id
-            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            WHERE gta.player_uid = p.uid
             AND gtag.league_id = ${leagueId}
             AND gtav.name = v.name
             ${dateCondition}
@@ -269,13 +269,13 @@ export async function GET(
         (a.points + COALESCE(g.bonus_points, 0) + COALESCE((
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+          WHERE gta.player_uid = p.uid AND gta.game_id = g.id
         ), 0)) as points,
         a.points as placementPoints,
         (COALESCE(g.bonus_points, 0) + COALESCE((
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+          WHERE gta.player_uid = p.uid AND gta.game_id = g.id
         ), 0)) as bonusPoints,
         (SELECT COUNT(*) FROM knockouts k WHERE k.hitman = a.player_id AND k.game_id = g.id) as knockouts,
         g.uid as game_uid

@@ -51,7 +51,7 @@ export async function GET(
         (a.points + COALESCE(g.bonus_points, 0) + COALESCE((
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid AND gta.game_id = g.id
+          WHERE gta.player_uid = p.uid AND gta.game_id = g.id
         ), 0)) as Total_Points,
         a.player_score as Player_Score,
         v.name as Venue,
@@ -92,7 +92,7 @@ export async function GET(
       }>
     >`
       SELECT
-        gta.player_uid COLLATE utf8mb4_unicode_ci as player_uid,
+        gta.player_uid as player_uid,
         btt.name as trigger_name,
         btt.icon as trigger_icon,
         gta.quantity,

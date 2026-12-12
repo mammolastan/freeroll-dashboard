@@ -149,7 +149,7 @@ async function fetchPeriodRankingsInternal(
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
           JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
           AND gta_gp.period_id = ${periodId}
         ), 0)
       AS SIGNED) as totalPoints,
@@ -165,8 +165,8 @@ async function fetchPeriodRankingsInternal(
       ) AS SIGNED) as totalKnockouts,
       CAST(SUM(CASE WHEN a.placement <= 8 AND v.name != 'bonus' THEN 1 ELSE 0 END) AS SIGNED) as finalTables,
       CAST(AVG(CASE WHEN v.name != 'bonus' THEN a.player_score END) AS DECIMAL(10,2)) as avgScore,
-      (SELECT ROUND(AVG(rating), 1) FROM player_reviews WHERE reviewed_uid COLLATE utf8mb4_unicode_ci = p.uid AND league_id = ${leagueId}) AS review_avg,
-      (SELECT COUNT(*) FROM player_reviews WHERE reviewed_uid COLLATE utf8mb4_unicode_ci = p.uid AND league_id = ${leagueId}) AS review_count
+      (SELECT ROUND(AVG(rating), 1) FROM player_reviews WHERE reviewed_uid = p.uid AND league_id = ${leagueId}) AS review_avg,
+      (SELECT COUNT(*) FROM player_reviews WHERE reviewed_uid = p.uid AND league_id = ${leagueId}) AS review_count
     FROM game_periods gp
     JOIN games g ON g.id = gp.game_id
     JOIN appearances a ON a.game_id = g.id

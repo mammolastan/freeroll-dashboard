@@ -30,7 +30,7 @@ async function getQuickStats(
         SELECT SUM(gta.total_points)
         FROM game_trigger_awards gta
         JOIN games gtag ON gtag.id = gta.game_id
-        WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+        WHERE gta.player_uid = p.uid
         AND gtag.league_id = ${leagueId}
       ), 0) as totalPoints
     FROM appearances a
@@ -65,7 +65,7 @@ async function getQuickStats(
             SELECT SUM(gta.total_points)
             FROM game_trigger_awards gta
             JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
-            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            WHERE gta.player_uid = p.uid
             AND gta_gp.period_id = ${currentPeriod.id}
           ), 0)
         AS SIGNED) as totalPoints

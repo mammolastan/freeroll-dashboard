@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
           COALESCE((
             SELECT SUM(gta.total_points)
             FROM game_trigger_awards gta
-            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            WHERE gta.player_uid = p.uid
           ), 0) as TotalPoints,
           MAX(g.date) as LastGameDate
         FROM players_v2 p
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
           COALESCE((
             SELECT SUM(gta.total_points)
             FROM game_trigger_awards gta
-            WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+            WHERE gta.player_uid = p.uid
           ), 0) as TotalPoints,
           MAX(g.date) as LastGameDate
         FROM players_v2 p

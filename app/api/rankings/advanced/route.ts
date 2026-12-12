@@ -62,7 +62,7 @@ async function fetchAdvancedRankings(
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
           JOIN venues gtav ON gtav.id = gtag.venue_id
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
           AND gtag.league_id = ${leagueId}
           ${startDateObj ? Prisma.sql`AND gtag.date >= DATE(${startDateObj})` : Prisma.sql``}
           ${endDateObj ? Prisma.sql`AND gtag.date <= DATE(${endDateObj})` : Prisma.sql``}
@@ -77,7 +77,7 @@ async function fetchAdvancedRankings(
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
           JOIN venues gtav ON gtav.id = gtag.venue_id
-          WHERE gta.player_uid COLLATE utf8mb4_unicode_ci = p.uid
+          WHERE gta.player_uid = p.uid
           AND gtag.league_id = ${leagueId}
           ${startDateObj ? Prisma.sql`AND gtag.date >= DATE(${startDateObj})` : Prisma.sql``}
           ${endDateObj ? Prisma.sql`AND gtag.date <= DATE(${endDateObj})` : Prisma.sql``}
