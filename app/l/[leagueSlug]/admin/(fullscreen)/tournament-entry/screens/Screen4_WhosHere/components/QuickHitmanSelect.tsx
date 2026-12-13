@@ -28,37 +28,52 @@ export function QuickHitmanSelect({
     .filter((p) => p.id !== excludePlayerId)
     .sort((a, b) => a.player_name.localeCompare(b.player_name));
 
+  // Split players into two halves for flowing around the center button
+  const midpoint = Math.ceil(availableHitmen.length / 2);
+  const topHalf = availableHitmen.slice(0, midpoint);
+  const bottomHalf = availableHitmen.slice(midpoint);
+
+  const renderPlayerButton = (player: Player) => (
+    <button
+      key={player.id}
+      onClick={() => onSelect(player.player_name)}
+      disabled={isSubmitting}
+      className={styles.hitmanButtonCompact}
+    >
+      <span className={styles.hitmanName}>{player.player_name}</span>
+      {player.player_nickname && (
+        <span className={styles.hitmanNickname}>
+          &quot;{player.player_nickname}&quot;
+        </span>
+      )}
+    </button>
+  );
+
   return (
-    <div className={styles.hitmanList}>
-      {/* Unknown hitman option first */}
+    <div className={styles.hitmanFlowLayout}>
+      {/* Top half of players */}
+      {topHalf.length > 0 && (
+        <div className={styles.hitmanFlowGrid}>
+          {topHalf.map(renderPlayerButton)}
+        </div>
+      )}
+
+      {/* Centered Unknown button */}
       <button
         onClick={() => onSelect("unknown")}
         disabled={isSubmitting}
-        className={`${styles.hitmanButton} ${styles.unknown}`}
+        className={styles.unknownButtonCenter}
       >
-        <HelpCircle size={18} />
-        <span className={styles.hitmanName}>Unknown</span>
+        <HelpCircle size={22} />
+        <span>Unknown</span>
       </button>
 
-      {/* Available players */}
-      {availableHitmen.map((player) => (
-        <button
-          key={player.id}
-          onClick={() => onSelect(player.player_name)}
-          disabled={isSubmitting}
-          className={styles.hitmanButton}
-        >
-          <User size={18} />
-          <span>
-            <span className={styles.hitmanName}>{player.player_name}</span>
-            {player.player_nickname && (
-              <span className={styles.hitmanNickname}>
-                &quot;{player.player_nickname}&quot;
-              </span>
-            )}
-          </span>
-        </button>
-      ))}
+      {/* Bottom half of players */}
+      {bottomHalf.length > 0 && (
+        <div className={styles.hitmanFlowGrid}>
+          {bottomHalf.map(renderPlayerButton)}
+        </div>
+      )}
 
       {availableHitmen.length === 0 && (
         <div className="text-center py-4 text-gray-500 text-sm">

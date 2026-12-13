@@ -229,7 +229,85 @@
   color: white;
 }
 
-/* Hitman selection list */
+/* Hitman flow layout - Unknown centered with players flowing around */
+.hitmanFlowLayout {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 280px;
+  justify-content: center;
+}
+
+/* Grid of player names flowing above/below Unknown */
+.hitmanFlowGrid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+}
+
+/* Compact player buttons for the flow grid */
+.hitmanButtonCompact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 8px 12px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: white;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  text-align: center;
+}
+
+.hitmanButtonCompact:hover:not(:disabled) {
+  background: rgba(34, 197, 94, 0.15);
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.hitmanButtonCompact:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.hitmanButtonCompact .hitmanNickname {
+  margin-left: 0;
+  font-size: 0.6875rem;
+}
+
+/* Centered Unknown button */
+.unknownButtonCenter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  align-self: center;
+  padding: 18px 32px;
+  background: rgba(6, 182, 212, 0.2);
+  border: 2px solid rgba(6, 182, 212, 0.4);
+  border-radius: 12px;
+  color: #67e8f9;
+  font-size: 1.125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+  margin: 8px 0;
+}
+
+.unknownButtonCenter:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.3);
+  border-color: rgba(6, 182, 212, 0.5);
+  transform: scale(1.02);
+}
+
+.unknownButtonCenter:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+/* Hitman selection list (legacy, kept for changeHitman view) */
 .hitmanList {
   display: flex;
   flex-direction: column;

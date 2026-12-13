@@ -151,6 +151,7 @@
 }
 
 .playerCard {
+  position: relative;
   background: rgba(30, 41, 59, 0.8);
   border: 1px solid rgba(71, 85, 105, 0.4);
   border-radius: 6px;
@@ -161,6 +162,24 @@
   justify-content: center;
   text-align: center;
   gap: 2px;
+}
+
+.placementBadge {
+  position: absolute;
+  top: 4px;
+  left: 5px;
+  color: rgba(255, 255, 255, 0.5);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+@media (min-width: 768px) {
+  .placementBadge {
+    font-size: 11px;
+    top: 5px;
+    left: 6px;
+  }
 }
 
 @media (min-width: 768px) {

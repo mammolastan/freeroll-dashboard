@@ -212,19 +212,27 @@ export function WhosHereScreen({
             </button>
           ))}
           {/* KO'd players second */}
-          {knockedOut.map((player) => (
-            <button
-              key={player.id}
-              className={`${styles.playerCard} ${styles.knockedOut} ${styles.interactive}`}
-              title={`${player.player_name} (KO'd)`}
-              onClick={() => setSelectedPlayer(player)}
-            >
-              <span className={styles.realName}>{getShortName(player.player_name)}</span>
-              {player.player_nickname && (
-                <span className={styles.nickname}>{player.player_nickname}</span>
-              )}
-            </button>
-          ))}
+          {knockedOut.map((player) => {
+            const dynamicPlacement = player.ko_position
+              ? players.length - player.ko_position + 1
+              : null;
+            return (
+              <button
+                key={player.id}
+                className={`${styles.playerCard} ${styles.knockedOut} ${styles.interactive}`}
+                title={`${player.player_name} (KO'd)`}
+                onClick={() => setSelectedPlayer(player)}
+              >
+                {dynamicPlacement && (
+                  <span className={styles.placementBadge}>{dynamicPlacement}</span>
+                )}
+                <span className={styles.realName}>{getShortName(player.player_name)}</span>
+                {player.player_nickname && (
+                  <span className={styles.nickname}>{player.player_nickname}</span>
+                )}
+              </button>
+            );
+          })}
         </div>
       </div>
 
