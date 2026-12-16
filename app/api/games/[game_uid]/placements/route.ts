@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getPointsForPlacement } from "@/lib/scoring";
 import { DEFAULT_SCORING_SYSTEM, ScoringSystemConfig, LeagueConfig } from "@/types/league-config";
 import { revalidateRankingsCache } from "@/lib/rankings-cache";
+import { requireGameAdmin } from "@/lib/auth-utils";
 
 interface PlacementUpdate {
   playerId: number; // This is players_v2.id
@@ -22,25 +23,40 @@ export async function PUT(
 ) {
   try {
     const { game_uid } = await params;
-    const body = await request.json();
-    const { playerOrder } = body as { playerOrder: PlacementUpdate[] };
 
-    if (!playerOrder || !Array.isArray(playerOrder) || playerOrder.length === 0) {
+    // Owner/admin of the league that owns this game only (league read from the game itself)
+    const auth = await requireGameAdmin({ uid: game_uid });
+    if (auth.error) return auth.error;
+    const { game } = auth;
+
+    const body = await request.json().catch(() => null);
+    const playerOrder = body?.playerOrder as PlacementUpdate[] | undefined;
+
+    if (!Array.isArray(playerOrder) || playerOrder.length === 0) {
       return NextResponse.json(
         { error: "playerOrder array is required" },
         { status: 400 }
       );
     }
 
-    // Find the game
-    const game = await prisma.games.findUnique({
-      where: { uid: game_uid },
+    // Every player must be a real entrant in this game, listed only once
+    const entrants = await prisma.appearances.findMany({
+      where: { game_id: game.id },
+      select: { player_id: true },
     });
+    const entrantIds = new Set(entrants.map((e) => e.player_id));
+    const submittedIds = playerOrder.map((p) => p?.playerId);
 
-    if (!game) {
+    if (submittedIds.some((id) => !entrantIds.has(id))) {
       return NextResponse.json(
-        { error: "Game not found" },
-        { status: 404 }
+        { error: "playerOrder contains a player who is not in this game" },
+        { status: 400 }
+      );
+    }
+    if (new Set(submittedIds).size !== submittedIds.length) {
+      return NextResponse.json(
+        { error: "playerOrder lists the same player more than once" },
+        { status: 400 }
       );
     }
 

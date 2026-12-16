@@ -5,6 +5,9 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { requireGameAdmin } from "@/lib/auth-utils";
 
 export async function PUT(
   request: NextRequest,
@@ -12,6 +15,15 @@ export async function PUT(
 ) {
   try {
     const { id: paramId } = await params;
+
+    const session = await getServerSession(authOptions);
+    if (!session?.user) {
+      return NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      );
+    }
+
     const data = await request.json();
 
     // The id can be either:
@@ -33,6 +45,29 @@ export async function PUT(
       return NextResponse.json(
         { error: "Invalid ID format. Expected 'gameId_playerId' or gameId in body" },
         { status: 400 }
+      );
+    }
+
+    if (!Number.isInteger(gameId) || !Number.isInteger(playerId)) {
+      return NextResponse.json(
+        { error: "Invalid game or player ID" },
+        { status: 400 }
+      );
+    }
+
+    // Owner/admin of the league that owns this game only (league read from the game itself)
+    const auth = await requireGameAdmin({ id: gameId });
+    if (auth.error) return auth.error;
+
+    // The player must be an entrant in this game
+    const existing = await prisma.appearances.findUnique({
+      where: { game_id_player_id: { game_id: gameId, player_id: playerId } },
+      select: { player_id: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Player is not in this game" },
+        { status: 404 }
       );
     }
 

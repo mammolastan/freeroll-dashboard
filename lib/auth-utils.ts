@@ -120,3 +120,42 @@ export async function requireDraftAdmin(draftId: number) {
 
   return { session, role, leagueId, draftId };
 }
+
+/**
+ * Verify user has admin access to a completed game.
+ * Derives league from the game itself (not from request params).
+ * Use this for write routes under /api/games/
+ */
+export async function requireGameAdmin(where: { uid: string } | { id: number }) {
+  const session = await getServerSession(authOptions);
+
+  if (!session?.user) {
+    return {
+      error: NextResponse.json(
+        { error: "Authentication required" },
+        { status: 401 }
+      ),
+    };
+  }
+
+  const game = await prisma.games.findUnique({ where });
+
+  if (!game) {
+    return {
+      error: NextResponse.json({ error: "Game not found" }, { status: 404 }),
+    };
+  }
+
+  const role = await getLeagueRole(session.user.uid, game.league_id);
+
+  if (!canAccessAdmin(role)) {
+    return {
+      error: NextResponse.json(
+        { error: "Admin access required" },
+        { status: 403 }
+      ),
+    };
+  }
+
+  return { session, role, game };
+}
