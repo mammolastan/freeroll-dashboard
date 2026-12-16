@@ -625,3 +625,42 @@ enum tournament_draft_action_log_status {
   applied
   undone
 }
+
+/// One approval by a league owner: "this assistant may read this league".
+/// Also carries the one-time code the assistant swaps for its first tokens.
+/// Created by prisma/sql/2026-12-16-mcp-sign-in.sql, not by a migration.
+model McpConnection {
+  id              String     @id @default(uuid()) @db.VarChar(36)
+  player_uid      String     @db.VarChar(50)
+  league_id       Int
+  client_id       String     @db.VarChar(500)
+  client_name     String     @db.VarChar(100)
+  redirect_uri    String     @db.VarChar(500)
+  scope           String     @db.VarChar(100)
+  code_hash       String     @unique(map: "uq_mcp_connections_code_hash") @db.Char(64)
+  code_challenge  String     @db.VarChar(128)
+  code_expires_at DateTime   @db.DateTime(0)
+  code_used_at    DateTime?  @db.DateTime(0)
+  last_used_at    DateTime?  @db.DateTime(0)
+  revoked_at      DateTime?  @db.DateTime(0)
+  created_at      DateTime   @default(now()) @db.DateTime(0)
+  tokens          McpToken[]
+
+  @@index([player_uid, league_id], map: "idx_mcp_connections_owner")
+  @@map("mcp_connections")
+}
+
+/// Access and refresh tokens, stored only as SHA-256 hashes.
+model McpToken {
+  id            Int           @id @default(autoincrement())
+  connection_id String        @db.VarChar(36)
+  kind          String        @db.VarChar(10)
+  token_hash    String        @unique(map: "uq_mcp_tokens_token_hash") @db.Char(64)
+  expires_at    DateTime      @db.DateTime(0)
+  used_at       DateTime?     @db.DateTime(0)
+  created_at    DateTime      @default(now()) @db.DateTime(0)
+  connection    McpConnection @relation(fields: [connection_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_mcp_tokens_connection")
+
+  @@index([connection_id], map: "idx_mcp_tokens_connection")
+  @@map("mcp_tokens")
+}
