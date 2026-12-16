@@ -1006,7 +1006,12 @@ const handle = app.getRequestHandler();
 
 app.prepare().then(async () => {
   try {
-    const httpServer = createServer(handle);
+    const httpServer = createServer((req, res) => {
+      // next.config.js has trailingSlash on, so Next answers /api/mcp/<league> with a
+      // redirect. Claude and ChatGPT need that exact address to answer directly.
+      req.url = req.url?.replace(/^(\/api\/mcp\/[^/?]+)(?=\?|$)/, "$1/");
+      return handle(req, res);
+    });
     const io = new Server(httpServer, {
       cors: {
         origin: true, // Allow same origin

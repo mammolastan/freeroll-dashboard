@@ -9,6 +9,11 @@ const withPWA = require("next-pwa")({
   // Runtime caching still works - assets get cached as they're fetched
   runtimeCaching: [
     {
+      // Assistant sign-in pages and endpoints must never be kept on the device
+      urlPattern: /^https?:\/\/[^/]+\/(oauth|api\/oauth|api\/mcp|\.well-known)\//i,
+      handler: "NetworkOnly",
+    },
+    {
       // Cache JS/CSS with stale-while-revalidate
       urlPattern: /\/_next\/static\/.*/i,
       handler: "StaleWhileRevalidate",
@@ -113,6 +118,22 @@ const nextConfig = {
             key: "Cache-Control",
             value: "no-cache, no-store, must-revalidate",
           },
+        ],
+      },
+      {
+        // Assistant sign-in details: switching the feature on or off must show at once
+        source: "/.well-known/:path*",
+        headers: [{ key: "Cache-Control", value: "no-store" }],
+      },
+      {
+        // Assistant consent pages: personal, and must not be framed by another
+        // site that could trick an owner into clicking Allow
+        source: "/oauth/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "X-Frame-Options", value: "DENY" },
+          { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+          { key: "Referrer-Policy", value: "same-origin" },
         ],
       },
       {

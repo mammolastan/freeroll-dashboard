@@ -1,0 +1,105 @@
+import { prisma } from '@/lib/prisma';
+import { getLeagueRole } from '@/lib/league-auth';
+
+/** The only permission that exists: read this league's settings. */
+export const SCOPE = 'league:read';
+
+export const CODE_SECONDS = 2 * 60;
+export const ACCESS_TOKEN_SECONDS = 60 * 60;
+export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
+
+/**
+ * Leagues allowed to connect an assistant, from MCP_ENABLED_LEAGUES (comma
+ * separated slugs). Unset means the feature is off and every endpoint is a 404.
+ */
+function enabledSlugs(): string[] {
+  return (process.env.MCP_ENABLED_LEAGUES ?? '')
+    .split(',')
+    .map((slug) => slug.trim())
+    .filter(Boolean);
+}
+
+/**
+ * The site's public origin, e.g. https://openbarleague.com. Taken from
+ * NEXTAUTH_URL, never from request headers, because clients and
+ * tokens are checked against it. Null (feature off) if missing or not HTTPS.
+ */
+function publicOrigin(): string | null {
+  try {
+    const url = new URL(process.env.NEXTAUTH_URL ?? '');
+    const isLocal = ['localhost', '127.0.0.1'].includes(url.hostname);
+    return url.protocol === 'https:' || isLocal ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+export function isMcpEnabled(): boolean {
+  return enabledSlugs().length > 0 && publicOrigin() !== null;
+}
+
+/** Issuer identifier. Clients compare it character by character: no trailing slash. */
+export function issuer(): string {
+  const origin = publicOrigin();
+  if (!origin) throw new Error('NEXTAUTH_URL must be an https address');
+  return origin;
+}
+
+/**
+ * Sign-in addresses. They end in a slash because next.config.js sets
+ * trailingSlash: without it the site answers with a redirect first.
+ */
+export const oauthUrls = () => ({
+  authorize: `${issuer()}/oauth/authorize/`,
+  token: `${issuer()}/api/oauth/token/`,
+  revoke: `${issuer()}/api/oauth/revoke/`,
+});
+
+/** The address an owner pastes into the assistant. server.mts serves it without a redirect. */
+export function resourceUrl(leagueSlug: string): string {
+  return `${issuer()}/api/mcp/${encodeURIComponent(leagueSlug)}`;
+}
+
+export function resourceMetadataUrl(leagueSlug: string): string {
+  return `${issuer()}/.well-known/oauth-protected-resource/api/mcp/${encodeURIComponent(leagueSlug)}`;
+}
+
+export interface McpLeague {
+  id: number;
+  name: string;
+  slug: string;
+}
+
+const leagueFields = { id: true, name: true, slug: true, is_active: true } as const;
+
+/** The league, only if it exists, is active and is switched on for this feature. */
+export async function getMcpLeague(
+  where: { slug: string } | { id: number }
+): Promise<McpLeague | null> {
+  if (!isMcpEnabled()) return null;
+  if ('slug' in where && !enabledSlugs().includes(where.slug)) return null;
+
+  const league = await prisma.leagues.findUnique({ where, select: leagueFields });
+  if (!league?.is_active || !enabledSlugs().includes(league.slug)) return null;
+  return { id: league.id, name: league.name, slug: league.slug };
+}
+
+/** Finds the league a client asked for by its address. A trailing slash is tolerated. */
+export async function getMcpLeagueByResource(resource: string): Promise<McpLeague | null> {
+  const wanted = resource.replace(/\/$/, '');
+  const slug = enabledSlugs().find((s) => resourceUrl(s) === wanted);
+  return slug ? getMcpLeague({ slug }) : null;
+}
+
+/**
+ * Whether this account belongs to the league AND is its owner right now. Both
+ * matter: signing in can fall back to the same email's account in another league.
+ */
+export async function isLeagueOwner(playerUid: string, leagueId: number): Promise<boolean> {
+  const player = await prisma.players_v2.findUnique({
+    where: { uid: playerUid },
+    select: { league_id: true },
+  });
+  if (player?.league_id !== leagueId) return false;
+  return (await getLeagueRole(playerUid, leagueId)) === 'owner';
+}

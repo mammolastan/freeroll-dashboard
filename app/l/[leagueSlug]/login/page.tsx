@@ -6,6 +6,7 @@ import { useState, Suspense, useEffect, use } from "react";
 import { signIn, useSession } from "next-auth/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
+import { safeCallbackPath } from "@/lib/safe-callback";
 
 interface LoginFormProps {
   leagueSlug: string;
@@ -14,7 +15,7 @@ interface LoginFormProps {
 function LoginForm({ leagueSlug }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const callbackUrl = searchParams.get("callbackUrl");
+  const callbackParam = searchParams.get("callbackUrl");
   const { data: session, status } = useSession();
 
   const [email, setEmail] = useState("");
@@ -33,10 +34,9 @@ function LoginForm({ leagueSlug }: LoginFormProps) {
   // Redirect if already logged in
   useEffect(() => {
     if (mounted && status === "authenticated" && session) {
-      const redirectUrl = callbackUrl || prefix;
-      router.push(redirectUrl);
+      router.push(safeCallbackPath(callbackParam, prefix));
     }
-  }, [session, status, callbackUrl, router, mounted, prefix]);
+  }, [session, status, callbackParam, router, mounted, prefix]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,8 +56,7 @@ function LoginForm({ leagueSlug }: LoginFormProps) {
       } else {
         // Use hard navigation to avoid race conditions between client-side routing
         // and server-side session detection (known Next.js 15 + NextAuth issue)
-        const redirectUrl = callbackUrl || prefix;
-        window.location.href = redirectUrl;
+        window.location.href = safeCallbackPath(callbackParam, prefix);
       }
     } catch {
       setError("Something went wrong. Please try again.");
