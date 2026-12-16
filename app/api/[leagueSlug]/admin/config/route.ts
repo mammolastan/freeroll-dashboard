@@ -6,6 +6,9 @@ import { getLeagueRole, canAccessAdmin } from '@/lib/league-auth';
 import { getLeagueConfig, saveLeagueConfig } from '@/lib/league-config';
 import { LeagueConfig } from '@/types/league-config';
 import { prisma } from '@/lib/prisma';
+import { isBlindScheduleAvailable } from '@/lib/blind-schedules';
+
+const MAX_START_POINTS = 1000;
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
@@ -54,6 +57,27 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
     body = await req.json();
   } catch {
     return NextResponse.json({ error: 'Invalid JSON body' }, { status: 400 });
+  }
+
+  const { defaultBlindScheduleId, defaultStartPoints } = body.gameDefaults ?? {};
+  if (
+    defaultStartPoints !== undefined &&
+    !(Number.isInteger(defaultStartPoints) && defaultStartPoints >= 0 && defaultStartPoints <= MAX_START_POINTS)
+  ) {
+    return NextResponse.json(
+      { error: `Start points must be a whole number from 0 to ${MAX_START_POINTS}` },
+      { status: 400 }
+    );
+  }
+  if (
+    defaultBlindScheduleId !== undefined &&
+    defaultBlindScheduleId !== null &&
+    !(await isBlindScheduleAvailable(defaultBlindScheduleId, leagueId))
+  ) {
+    return NextResponse.json(
+      { error: 'That blind schedule is not available to this league' },
+      { status: 400 }
+    );
   }
 
   // Handle leagueName separately - save to leagues.name column

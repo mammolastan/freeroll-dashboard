@@ -46,6 +46,7 @@ export function TournamentSelectionScreen({
   const [leagueGameDefaults, setLeagueGameDefaults] = useState({
     allowChat: true,
     allowSelfCheckIn: true,
+    defaultStartPoints: 0,
   });
 
   // Load tournaments list
@@ -93,6 +94,7 @@ export function TournamentSelectionScreen({
             setLeagueGameDefaults({
               allowChat: data.gameDefaults.allowChat ?? true,
               allowSelfCheckIn: data.gameDefaults.allowSelfCheckIn ?? true,
+              defaultStartPoints: data.gameDefaults.defaultStartPoints ?? 0,
             });
           }
         }

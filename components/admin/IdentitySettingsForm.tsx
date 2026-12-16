@@ -3,6 +3,16 @@
 import { useState, useRef } from 'react';
 import { LeagueConfig } from '@/types/league-config';
 import Image from 'next/image';
+import { useRouter } from 'next/navigation';
+
+const ALLOWED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
+const MAX_IMAGE_SIZE = 10 * 1024 * 1024; // 10MB
+
+function validateImageFile(file: File): string | null {
+  if (!ALLOWED_IMAGE_TYPES.includes(file.type)) return 'Invalid file type. Allowed: JPG, PNG, GIF, WebP, HEIC';
+  if (file.size > MAX_IMAGE_SIZE) return 'File too large. Maximum size is 10MB';
+  return null;
+}
 
 const TIMEZONES = [
   'America/New_York',
@@ -23,12 +33,7 @@ interface Props {
 export default function IdentitySettingsForm({ leagueSlug, initialConfig, initialLeagueName }: Props) {
   const [form, setForm] = useState({
     leagueName:     initialLeagueName,
-    leagueImageUrl: initialConfig.leagueImageUrl ?? '',
-    contactEmail:   initialConfig.contactEmail ?? '',
     timezone:       initialConfig.timezone,
-    socialFacebook: initialConfig.socialLinks.facebook ?? '',
-    socialDiscord:  initialConfig.socialLinks.discord ?? '',
-    socialWebsite:  initialConfig.socialLinks.website ?? '',
     pwaShortName:       initialConfig.pwa.shortName ?? '',
     pwaThemeColor:      initialConfig.pwa.themeColor ?? '#06b6d4',
     pwaBackgroundColor: initialConfig.pwa.backgroundColor ?? '#0f172a',
@@ -41,6 +46,13 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
   const [uploadError, setUploadError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // League image saves on its own as soon as it is uploaded or removed
+  const router = useRouter();
+  const [leagueImageUrl, setLeagueImageUrl] = useState(initialConfig.leagueImageUrl ?? '');
+  const [leagueImageBusy, setLeagueImageBusy] = useState(false);
+  const [leagueImageError, setLeagueImageError] = useState<string | null>(null);
+  const leagueImageInputRef = useRef<HTMLInputElement>(null);
+
   function handleChange(field: keyof typeof form, value: string) {
     setForm(prev => ({ ...prev, [field]: value }));
     setSaved(false);
@@ -52,14 +64,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
     try {
       const patch: Partial<LeagueConfig> = {
         leagueName:     form.leagueName,
-        leagueImageUrl: form.leagueImageUrl || null,
-        contactEmail:   form.contactEmail || null,
         timezone:       form.timezone,
-        socialLinks: {
-          facebook: form.socialFacebook || undefined,
-          discord:  form.socialDiscord  || undefined,
-          website:  form.socialWebsite  || undefined,
-        },
         pwa: {
           shortName:       form.pwaShortName || '',
           themeColor:      form.pwaThemeColor || '#06b6d4',
@@ -83,20 +88,50 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
     }
   }
 
+  async function sendLeagueImage(init: RequestInit) {
+    setLeagueImageBusy(true);
+    setLeagueImageError(null);
+    try {
+      const res = await fetch(`/api/${leagueSlug}/admin/league-image`, init);
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error || 'Something went wrong. Please try again.');
+      setLeagueImageUrl(data?.leagueImageUrl ?? '');
+      router.refresh(); // so loading screens pick up the change right away
+    } catch (err) {
+      setLeagueImageError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+    } finally {
+      setLeagueImageBusy(false);
+    }
+  }
+
+  async function handleLeagueImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow picking the same file again
+    if (!file) return;
+
+    const invalid = validateImageFile(file);
+    if (invalid) {
+      setLeagueImageError(invalid);
+      return;
+    }
+
+    const formData = new FormData();
+    formData.append('image', file);
+    await sendLeagueImage({ method: 'POST', body: formData });
+  }
+
+  async function handleLeagueImageDelete() {
+    if (!confirm('Remove the league image?')) return;
+    await sendLeagueImage({ method: 'DELETE' });
+  }
+
   async function handleIconUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Validate file type
-    const allowedTypes = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/heic', 'image/heif'];
-    if (!allowedTypes.includes(file.type)) {
-      setUploadError('Invalid file type. Allowed: JPG, PNG, GIF, WebP, HEIC');
-      return;
-    }
-
-    // Validate file size (10MB)
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('File too large. Maximum size is 10MB');
+    const invalid = validateImageFile(file);
+    if (invalid) {
+      setUploadError(invalid);
       return;
     }
 
@@ -170,31 +205,66 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
         />
       </div>
 
-      {/* Image URL */}
+      {/* League Image */}
       <div>
-        <label className="block text-sm text-white/60 mb-1">League Image URL</label>
-        <input
-          type="url"
-          value={form.leagueImageUrl}
-          onChange={e => handleChange('leagueImageUrl', e.target.value)}
-          className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white
-                     focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30"
-          placeholder="https://..."
-        />
-        <p className="text-xs text-white/30 mt-1">Used as the loading screen image</p>
-      </div>
+        <label htmlFor="league-image-upload" className="block text-sm text-white/60 mb-2">League Image</label>
+        <div className="flex items-start gap-4">
+          <div className="w-20 h-20 rounded-lg border border-white/10 bg-white/5 flex items-center justify-center overflow-hidden flex-shrink-0">
+            {leagueImageUrl ? (
+              <Image
+                src={leagueImageUrl}
+                alt="League image"
+                width={80}
+                height={80}
+                className="w-full h-full object-contain"
+                unoptimized
+              />
+            ) : (
+              <span className="text-white/20 text-xs text-center px-2">No image</span>
+            )}
+          </div>
 
-      {/* Contact Email */}
-      <div>
-        <label className="block text-sm text-white/60 mb-1">Contact Email</label>
-        <input
-          type="email"
-          value={form.contactEmail}
-          onChange={e => handleChange('contactEmail', e.target.value)}
-          className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white
-                     focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30"
-          placeholder="info@myleague.com"
-        />
+          <div className="flex-1 space-y-2">
+            <input
+              ref={leagueImageInputRef}
+              type="file"
+              accept={ALLOWED_IMAGE_TYPES.join(',')}
+              onChange={handleLeagueImageUpload}
+              className="hidden"
+              id="league-image-upload"
+            />
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => leagueImageInputRef.current?.click()}
+                disabled={leagueImageBusy}
+                className="px-4 py-2 bg-white/10 hover:bg-white/20 disabled:opacity-50
+                           text-white rounded-lg text-sm transition-colors"
+              >
+                {leagueImageBusy ? 'Working...' : 'Upload Image'}
+              </button>
+              {leagueImageUrl && (
+                <button
+                  type="button"
+                  onClick={handleLeagueImageDelete}
+                  disabled={leagueImageBusy}
+                  className="px-4 py-2 bg-red-500/20 hover:bg-red-500/30 disabled:opacity-50
+                             text-red-400 rounded-lg text-sm transition-colors"
+                >
+                  Remove
+                </button>
+              )}
+            </div>
+            {leagueImageError && (
+              <p className="text-red-400 text-xs">{leagueImageError}</p>
+            )}
+            <p className="text-xs text-white/30">
+              Spins while your league&apos;s pages load. With no image, players see the poker chip.
+              The whole picture is kept, and see-through backgrounds stay see-through.
+              Saved as soon as you upload it.
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Timezone */}
@@ -212,28 +282,6 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
             </option>
           ))}
         </select>
-      </div>
-
-      {/* Social Links */}
-      <div className="space-y-3">
-        <p className="text-sm text-white/60">Social Links</p>
-        {[
-          { key: 'socialFacebook', label: 'Facebook', placeholder: 'https://facebook.com/groups/...' },
-          { key: 'socialDiscord',  label: 'Discord',  placeholder: 'https://discord.gg/...' },
-          { key: 'socialWebsite',  label: 'Website',  placeholder: 'https://myleague.com' },
-        ].map(({ key, label, placeholder }) => (
-          <div key={key}>
-            <label className="block text-xs text-white/40 mb-1">{label}</label>
-            <input
-              type="url"
-              value={form[key as keyof typeof form]}
-              onChange={e => handleChange(key as keyof typeof form, e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white
-                         focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30"
-              placeholder={placeholder}
-            />
-          </div>
-        ))}
       </div>
 
       {/* PWA Settings */}

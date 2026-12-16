@@ -114,7 +114,6 @@ export function PersonalBestCard({ playerUID }: PersonalBestCardProps) {
                 </div>
                 <div className="flex justify-center py-12">
                     <RotatingImageLoader
-                        src="/images/Poker-Chip-Isloated-Blue.png"
                         size="default"
                     />
                 </div>

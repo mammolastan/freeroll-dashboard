@@ -27,6 +27,7 @@ interface CreateTournamentModalProps {
   leagueGameDefaults: {
     allowChat: boolean;
     allowSelfCheckIn: boolean;
+    defaultStartPoints: number;
   };
 }
 
@@ -55,7 +56,7 @@ export function CreateTournamentModal({
     tournament_director_uid: null,
     title: "",
     venue_id: null,
-    start_points: 0,
+    start_points: leagueGameDefaults.defaultStartPoints,
     period_ids: [],
     allow_chat: leagueGameDefaults.allowChat,
     allow_self_checkin: leagueGameDefaults.allowSelfCheckIn,
@@ -174,6 +175,7 @@ export function CreateTournamentModal({
         tournament_date: todayDate,
         tournament_director_uid: currentUserUid || null,
         director_name: currentUserName,
+        start_points: leagueGameDefaults.defaultStartPoints,
         allow_chat: leagueGameDefaults.allowChat,
         allow_self_checkin: leagueGameDefaults.allowSelfCheckIn,
       }));
@@ -253,7 +255,7 @@ export function CreateTournamentModal({
         tournament_director_uid: null,
         title: "",
         venue_id: null,
-        start_points: 0,
+        start_points: leagueGameDefaults.defaultStartPoints,
         period_ids: [],
         allow_chat: leagueGameDefaults.allowChat,
         allow_self_checkin: leagueGameDefaults.allowSelfCheckIn,

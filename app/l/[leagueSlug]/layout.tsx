@@ -86,7 +86,11 @@ export default async function LeagueLayout({
     <>
       <ThemeStyles themeId={themeId} />
       <ThemeProvider themeId={themeId}>
-        <LeagueProvider slug={leagueSlug} timezone={config.timezone}>
+        <LeagueProvider
+          slug={leagueSlug}
+          timezone={config.timezone}
+          leagueImageUrl={config.leagueImageUrl}
+        >
           {children}
           <InstallPrompt />
         </LeagueProvider>
