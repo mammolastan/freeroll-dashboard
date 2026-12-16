@@ -2,6 +2,7 @@
 
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueConfig } from "@/lib/league-config";
+import { getAvailableBlindSchedules } from "@/lib/blind-schedules";
 import GameDefaultsForm from "@/components/admin/GameDefaultsForm";
 
 interface PageProps {
@@ -12,6 +13,7 @@ export default async function GameDefaultsPage({ params }: PageProps) {
   const { leagueSlug } = await params;
   const leagueId = await getLeagueIdBySlug(leagueSlug);
   const config = await getLeagueConfig(leagueId!);
+  const blindSchedules = await getAvailableBlindSchedules(leagueId!);
 
   return (
     <div className="max-w-2xl">
@@ -22,6 +24,7 @@ export default async function GameDefaultsPage({ params }: PageProps) {
       <GameDefaultsForm
         leagueSlug={leagueSlug}
         initialConfig={config}
+        blindSchedules={blindSchedules}
       />
     </div>
   );

@@ -89,7 +89,6 @@ export default function VenuesPage() {
         return (
             <div className="min-h-screen flex items-center justify-center">
                 <RotatingImageLoader
-                    src="/images/Poker-Chip-Isloated-Blue.png"
                     size="large"
                 />
             </div>

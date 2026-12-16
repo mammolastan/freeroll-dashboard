@@ -116,6 +116,17 @@ const nextConfig = {
         ],
       },
       {
+        // League loading images: the URL changes on every upload, so cache them
+        // (must come after the /api rule above, which would otherwise win)
+        source: "/api/uploads/league-images/:path*",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "public, max-age=31536000, immutable",
+          },
+        ],
+      },
+      {
         // Cache user-uploaded content for 1 year
         source: "/uploads/:path*",
         headers: [

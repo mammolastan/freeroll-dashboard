@@ -252,7 +252,6 @@ export default function FilteredLeaderboard({ leagueSlug }: FilteredLeaderboardP
       {loading ? (
         <div className="text-center py-12">
           <RotatingImageLoader
-            src="/images/Poker-Chip-Isloated-Blue.png"
             size="large"
           />
         </div>

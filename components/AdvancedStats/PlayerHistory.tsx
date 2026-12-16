@@ -393,7 +393,6 @@ export default function PlayerHistory({
     return (
       <div className="text-center py-12">
         <RotatingImageLoader
-          src="/images/Poker-Chip-Isloated-Blue.png"
           size="large"
         />
       </div>
@@ -609,7 +608,6 @@ export default function PlayerHistory({
         {gamesLoading ? (
           <div className="text-center py-12">
             <RotatingImageLoader
-              src="/images/Poker-Chip-Isloated-Blue.png"
               size="medium"
             />
           </div>

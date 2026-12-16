@@ -859,10 +859,6 @@ async function getLeagueConfigFromDb(leagueId: number): Promise<LeagueConfig> {
         ...DEFAULT_LEAGUE_CONFIG.gameDefaults,
         ...(stored.gameDefaults ?? {}),
       },
-      socialLinks: {
-        ...DEFAULT_LEAGUE_CONFIG.socialLinks,
-        ...(stored.socialLinks ?? {}),
-      },
       pwa: {
         ...DEFAULT_LEAGUE_CONFIG.pwa,
         ...(stored.pwa ?? {}),

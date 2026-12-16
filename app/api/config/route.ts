@@ -17,14 +17,13 @@ export async function GET(req: NextRequest) {
     timezone: config.timezone,
     badgesEnabled: config.badgesEnabled,
     bonusPointsEnabled: config.bonusPointsEnabled,
-    leaderboardPublic: config.leaderboardPublic,
-    gameHistoryPublic: config.gameHistoryPublic,
-    showStatsPublicly: config.showStatsPublicly,
-    allowPlayerProfiles: config.allowPlayerProfiles,
-    allowProfilePictures: config.allowProfilePictures,
-    allowNicknames: config.allowNicknames,
-    chatEnabled: config.chatEnabled,
-    tournamentFeedEnabled: config.tournamentFeedEnabled,
-    gameDefaults: config.gameDefaults,
+    // Listed one by one so retired keys still in saved settings are not returned
+    gameDefaults: {
+      allowChat: config.gameDefaults.allowChat,
+      allowSelfCheckIn: config.gameDefaults.allowSelfCheckIn,
+      defaultBlindScheduleId: config.gameDefaults.defaultBlindScheduleId,
+      defaultStartPoints: config.gameDefaults.defaultStartPoints,
+      defaultTDMessage: config.gameDefaults.defaultTDMessage,
+    },
   });
 }

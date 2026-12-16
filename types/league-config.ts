@@ -1,8 +1,3 @@
-export interface PlacementPoints {
-  place: number;
-  points: number;
-}
-
 export interface ScoringRule {
   placement: number;  // 1-indexed (1 = winner)
   points: number;     // non-negative integer
@@ -71,13 +66,7 @@ export interface LeagueConfig {
   // Identity
   leagueName: string;
   leagueImageUrl: string | null;
-  contactEmail: string | null;
   timezone: string;
-  socialLinks: {
-    facebook?: string;
-    discord?: string;
-    website?: string;
-  };
 
   // PWA
   pwa: PWAConfig;
@@ -87,56 +76,22 @@ export interface LeagueConfig {
     themeId: string;
   };
 
-  // Access & Registration
-  allowSelfRegistration: boolean;
-  requireEmailVerification: boolean;
-  allowGuestCheckIn: boolean;
-
-  // Check-In
-  allowSelfCheckIn: boolean;
-
-  // Player Profiles
-  allowPlayerProfiles: boolean;
-  allowProfilePictures: boolean;
-  allowNicknames: boolean;
-  showStatsPublicly: boolean;
-
-  // Leaderboard
-  leaderboardPublic: boolean;
-  gameHistoryPublic: boolean;
-  minimumGamesForRanking: number;
-
   // Badges
   badgesEnabled: boolean;
   enabledBadgeIds: string[];
 
   // Scoring
-  placementPoints: PlacementPoints[];
-  participationPoints: number;
-  knockoutPoints: number;
   bonusPointsEnabled: boolean;
   scoringSystem?: ScoringSystemConfig;
-
-  // Tiebreakers
-  tiebreakerRule: 'most_knockouts' | 'most_wins' | 'most_recent_win';
-
-  // Social / Feed
-  tournamentFeedEnabled: boolean;
-  chatEnabled: boolean;
 
   // Per-game defaults (seeded into tournament_drafts on creation)
   gameDefaults: {
     allowChat: boolean;
-    allowTvScreen: boolean;
     allowSelfCheckIn: boolean;
-    showInActiveGames: boolean;
-    blindSchedule: string;
-    startPoints: number;
+    defaultBlindScheduleId: number | null; // blind_schedules.id; null = not chosen, use Standard
+    defaultStartPoints: number; // Points every player gets for playing (tournament_drafts.start_points)
     defaultTDMessage: string; // Markdown - shown on TV screen when no TD messages exist
   };
-
-  // Notifications
-  pushNotificationsEnabled: boolean;
 
   // SMS
   smsEnabled: boolean;
@@ -156,9 +111,7 @@ export interface LeagueConfig {
 export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
   leagueName: '',
   leagueImageUrl: null,
-  contactEmail: null,
   timezone: 'America/New_York',
-  socialLinks: {},
   pwa: {
     shortName: '',
     themeColor: '#06b6d4',
@@ -168,45 +121,16 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
   branding: {
     themeId: 'default',
   },
-  allowSelfRegistration: false,
-  requireEmailVerification: false,
-  allowGuestCheckIn: false,
-  allowSelfCheckIn: true,
-  allowPlayerProfiles: true,
-  allowProfilePictures: true,
-  allowNicknames: true,
-  showStatsPublicly: true,
-  leaderboardPublic: true,
-  gameHistoryPublic: true,
-  minimumGamesForRanking: 1,
   badgesEnabled: true,
   enabledBadgeIds: [],
-  placementPoints: [
-    { place: 1, points: 10 },
-    { place: 2, points: 7 },
-    { place: 3, points: 5 },
-    { place: 4, points: 4 },
-    { place: 5, points: 3 },
-    { place: 6, points: 2 },
-    { place: 7, points: 1 },
-    { place: 8, points: 1 },
-  ],
-  participationPoints: 1,
-  knockoutPoints: 1,
   bonusPointsEnabled: false,
-  tiebreakerRule: 'most_knockouts',
-  tournamentFeedEnabled: true,
-  chatEnabled: true,
   gameDefaults: {
     allowChat: true,
-    allowTvScreen: true,
     allowSelfCheckIn: true,
-    showInActiveGames: true,
-    blindSchedule: 'standard',
-    startPoints: 1,
+    defaultBlindScheduleId: null,
+    defaultStartPoints: 0,
     defaultTDMessage: '',
   },
-  pushNotificationsEnabled: false,
   smsEnabled: false,
   homepageTiles: {
     recentGames: true,

@@ -223,7 +223,6 @@ export default function MonthlyRankings() {
     return (
       <div className="text-center py-12 text-gray-600">
         <RotatingImageLoader
-          src="/images/Poker-Chip-Isloated-Blue.png"
           size="large"
         />
       </div>

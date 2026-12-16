@@ -22,10 +22,6 @@ export async function getLeagueConfig(leagueId: number): Promise<LeagueConfig> {
         ...DEFAULT_LEAGUE_CONFIG.gameDefaults,
         ...(stored.gameDefaults ?? {}),
       },
-      socialLinks: {
-        ...DEFAULT_LEAGUE_CONFIG.socialLinks,
-        ...(stored.socialLinks ?? {}),
-      },
       pwa: {
         ...DEFAULT_LEAGUE_CONFIG.pwa,
         ...(stored.pwa ?? {}),
@@ -62,10 +58,6 @@ export async function saveLeagueConfig(
     gameDefaults: {
       ...current.gameDefaults,
       ...(config.gameDefaults ?? {}),
-    },
-    socialLinks: {
-      ...current.socialLinks,
-      ...(config.socialLinks ?? {}),
     },
     pwa: {
       ...current.pwa,

@@ -5,6 +5,8 @@ import {RawQueryResult } from "@/types"
 import { logAuditEvent, getClientIP, getAuditSession, getActorFromSession, withActorMetadata } from "@/lib/auditlog";
 import { getLeagueIdFromRequest } from "@/lib/league-utils";
 import { requireLeagueAdmin } from "@/lib/auth-utils";
+import { getLeagueConfig } from "@/lib/league-config";
+import { resolveNewGameBlindSchedule } from "@/lib/blind-schedules";
 
 // Helper to serialize time from MySQL TIME column (returns Date object) to "HH:MM" string
 function serializeTime(time: unknown): string | null {
@@ -73,9 +75,6 @@ export async function GET(request: NextRequest) {
   }
 }
 
-/** Default blind_schedules.id for new drafts ("Standard" system schedule). */
-const DEFAULT_BLIND_SCHEDULE_ID = "1";
-
 // POST - Create new tournament draft
 export async function POST(request: NextRequest) {
   try {
@@ -87,7 +86,7 @@ export async function POST(request: NextRequest) {
       tournament_director_uid,
       title,
       venue_id,
-      start_points,
+      start_points: requestedStartPoints,
       period_ids,
       blind_schedule,
       allow_chat,
@@ -99,12 +98,13 @@ export async function POST(request: NextRequest) {
     const auth = await requireLeagueAdmin(leagueId);
     if (auth.error) return auth.error;
 
-    const scheduleId =
-      typeof blind_schedule === "string" &&
-      blind_schedule.trim() !== "" &&
-      !isNaN(parseInt(blind_schedule, 10))
-        ? blind_schedule.trim()
-        : DEFAULT_BLIND_SCHEDULE_ID;
+    // Anything the request leaves out starts from the league's own defaults
+    const { gameDefaults } = await getLeagueConfig(leagueId);
+    const start_points = requestedStartPoints ?? gameDefaults.defaultStartPoints;
+    const scheduleId = await resolveNewGameBlindSchedule(leagueId, [
+      blind_schedule,
+      gameDefaults.defaultBlindScheduleId,
+    ]);
 
     console.log("Creating tournament with data:", body, "for league_id:", leagueId);
 

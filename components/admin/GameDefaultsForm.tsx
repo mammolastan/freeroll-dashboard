@@ -2,17 +2,25 @@
 
 import { useState } from 'react';
 import { LeagueConfig } from '@/types/league-config';
+import type { BlindScheduleOption } from '@/lib/blind-schedules';
 
 interface Props {
   leagueSlug: string;
   initialConfig: LeagueConfig;
+  blindSchedules: BlindScheduleOption[];
 }
 
-export default function GameDefaultsForm({ leagueSlug, initialConfig }: Props) {
+export default function GameDefaultsForm({ leagueSlug, initialConfig, blindSchedules }: Props) {
+  const savedScheduleId = initialConfig.gameDefaults.defaultBlindScheduleId;
   const [form, setForm] = useState({
     allowChat: initialConfig.gameDefaults.allowChat,
     allowSelfCheckIn: initialConfig.gameDefaults.allowSelfCheckIn,
     defaultTDMessage: initialConfig.gameDefaults.defaultTDMessage || '',
+    defaultStartPoints: String(initialConfig.gameDefaults.defaultStartPoints),
+    // '' = nothing chosen; also used when the saved schedule has since been deleted
+    defaultBlindScheduleId: blindSchedules.some(s => s.id === savedScheduleId)
+      ? String(savedScheduleId)
+      : '',
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -23,7 +31,10 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig }: Props) {
     setSaved(false);
   }
 
-  function handleTextChange(field: 'defaultTDMessage', value: string) {
+  function handleTextChange(
+    field: 'defaultTDMessage' | 'defaultStartPoints' | 'defaultBlindScheduleId',
+    value: string
+  ) {
     setForm(prev => ({ ...prev, [field]: value }));
     setSaved(false);
   }
@@ -34,10 +45,13 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig }: Props) {
     try {
       const patch: Partial<LeagueConfig> = {
         gameDefaults: {
-          ...initialConfig.gameDefaults,
           allowChat: form.allowChat,
           allowSelfCheckIn: form.allowSelfCheckIn,
           defaultTDMessage: form.defaultTDMessage,
+          defaultStartPoints: Number(form.defaultStartPoints || 0),
+          defaultBlindScheduleId: form.defaultBlindScheduleId
+            ? Number(form.defaultBlindScheduleId)
+            : null,
         },
       };
 
@@ -47,10 +61,13 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig }: Props) {
         body: JSON.stringify(patch),
       });
 
-      if (!res.ok) throw new Error('Save failed');
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error || 'Failed to save. Please try again.');
+      }
       setSaved(true);
     } catch (e) {
-      setError('Failed to save. Please try again.');
+      setError(e instanceof Error ? e.message : 'Failed to save. Please try again.');
     } finally {
       setSaving(false);
     }
@@ -110,6 +127,52 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig }: Props) {
             />
           </button>
         </div>
+      </div>
+
+      {/* Default Blind Schedule */}
+      <div className="bg-white/5 border border-white/10 rounded-xl p-6">
+        <label htmlFor="default-blind-schedule" className="block text-white font-medium">
+          Default Blind Schedule
+        </label>
+        <p className="text-white/40 text-sm mt-1 mb-4">
+          New games start with this schedule. The tournament director can still change it for each game.
+        </p>
+        <select
+          id="default-blind-schedule"
+          value={form.defaultBlindScheduleId}
+          onChange={(e) => handleTextChange('defaultBlindScheduleId', e.target.value)}
+          className="w-full px-3 py-2 bg-gray-800 border border-white/20 rounded-lg text-white
+                     focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
+        >
+          <option value="">No default chosen (uses the Standard schedule)</option>
+          {blindSchedules.map(s => (
+            <option key={s.id} value={s.id}>
+              {s.name}{s.isSystem ? '' : ' (your league)'}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {/* Default Start Points */}
+      <div className="bg-white/5 border border-white/10 rounded-xl p-6">
+        <label htmlFor="default-start-points" className="block text-white font-medium">
+          Default Start Points
+        </label>
+        <p className="text-white/40 text-sm mt-1 mb-4">
+          Points every player gets just for playing. New games start with this number, and the
+          tournament director can change it for each game. Existing games are not affected.
+        </p>
+        <input
+          id="default-start-points"
+          type="number"
+          min={0}
+          max={1000}
+          step={1}
+          value={form.defaultStartPoints}
+          onChange={(e) => handleTextChange('defaultStartPoints', e.target.value)}
+          className="w-32 px-3 py-2 bg-gray-800 border border-white/20 rounded-lg text-white
+                     focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
+        />
       </div>
 
       {/* Default TD Message */}
