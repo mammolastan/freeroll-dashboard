@@ -77,6 +77,15 @@ export default function MembersPage() {
   const [detailPlayer, setDetailPlayer] = useState<Player | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
+  // Only owners can make admins or change an admin's email (the API enforces this too)
+  const [isOwner, setIsOwner] = useState(false);
+  useEffect(() => {
+    fetch(`/api/${leagueSlug}/my-role`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setIsOwner(data?.role === "owner"))
+      .catch(() => setIsOwner(false));
+  }, [leagueSlug]);
+
   // Form state
   const [formData, setFormData] = useState({
     firstName: "",
@@ -822,14 +831,17 @@ export default function MembersPage() {
                     name="fr-player-email"
                     autoComplete="off"
                     value={formData.email}
+                    disabled={Boolean(editingPlayer?.isAdmin) && !isOwner}
                     onChange={(e) =>
                       setFormData({ ...formData, email: e.target.value })
                     }
-                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:border-cyan-500"
+                    className="w-full disabled:opacity-50 px-3 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-white/30 focus:outline-none focus:border-cyan-500"
                     placeholder="player@example.com"
                   />
                   <p className="text-white/40 text-xs mt-1">
-                    {editingPlayer
+                    {editingPlayer?.isAdmin && !isOwner
+                      ? "Only an owner can change an admin's email"
+                      : editingPlayer
                       ? "Changing email will update the player's login credentials"
                       : "Adding an email allows the player to claim this profile"}
                   </p>
@@ -876,7 +888,8 @@ export default function MembersPage() {
                   </div>
                 </div>
 
-                {/* Admin Toggle */}
+                {/* Admin Toggle (owners only) */}
+                {isOwner && (
                 <div className="flex items-center justify-between pt-2">
                   <div>
                     <label className="text-sm font-medium text-white/70">
@@ -904,6 +917,7 @@ export default function MembersPage() {
                     />
                   </button>
                 </div>
+                )}
 
                 {/* Buttons */}
                 <div className="flex gap-2 pt-4">

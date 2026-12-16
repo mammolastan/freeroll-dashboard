@@ -35,6 +35,23 @@ async function handleBatchUpdate(
       );
     }
 
+    // Being admin of this game gives no rights over players in other games
+    const submittedIds: unknown[] = playersToUpdate.map((p) => p?.id);
+    const ownPlayers = await prisma.tournamentDraftPlayer.findMany({
+      where: { tournament_draft_id: draftId },
+      select: { id: true },
+    });
+    const ownIds = new Set<unknown>(ownPlayers.map((p) => p.id));
+    if (submittedIds.some((playerId) => !ownIds.has(playerId))) {
+      return NextResponse.json(
+        {
+          error: "One or more players are not in this tournament",
+          userMessage: "A player in this update is no longer in the game. Please refresh.",
+        },
+        { status: 404 }
+      );
+    }
+
     console.log(
       `Batch updating ${playersToUpdate.length} players for tournament ${draftId}`
     );

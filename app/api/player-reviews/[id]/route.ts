@@ -24,7 +24,11 @@ export async function DELETE(
   try {
     // Fetch the review to check ownership
     const rows: any[] = await prisma.$queryRaw`
-      SELECT id, reviewer_uid FROM player_reviews WHERE id = ${reviewId} LIMIT 1
+      SELECT r.id, r.reviewer_uid, p.league_id
+      FROM player_reviews r
+      LEFT JOIN players_v2 p ON p.uid = r.reviewed_uid
+      WHERE r.id = ${reviewId}
+      LIMIT 1
     `;
 
     if (rows.length === 0) {
@@ -33,9 +37,10 @@ export async function DELETE(
 
     const isOwner = rows[0].reviewer_uid === user.uid;
 
-    // Check if user has admin role in their league
-    const leagueId = user.leagueId;
-    const role = await getLeagueRole(user.uid, leagueId);
+    // Admins may only remove reviews about players in a league they run.
+    // The player's own league is used; player_reviews.league_id is client-supplied.
+    const leagueId = rows[0].league_id;
+    const role = leagueId ? await getLeagueRole(user.uid, Number(leagueId)) : null;
     const hasAdminAccess = canAccessAdmin(role);
 
     if (!isOwner && !hasAdminAccess) {

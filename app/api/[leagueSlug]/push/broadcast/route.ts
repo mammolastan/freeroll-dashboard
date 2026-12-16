@@ -67,7 +67,7 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
 
   // If subscriberId provided, send only to that subscriber; otherwise broadcast to all
   const result = subscriberId
-    ? await sendToSubscriber(subscriberId, payload)
+    ? await sendToSubscriber(subscriberId, leagueId, payload)
     : await broadcastToLeague(leagueId, payload);
 
   return NextResponse.json(result);

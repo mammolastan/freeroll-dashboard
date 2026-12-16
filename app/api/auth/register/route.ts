@@ -78,6 +78,22 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      // Claiming a name is unverified, so it must never hand over a league role
+      const heldRole = await prisma.league_roles.findFirst({
+        where: { player_uid: existingPlayerUid },
+        select: { id: true },
+      });
+
+      if (heldRole) {
+        return NextResponse.json(
+          {
+            error:
+              "This player is a league admin, so the profile can't be claimed here. Ask the league owner to add your email to your player profile, then use Forgot Password to sign in.",
+          },
+          { status: 403 }
+        );
+      }
+
       // Update existing player with auth info
       player = await prisma.players_v2.update({
         where: { uid: existingPlayerUid },

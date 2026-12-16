@@ -38,10 +38,14 @@ export async function PUT(
     const currentPlayerResult = await prisma.$queryRaw<RawQueryResult[]>`
       SELECT player_name, player_nickname, player_uid, ko_position, hitman_name, hitman_uid, placement
       FROM tournament_draft_players
-      WHERE id = ${playerId}
+      WHERE id = ${playerId} AND tournament_draft_id = ${draftId}
     `;
 
-    const currentPlayer = currentPlayerResult.length > 0 ? currentPlayerResult[0] : null;
+    // Being admin of this game gives no rights over players in other games
+    if (currentPlayerResult.length === 0) {
+      return NextResponse.json({ error: "Player not found" }, { status: 404 });
+    }
+    const currentPlayer = currentPlayerResult[0];
 
     // Determine if this is a knockout or undo
     const isKnockout = ko_position !== null && ko_position !== undefined && typeof ko_position === 'number';
@@ -440,11 +444,13 @@ export async function DELETE(
 
     // Fetch player data before deletion for audit logging
     const entryToDelete = await prisma.$queryRaw<RawQueryResult[]>`
-      SELECT * FROM tournament_draft_players WHERE id = ${playerId}
+      SELECT * FROM tournament_draft_players
+      WHERE id = ${playerId} AND tournament_draft_id = ${draftId}
     `;
 
     const deleteResult = await prisma.$executeRaw`
-      DELETE FROM tournament_draft_players WHERE id = ${playerId}
+      DELETE FROM tournament_draft_players
+      WHERE id = ${playerId} AND tournament_draft_id = ${draftId}
     `;
 
     if (deleteResult === 1) {
