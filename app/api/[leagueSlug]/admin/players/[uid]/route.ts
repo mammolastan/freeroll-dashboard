@@ -4,7 +4,7 @@ import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { getLeagueRole, canAccessAdmin, canManageRoles, canManageAccount } from "@/lib/league-auth";
 
 type PlayerDetailRow = {
   id: number;
@@ -169,6 +169,28 @@ export async function PUT(
     isAdmin,
   } = body;
 
+  // Email is how a player signs in, so admins and owners' emails are protected
+  const emailChanged =
+    email !== undefined && (email?.trim() || null) !== (existing.email || null);
+  if (emailChanged && !(await canManageAccount(session.user.uid, uid))) {
+    return NextResponse.json(
+      { error: "Only an owner can change the email of an admin or owner" },
+      { status: 403 }
+    );
+  }
+
+  // Making or removing admins is owner-only, same as the Admins page.
+  // The form always sends isAdmin, so only an actual change is refused.
+  if (isAdmin !== undefined && !canManageRoles(role)) {
+    const targetRole = await getLeagueRole(uid, leagueId);
+    if (Boolean(isAdmin) !== canAccessAdmin(targetRole)) {
+      return NextResponse.json(
+        { error: "Only owners can add or remove admins" },
+        { status: 403 }
+      );
+    }
+  }
+
   // Check for duplicate email if email is being changed
   if (email !== undefined && email?.trim() !== existing.email) {
     if (email?.trim()) {
@@ -296,6 +318,13 @@ export async function DELETE(
   });
   if (!existing) {
     return NextResponse.json({ error: "Player not found" }, { status: 404 });
+  }
+
+  if (!(await canManageAccount(session.user.uid, uid))) {
+    return NextResponse.json(
+      { error: "Only an owner can delete an admin or owner" },
+      { status: 403 }
+    );
   }
 
   // Safety check: don't allow deleting players with game history

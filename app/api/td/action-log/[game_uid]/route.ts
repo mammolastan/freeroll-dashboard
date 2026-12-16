@@ -2,6 +2,7 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { getActionHistory } from "@/lib/actionLogUtils";
+import { requireActionLogAdmin } from "@/lib/auth-utils";
 
 /**
  * GET /api/td/action-log/[game_uid]
@@ -20,6 +21,10 @@ export async function GET(
         { status: 400 }
       );
     }
+
+    // Owner/admin of the league running this game only
+    const auth = await requireActionLogAdmin(game_uid);
+    if (auth.error) return auth.error;
 
     const actions = await getActionHistory(game_uid, 25);
 

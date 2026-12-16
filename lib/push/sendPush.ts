@@ -148,11 +148,12 @@ export async function sendToCheckedInPlayers(
 }
 
 /**
- * Send a push notification to a single subscriber by ID.
+ * Send a push notification to a single subscriber of a league by ID.
  * Automatically removes the subscription if expired (410/404).
  */
 export async function sendToSubscriber(
   subscriberId: number,
+  leagueId: number,
   payload: PushPayload
 ): Promise<BroadcastResult> {
   ensureVapidInitialized();
@@ -160,8 +161,9 @@ export async function sendToSubscriber(
   const subs = await prisma.$queryRawUnsafe<
     { id: number; endpoint: string; p256dh: string; auth: string }[]
   >(
-    'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE id = ?',
-    subscriberId
+    'SELECT id, endpoint, p256dh, auth FROM push_subscriptions WHERE id = ? AND league_id = ?',
+    subscriberId,
+    leagueId
   );
 
   if (subs.length === 0) {

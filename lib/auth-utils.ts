@@ -159,3 +159,20 @@ export async function requireGameAdmin(where: { uid: string } | { id: number }) 
 
   return { session, role, game };
 }
+
+/**
+ * Verify user has admin access to the game behind an action-log identifier.
+ * The identifier is the one getGameUidForDraft() produces: the finished game's
+ * uid, or "draft-<id>" while the game is still live.
+ */
+export async function requireActionLogAdmin(gameUid: string) {
+  const liveDraft = /^draft-(\d+)$/.exec(gameUid);
+  if (liveDraft) return requireDraftAdmin(Number(liveDraft[1]));
+
+  const draft = await prisma.tournamentDraft.findFirst({
+    where: { game_uid: gameUid },
+    select: { id: true },
+  });
+  // Draft 0 never exists: signed-out callers get 401, everyone else 404
+  return requireDraftAdmin(draft?.id ?? 0);
+}

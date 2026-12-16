@@ -5,8 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { getActionHistory } from "@/lib/actionLogUtils";
 import { TDActionType, TDActionLogEntry } from "@/lib/tdActions";
 import { BroadcastManager } from "@/lib/realtime";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireActionLogAdmin } from "@/lib/auth-utils";
 
 /**
  * POST /api/td/action-log/[game_uid]/undo/[action_id]
@@ -34,9 +33,10 @@ export async function POST(
       );
     }
 
-    // Get actor from session
-    const session = await getServerSession(authOptions);
-    const actor_uid = session?.user?.uid || "unknown";
+    // Owner/admin of the league running this game only
+    const auth = await requireActionLogAdmin(game_uid);
+    if (auth.error) return auth.error;
+    const actor_uid = auth.session.user.uid;
 
     // Get the specific action
     const action = await prisma.tournament_draft_action_log.findFirst({

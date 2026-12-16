@@ -9,8 +9,7 @@ import {
 } from "@/lib/actionLogUtils";
 import { TDActionType, TDActionLogEntry } from "@/lib/tdActions";
 import { BroadcastManager } from "@/lib/realtime";
-import { getServerSession } from "next-auth";
-import { authOptions } from "@/lib/auth";
+import { requireActionLogAdmin } from "@/lib/auth-utils";
 import { recalculateKoPositions } from "@/lib/tournament/koUtils";
 
 /**
@@ -31,9 +30,10 @@ export async function POST(
       );
     }
 
-    // Get actor from session
-    const session = await getServerSession(authOptions);
-    const actor_uid = session?.user?.uid || "unknown";
+    // Owner/admin of the league running this game only
+    const auth = await requireActionLogAdmin(game_uid);
+    if (auth.error) return auth.error;
+    const actor_uid = auth.session.user.uid;
 
     console.log('[Undo] Attempting undo for game_uid:', game_uid);
 

@@ -6,7 +6,7 @@ import { Prisma } from "@prisma/client";
 import { v4 as uuidv4 } from "uuid";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
-import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { getLeagueRole, canAccessAdmin, canManageRoles } from "@/lib/league-auth";
 
 type PlayerRow = {
   id: number;
@@ -279,6 +279,13 @@ export async function POST(
     favoritePro,
     isAdmin,
   } = body;
+
+  if (Boolean(isAdmin) && !canManageRoles(role)) {
+    return NextResponse.json(
+      { error: "Only owners can add admins" },
+      { status: 403 }
+    );
+  }
 
   if (!firstName?.trim() && !lastName?.trim() && !nickname?.trim()) {
     return NextResponse.json(
