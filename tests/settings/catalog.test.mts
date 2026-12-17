@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { leagueConfigSchema, SETTINGS_CATALOG } from '../../types/settings-catalog';
 import { DEFAULT_LEAGUE_CONFIG } from '../../types/league-config';
+import { DEFAULT_LEAGUE_CONFIG as SERVER_DEFAULTS } from '../../types/league-config-defaults.mjs';
 import { findProblems, leagueConfigKeys } from './check-catalog.mjs';
 
 test('every league setting is described', () => {
@@ -29,13 +30,15 @@ test('a description of a setting that was removed is caught', () => {
   assert.deepEqual(findProblems(keys), ['"smsEnabled" is in the catalog but not in LeagueConfig']);
 });
 
-test('settings that do nothing are marked', () => {
+test('no setting is left that does nothing', () => {
   const noEffect = SETTINGS_CATALOG.filter(({ meaning }) => meaning.status === 'no_effect');
-  assert.deepEqual(noEffect.map(({ key }) => key), [
-    'enabledBadgeIds',
-    'tvScreenSettings.tdChatRotationSeconds',
-    'tvScreenSettings.featuredRotationSeconds',
-  ]);
+  assert.deepEqual(noEffect, []);
+});
+
+test('the copy of the defaults that server.mts uses is in sync', () => {
+  const { branding, ...defaults } = DEFAULT_LEAGUE_CONFIG;
+  assert.ok(branding); // the pages use it, server.mts does not
+  assert.deepEqual(SERVER_DEFAULTS, defaults);
 });
 
 test('the schema can check values', () => {

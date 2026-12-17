@@ -77,11 +77,6 @@ const working = <T extends z.ZodType>(schema: T, meaning: Meaning): T => {
   return schema;
 };
 
-const noEffect = <T extends z.ZodType>(schema: T, reason: string): T => {
-  meanings.add(schema, { status: 'no_effect', reason });
-  return schema;
-};
-
 const NEW_GAMES_ONLY = 'Games created from now on. Games that already exist keep their own choice.';
 const TILE_HIDES_LINK =
   'Homepage and menu, for everyone. The page itself still opens for anyone who has its address.';
@@ -199,7 +194,6 @@ export const leagueConfigSchema = z.object({
     risk: 'low',
     adminPage: 'badges',
   }),
-  enabledBadgeIds: noEffect(z.array(z.string()), 'Saved with the league but nothing reads it.'),
   bonusPointsEnabled: working(z.boolean(), {
     area: 'bonus_triggers',
     label: 'Enable Bonus Triggers',
@@ -375,8 +369,6 @@ export const leagueConfigSchema = z.object({
         adminPage: 'featured',
       }),
     }),
-    tdChatRotationSeconds: noEffect(z.number().optional(), 'Replaced by slideRotationSeconds.'),
-    featuredRotationSeconds: noEffect(z.number().optional(), 'Replaced by slideRotationSeconds.'),
   }),
 });
 

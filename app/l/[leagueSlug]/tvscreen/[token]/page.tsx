@@ -113,16 +113,9 @@ export default function TVScreenPage() {
           const configData = await configRes.json();
           if (configData.tvScreenSettings) {
             const fetchedSettings = configData.tvScreenSettings;
-            // Handle backwards compatibility: use old settings if new one doesn't exist
-            const slideRotation = fetchedSettings.slideRotationSeconds
-              ?? fetchedSettings.tdChatRotationSeconds
-              ?? fetchedSettings.featuredRotationSeconds
-              ?? DEFAULT_TV_SETTINGS.slideRotationSeconds;
-
             leagueSettings = {
               ...DEFAULT_TV_SETTINGS,
               ...fetchedSettings,
-              slideRotationSeconds: slideRotation,
               featuredModules: {
                 ...DEFAULT_TV_SETTINGS.featuredModules,
                 ...fetchedSettings?.featuredModules,

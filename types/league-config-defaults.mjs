@@ -8,7 +8,6 @@ export const DEFAULT_LEAGUE_CONFIG = {
   leagueImageUrl: null,
   timezone: "America/New_York",
   badgesEnabled: true,
-  enabledBadgeIds: [],
   bonusPointsEnabled: false,
   gameDefaults: {
     allowChat: true,

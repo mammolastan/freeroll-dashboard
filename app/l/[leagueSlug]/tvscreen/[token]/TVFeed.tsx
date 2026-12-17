@@ -96,10 +96,7 @@ export function TVFeed({
     [hasChatMessages]
   );
 
-  // Use unified rotation setting (with backwards compatibility)
-  const rotationSeconds = tvScreenSettings.slideRotationSeconds
-    ?? tvScreenSettings.tdChatRotationSeconds
-    ?? DEFAULT_TV_SETTINGS.slideRotationSeconds;
+  const rotationSeconds = tvScreenSettings.slideRotationSeconds;
 
   const {
     currentSlide: currentMiddleSlide,

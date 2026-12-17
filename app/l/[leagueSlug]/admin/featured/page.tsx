@@ -34,9 +34,6 @@ interface TVScreenSettings {
     otherActiveGames: boolean;
     recentBadges: boolean;
   };
-  // Backwards compatibility
-  tdChatRotationSeconds?: number;
-  featuredRotationSeconds?: number;
 }
 
 export default function FeaturedAdminPage() {
@@ -142,17 +139,8 @@ export default function FeaturedAdminPage() {
       const res = await fetch(`/api/${leagueSlug}/admin/config`);
       if (!res.ok) throw new Error("Failed to fetch config");
       const data = await res.json();
-      const settings = data.config.tvScreenSettings;
       setBadgesEnabled(data.config.badgesEnabled);
-      // Handle backwards compatibility
-      const slideRotation = settings?.slideRotationSeconds
-        ?? settings?.tdChatRotationSeconds
-        ?? settings?.featuredRotationSeconds
-        ?? 15;
-      setTvSettings({
-        ...settings,
-        slideRotationSeconds: slideRotation,
-      });
+      setTvSettings(data.config.tvScreenSettings);
     } catch (error) {
       console.error("Error fetching TV settings:", error);
     }

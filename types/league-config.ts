@@ -61,9 +61,6 @@ export interface FeaturedModulesConfig {
 export interface TVScreenSettings {
   slideRotationSeconds: number;
   featuredModules: FeaturedModulesConfig;
-  // Deprecated - kept for backwards compatibility during migration
-  tdChatRotationSeconds?: number;
-  featuredRotationSeconds?: number;
 }
 
 // Game-level overrides for featured modules (stored in tournament_drafts.featured_settings)
@@ -90,7 +87,6 @@ export interface LeagueConfig {
 
   // Badges
   badgesEnabled: boolean;
-  enabledBadgeIds: string[];
 
   // Scoring
   bonusPointsEnabled: boolean;
@@ -134,7 +130,6 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
     themeId: 'default',
   },
   badgesEnabled: true,
-  enabledBadgeIds: [],
   bonusPointsEnabled: false,
   gameDefaults: {
     allowChat: true,
