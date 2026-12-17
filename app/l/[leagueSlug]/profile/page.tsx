@@ -5,6 +5,7 @@
 import { useState, useEffect, useRef, use, useCallback } from "react";
 import { useSession, signOut } from "next-auth/react";
 import { useRouter } from "next/navigation";
+import { SmsConsentText } from "@/components/SmsConsentText";
 import { Camera, User, Save, Loader2, KeyRound, Eye, EyeOff } from "lucide-react";
 import CropModal from "./CropModal";
 import BirthdayPicker from "./BirthdayPicker";
@@ -721,7 +722,7 @@ export default function ProfilePage({
                       className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                     />
                     <span className="text-sm text-gray-600">
-                      I agree to receive SMS announcements from Freeroll Atlanta Poker League. Message frequency varies. Reply STOP to unsubscribe.
+                      <SmsConsentText />
                     </span>
                   </label>
                 </div>

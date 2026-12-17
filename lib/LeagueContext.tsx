@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 
 interface LeagueContextValue {
   leagueSlug: string | null;
+  leagueName: string | null;
   timezone: string;
   /** Image shown while league pages load; null = use the default poker chip */
   leagueImageUrl: string | null;
@@ -15,23 +16,26 @@ const DEFAULT_TIMEZONE = 'America/New_York';
 
 const LeagueContext = createContext<LeagueContextValue>({
   leagueSlug: null,
+  leagueName: null,
   timezone: DEFAULT_TIMEZONE,
   leagueImageUrl: null,
 });
 
 export function LeagueProvider({
   slug,
+  name,
   timezone = DEFAULT_TIMEZONE,
   leagueImageUrl = null,
   children,
 }: {
   slug: string;
+  name: string;
   timezone?: string;
   leagueImageUrl?: string | null;
   children: React.ReactNode;
 }) {
   return (
-    <LeagueContext.Provider value={{ leagueSlug: slug, timezone, leagueImageUrl }}>
+    <LeagueContext.Provider value={{ leagueSlug: slug, leagueName: name, timezone, leagueImageUrl }}>
       {children}
     </LeagueContext.Provider>
   );
