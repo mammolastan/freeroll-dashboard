@@ -252,6 +252,7 @@ async function fetchBadgesBatchInternal(
     SELECT
       pb.player_uid,
       pb.id,
+      b.badge_id,
       b.quote,
       b.criteria,
       b.short_description,
@@ -283,6 +284,7 @@ async function fetchBadgesBatchInternal(
 
       acc[playerUid].push({
         id: String(badge.id),
+        badge_id: String(badge.badge_id),
         quote: (badge.quote as string) || "",
         criteria: (badge.criteria as string) || "",
         short_description: (badge.short_description as string) || "",

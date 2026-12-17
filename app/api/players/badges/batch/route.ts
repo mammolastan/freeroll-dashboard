@@ -24,9 +24,10 @@ export async function POST(request: Request) {
 
     // Fetch badges for all requested players in a single query, filtering out expired ones
     const batchBadges = await prisma.$queryRaw<RawQueryResult[]>`
-      SELECT 
+      SELECT
         pb.player_uid,
         pb.id,
+        b.badge_id,
         b.quote,
         b.criteria,
         b.short_description,

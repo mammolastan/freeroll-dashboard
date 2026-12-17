@@ -4,6 +4,7 @@ import { BadgeModal } from './BadgeModal';
 
 export interface BadgeData {
     id: string;
+    badge_id?: string;
     quote: string;
     criteria: string;
     short_description: string;
@@ -39,14 +40,29 @@ const isBadgeExpiringSoon = (expiration: string | null | undefined): boolean => 
     return expirationDate <= thirtyDaysFromNow && expirationDate >= now;
 };
 
-// Helper function to sort badges by rarity (highest first), with Mayor badge always first
+// High priority badge IDs that should always appear first (in order of priority)
+const HIGH_PRIORITY_BADGE_IDS = [
+    '205e5fc9-5c51-11f0-a3ab-5254008c1d2e', // Mayor
+    '12e0fd62-f1b5-11f1-990a-63e96b5a8485', // Birthday
+];
+
+// Helper function to sort badges by rarity (highest first), with high priority badges first
 const sortBadgesByrarity = (badges: BadgeData[]): BadgeData[] => {
     return [...badges].sort((a, b) => {
-        // Mayor badge always comes first
-        const aIsMayor = a.short_description === 'Mayor';
-        const bIsMayor = b.short_description === 'Mayor';
-        if (aIsMayor && !bIsMayor) return -1;
-        if (!aIsMayor && bIsMayor) return 1;
+        // Check high priority badges first (earlier in array = higher priority)
+        // Use badge_id (the badge definition ID) for matching, fall back to id
+        const aHighPriorityIndex = HIGH_PRIORITY_BADGE_IDS.indexOf(a.badge_id ?? a.id);
+        const bHighPriorityIndex = HIGH_PRIORITY_BADGE_IDS.indexOf(b.badge_id ?? b.id);
+        const aIsHighPriority = aHighPriorityIndex !== -1;
+        const bIsHighPriority = bHighPriorityIndex !== -1;
+
+        // If both are high priority, sort by their order in the array
+        if (aIsHighPriority && bIsHighPriority) {
+            return aHighPriorityIndex - bHighPriorityIndex;
+        }
+        // High priority badges come before non-high priority
+        if (aIsHighPriority && !bIsHighPriority) return -1;
+        if (!aIsHighPriority && bIsHighPriority) return 1;
 
         // Then sort by rarity (highest first)
         if (b.rarity !== a.rarity) {

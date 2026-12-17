@@ -12,8 +12,9 @@ export async function GET(
 
     // Fetch badges for the specified player, filtering out expired ones
     const playerBadges = await prisma.$queryRaw`
-      SELECT 
+      SELECT
         pb.id,
+        b.badge_id,
         b.quote,
         b.criteria,
         b.short_description,
