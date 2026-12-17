@@ -88,6 +88,7 @@ export default async function LeagueLayout({
       <ThemeProvider themeId={themeId}>
         <LeagueProvider
           slug={leagueSlug}
+          name={league.name}
           timezone={config.timezone}
           leagueImageUrl={config.leagueImageUrl}
         >

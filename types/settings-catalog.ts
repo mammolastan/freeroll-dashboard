@@ -77,11 +77,6 @@ const working = <T extends z.ZodType>(schema: T, meaning: Meaning): T => {
   return schema;
 };
 
-const noEffect = <T extends z.ZodType>(schema: T, reason: string): T => {
-  meanings.add(schema, { status: 'no_effect', reason });
-  return schema;
-};
-
 const NEW_GAMES_ONLY = 'Games created from now on. Games that already exist keep their own choice.';
 const TILE_HIDES_LINK =
   'Homepage and menu, for everyone. The page itself still opens for anyone who has its address.';
@@ -105,7 +100,7 @@ export const leagueConfigSchema = z.object({
     area: 'identity',
     label: 'League Name',
     whatItDoes:
-      'The name shown on the homepage, in the menu bar, browser tabs, password emails and at the start of every text message.',
+      'The name shown on the homepage, in the menu bar, browser tabs, password emails, at the start of every text message, and in the text players agree to when they opt in to texts.',
     whenToUseIt: 'When the league is renamed. The web address of the league does not change with it.',
     affects:
       'Every page at once. A longer name leaves less room in text messages, which are limited to 160 characters in total.',
@@ -126,10 +121,10 @@ export const leagueConfigSchema = z.object({
     area: 'identity',
     label: 'Timezone',
     whatItDoes:
-      'Decides which month counts as "this month" on the Venues page, how game dates are written, and the start time recorded when a director starts a game that has no time set.',
+      'Decides which month counts as "this month" on the Venues page, how game dates are written, the clock on the TV screen, and the start time recorded when a director starts a game that has no time set.',
     whenToUseIt: 'Once, when the league is set up, to match where it plays.',
     affects:
-      'Dates and "this month" totals. It does not move the dates of games already played. The clock on the TV screen uses the time of the device showing it, not this setting.',
+      'Dates and "this month" totals. It does not move the dates of games already played.',
     risk: 'medium',
     adminPage: 'settings',
   }),
@@ -192,14 +187,13 @@ export const leagueConfigSchema = z.object({
     area: 'badges',
     label: 'Display Badges',
     whatItDoes:
-      'Shows or hides badges on player profiles and on season rankings. It covers all badges at once; single badges cannot be switched off.',
+      'Shows or hides badges everywhere players can see them: profiles, season rankings, the Badges page and its link, and the Recent Badges slide on the TV screen. It covers all badges at once; single badges cannot be switched off.',
     whenToUseIt: 'Switch it off when the league does not give out badges.',
     affects:
-      'Profiles and season rankings only, despite the note on the admin page. To hide badges completely, also switch off the Badges tile on the Navigation page and Recent Badges on the Featured page. Badges already awarded are kept and come back when it is switched on again.',
+      'When off, it wins over the Badges tile on the Navigation page and Recent Badges on the Featured page. When on, those two still decide for their own place. TV screens follow the next time they are opened or reloaded. Admins can still award badges. Badges already awarded are kept and come back when it is switched on again.',
     risk: 'low',
     adminPage: 'badges',
   }),
-  enabledBadgeIds: noEffect(z.array(z.string()), 'Saved with the league but nothing reads it.'),
   bonusPointsEnabled: working(z.boolean(), {
     area: 'bonus_triggers',
     label: 'Enable Bonus Triggers',
@@ -247,7 +241,7 @@ export const leagueConfigSchema = z.object({
       area: 'game_defaults',
       label: 'Allow Chat',
       whatItDoes:
-        'Shows the chat on the game page and on the TV screen. Reading is open to everyone; writing needs a signed-in account.',
+        'Shows the chat on the game page and on the TV screen. Reading is open to everyone; writing needs a signed-in account. When off, player messages are refused; the director can still post messages and photos.',
       whenToUseIt: 'Switch it off when the league does not want player messages on the big screen.',
       affects: `${NEW_GAMES_ONLY} The director can change it for each game.`,
       risk: 'low',
@@ -301,7 +295,7 @@ export const leagueConfigSchema = z.object({
       'Adds a phone number and a text-message opt-in to sign-up and to the player profile, and shows the Send SMS form to admins. No text is ever sent automatically; someone has to write and send each one.',
     whenToUseIt: 'When the league wants to send announcements by text message.',
     affects:
-      'Sign-up and profile pages. Only players who opted in receive texts. Switching it off hides the fields but keeps the numbers and opt-ins already given.',
+      'Sign-up and profile pages. Only players who opted in receive texts. Switching it off hides the fields and stops texts from being sent, but keeps the numbers and opt-ins already given.',
     risk: 'medium',
     adminPage: 'sms',
   }),
@@ -331,8 +325,8 @@ export const leagueConfigSchema = z.object({
     venues: tile('Venues', 'Shows the link to the venues played this month, with their top players.', 'When the league plays at more than one place.'),
     badges: tile(
       'Badges',
-      'Shows the link to the page that explains all badges.',
-      'When the league gives out badges. Separate from Display Badges, so switch both off to hide badges.'
+      'Shows the link to the page that explains the badges this league can give.',
+      'When the league gives out badges. The link only shows while Display Badges is also on.'
     ),
     installApp: tile(
       'Install App',
@@ -370,13 +364,11 @@ export const leagueConfigSchema = z.object({
         whatItDoes: 'Adds a slide with players who recently earned a badge.',
         whenToUseIt: 'When the league gives out badges.',
         affects:
-          'TV screens the next time they are opened or reloaded. Directors can change it for a single game. It shows even when Display Badges is off.',
+          'TV screens the next time they are opened or reloaded. Directors can change it for a single game. It only shows while Display Badges is also on.',
         risk: 'low',
         adminPage: 'featured',
       }),
     }),
-    tdChatRotationSeconds: noEffect(z.number().optional(), 'Replaced by slideRotationSeconds.'),
-    featuredRotationSeconds: noEffect(z.number().optional(), 'Replaced by slideRotationSeconds.'),
   }),
 });
 
@@ -445,7 +437,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     risk: 'low',
     adminPage: 'venues',
     goodToKnow: [
-      'Checking in cannot be limited to people at the venue. The map position on the venue form is saved, but nothing checks it, whatever the form says.',
+      'Venue Location is the map position on the venue form. The TV screen uses it for the weather at that venue; without it, no weather shows. It does not limit who can check in.',
       'The address and notes are only shown to admins. They are not shared with the assistant.',
       'A venue has no day, time, scoring or blinds of its own. Those are chosen for each game, starting from the Game Defaults.',
       'A venue name can be used only once on the whole Open Bar League site. If another league has taken it, add the city or the league name.',
@@ -466,7 +458,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     goodToKnow: [
       'Rankings start at zero in a new season, because only its own games count. Nothing from earlier seasons is deleted.',
       'Monthly seasons are the exception: the Monthly Rankings page counts every game between the two dates, and shows the top 4 at each venue.',
-      'A past game can be moved to another season on the Tournaments page, but that page only offers seasons of type monthly and quarterly.',
+      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season.',
       'Making a season inactive hides it from the rankings and stops new games from joining it. The games keep their link to it.',
       'A change can take up to an hour to show on the rankings page.',
     ],
@@ -503,7 +495,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     adminPage: 'bonus-triggers',
     goodToKnow: [
       'Enable Bonus Triggers must be on before directors can give them.',
-      'A trigger provided by Open Bar League, such as Bounty Chip, can only be given to players after the league has opened and saved it once on the Bonus Triggers page. Until then giving it fails.',
+      'A trigger provided by Open Bar League, such as Bounty Chip, can be given right away. Editing it makes the league its own copy, for example with other points. Switching that copy off hides the trigger from directors.',
       'The site cannot detect special hands. A director has to give each bonus by hand, before the game is finalized.',
       'Points can be 0 or more, never negative.',
     ],
@@ -521,7 +513,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     goodToKnow: [
       'Leagues cannot create their own badges or hide single ones; the platform operator manages the list.',
       'There is no button to take back a badge. The platform operator has to remove it.',
-      'The public Badges page shows every badge on the site, not only the ones this league can give.',
+      'The public Badges page shows only the badges this league can give. It is empty while Display Badges is off.',
     ],
   },
 ];

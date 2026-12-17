@@ -426,11 +426,11 @@ export default function VenuesAdminPage() {
                 />
               </div>
 
-              {/* Geolocation */}
+              {/* Location */}
               <div>
                 <div className="flex items-center justify-between mb-1.5">
                   <label className="block text-sm font-medium text-white/70">
-                    Geolocation Check-in
+                    Venue Location
                   </label>
                   <button
                     type="button"
@@ -482,9 +482,8 @@ export default function VenuesAdminPage() {
                   />
                 </div>
                 <p className="text-white/40 text-xs mt-1">
-                  Leave latitude/longitude blank to allow check-in from
-                  anywhere. When set, players must be within the radius to check
-                  in.
+                  Optional. Used for the weather on the TV screen; leave it
+                  blank to show no weather. It does not limit who can check in.
                 </p>
               </div>
 

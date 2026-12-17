@@ -138,7 +138,7 @@ export default function VenueLocationPicker({
         </MapContainer>
       </div>
       <p className="text-white/40 text-xs mt-1.5">
-        Search for an address, click the map, or drag the pin to set the exact check-in location.
+        Search for an address, click the map, or drag the pin to set the location.
       </p>
     </div>
   );

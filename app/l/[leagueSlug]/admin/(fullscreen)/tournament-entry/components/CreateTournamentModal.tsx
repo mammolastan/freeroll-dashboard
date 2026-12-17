@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback } from "react";
 import { useSession } from "next-auth/react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Plus, Check, ChevronDown } from "lucide-react";
+import { groupPeriodsByType } from "@/lib/period-types";
 import type { VenueOption, LeagueAdmin, CompetitionPeriod, TournamentDraft } from "../types";
 
 interface NewTournamentData {
@@ -355,6 +356,13 @@ export function CreateTournamentModal({
     });
   };
 
+  // The newest seasons of a type, plus older ones that are ticked, so no tick is ever hidden
+  const recentOrSelected = (periods: CompetitionPeriod[], type: string) =>
+    periods.filter(
+      (period, index) =>
+        index < (type === "monthly" ? 6 : 4) || newTournament.period_ids.includes(period.id)
+    );
+
   if (!isOpen) return null;
 
   return (
@@ -425,91 +433,47 @@ export function CreateTournamentModal({
                     </div>
                   ) : (
                     <div className="space-y-3">
-                      {/* Monthly Periods */}
-                      {availablePeriods.filter((p) => p.period_type === "monthly").length > 0 && (
-                        <div>
+                      {groupPeriodsByType(availablePeriods, (p) => p.period_type).map((group) => (
+                        <div key={group.type}>
                           <div className="text-xs font-medium text-gray-600 mb-1">
-                            Monthly
+                            {group.label}
                           </div>
                           <div className="flex flex-wrap gap-2">
-                            {availablePeriods
-                              .filter((p) => p.period_type === "monthly")
-                              .slice(0, 6)
-                              .map((period) => (
+                            {recentOrSelected(group.periods, group.type).map((period) => {
+                              const selected = newTournament.period_ids.includes(period.id);
+                              const isMonthly = group.type === "monthly";
+                              return (
                                 <label
                                   key={period.id}
                                   className={`flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer text-sm ${
-                                    newTournament.period_ids.includes(period.id)
-                                      ? "bg-blue-100 border-blue-500 text-blue-800"
-                                      : "bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100"
+                                    !selected
+                                      ? "bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100"
+                                      : isMonthly
+                                        ? "bg-blue-100 border-blue-500 text-blue-800"
+                                        : "bg-green-100 border-green-500 text-green-800"
                                   }`}
                                 >
                                   <input
                                     type="checkbox"
-                                    checked={newTournament.period_ids.includes(period.id)}
+                                    checked={selected}
                                     onChange={(e) => {
                                       const newIds = e.target.checked
                                         ? [...newTournament.period_ids, period.id]
                                         : newTournament.period_ids.filter((id) => id !== period.id);
-                                      setNewTournament((prev) => ({
-                                        ...prev,
-                                        period_ids: newIds,
-                                      }));
+                                      setNewTournament((prev) => ({ ...prev, period_ids: newIds }));
                                     }}
                                     className="sr-only"
                                   />
-                                  {newTournament.period_ids.includes(period.id) && (
-                                    <Check size={12} className="text-blue-600" />
+                                  {selected && (
+                                    <Check size={12} className={isMonthly ? "text-blue-600" : "text-green-600"} />
                                   )}
                                   {period.name}
                                 </label>
-                              ))}
+                              );
+                            })}
                           </div>
                         </div>
-                      )}
-
-                      {/* Quarterly Periods */}
-                      {availablePeriods.filter((p) => p.period_type === "quarterly").length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium text-gray-600 mb-1">
-                            Quarterly
-                          </div>
-                          <div className="flex flex-wrap gap-2">
-                            {availablePeriods
-                              .filter((p) => p.period_type === "quarterly")
-                              .slice(0, 4)
-                              .map((period) => (
-                                <label
-                                  key={period.id}
-                                  className={`flex items-center gap-1.5 px-2 py-1 rounded border cursor-pointer text-sm ${
-                                    newTournament.period_ids.includes(period.id)
-                                      ? "bg-green-100 border-green-500 text-green-800"
-                                      : "bg-gray-50 border-gray-300 text-gray-700 hover:bg-gray-100"
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={newTournament.period_ids.includes(period.id)}
-                                    onChange={(e) => {
-                                      const newIds = e.target.checked
-                                        ? [...newTournament.period_ids, period.id]
-                                        : newTournament.period_ids.filter((id) => id !== period.id);
-                                      setNewTournament((prev) => ({
-                                        ...prev,
-                                        period_ids: newIds,
-                                      }));
-                                    }}
-                                    className="sr-only"
-                                  />
-                                  {newTournament.period_ids.includes(period.id) && (
-                                    <Check size={12} className="text-green-600" />
-                                  )}
-                                  {period.name}
-                                </label>
-                              ))}
-                          </div>
-                        </div>
-                      )}
+                      ))}
 
                       {/* Warning if no periods match */}
                       {newTournament.tournament_date &&

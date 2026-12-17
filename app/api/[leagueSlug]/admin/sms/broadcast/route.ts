@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
 import { getLeagueRole, canAccessAdmin } from '@/lib/league-auth';
+import { getLeagueConfig } from '@/lib/league-config';
 import { prisma } from '@/lib/prisma';
 import { sendSms, isTwilioConfigured } from '@/lib/sms/twilioClient';
 
@@ -11,14 +12,6 @@ interface RouteParams {
 }
 
 export async function POST(req: NextRequest, { params }: RouteParams) {
-  // Check Twilio configuration
-  if (!isTwilioConfigured()) {
-    return NextResponse.json(
-      { error: 'SMS is not configured on this server' },
-      { status: 503 }
-    );
-  }
-
   // Auth check
   const session = await getServerSession(authOptions);
   if (!session?.user?.uid) {
@@ -35,6 +28,22 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   const role = await getLeagueRole(session.user.uid, leagueId);
   if (!canAccessAdmin(role)) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  }
+
+  const { smsEnabled } = await getLeagueConfig(leagueId);
+  if (!smsEnabled) {
+    return NextResponse.json(
+      { error: 'SMS Notifications are switched off for this league' },
+      { status: 403 }
+    );
+  }
+
+  // Check Twilio configuration
+  if (!isTwilioConfigured()) {
+    return NextResponse.json(
+      { error: 'SMS is not configured on this server' },
+      { status: 503 }
+    );
   }
 
   // Parse request body

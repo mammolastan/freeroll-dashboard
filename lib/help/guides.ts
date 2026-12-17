@@ -149,7 +149,7 @@ Compare the points with your [Scoring]({{admin}}/scoring) table first. If a win 
 
 - Changing the points of a trigger later does not alter past games.
 - Turning off **Enable Bonus Triggers** hides the buttons. It does not take back points already given.
-- **Bounty Chip** is provided by Open Bar League. Open it on the Bonus Triggers page, check its points and save it once, otherwise giving it to a player fails.
+- **Bounty Chip** is provided by Open Bar League and can be given right away. Check its points on the Bonus Triggers page first, and edit it if they don't suit your league.
 `,
   },
   {
@@ -182,7 +182,7 @@ If the name is refused although you don't have that venue, another league on the
 - All games of a league use the same [scoring]({{admin}}/scoring). Start points, chat, self check-in and the blind schedule can differ for each game; **[Game Defaults]({{admin}}/game-defaults)** sets what they start with.
 - Two venues can play on the same night. With **Other Active Games** on the [Featured]({{admin}}/featured) page switched on, each TV screen also shows the other game.
 - When you stop going somewhere, switch **Active** off instead of deleting the venue. Past results stay.
-- The **Geolocation Check-in** fields on the venue form do not limit who can check in.
+- **Venue Location** on the venue form is for the weather on the TV screen. Without it, no weather shows. It does not limit who can check in.
 `,
   },
   {
@@ -207,7 +207,7 @@ A game joins a season **when the game is created**. So create the season first, 
 
 ## Good to know
 
-- Games you already created for dates in the new season are **not** added to it. For seasons of type quarterly you can fix this in each game: use **Periods** in tournament entry, or **[Tournaments]({{admin}}/tournaments)** once the game is finalized. Other types can't be assigned by hand.
+- Games you already created for dates in the new season are **not** added to it. You can fix this in each game: use **Periods** in tournament entry, or **[Tournaments]({{admin}}/tournaments)** once the game is finalized.
 - Seasons of type monthly are different: Monthly Rankings counts every game between the two dates, whenever it was created.
 - You can leave the old season active, so players can still look at it. Switching it off hides it from the rankings.
 - Two active seasons may overlap. A new game then counts in both.

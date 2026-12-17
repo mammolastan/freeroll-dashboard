@@ -7,8 +7,7 @@ import { settingValue, WORKING_SETTINGS } from '@/types/settings-catalog';
 /**
  * What an assistant sees for a league. Every field is named here on purpose:
  * spreading the stored settings would leak retired keys that are still in the
- * saved JSON, and anything added to it later. Left out: enabledBadgeIds and the
- * deprecated TV timings (they do nothing), and all player data.
+ * saved JSON, and anything added to it later. Player data is left out too.
  *
  * Nested like LeagueConfig, so each value sits at its key in the settings catalog.
  */

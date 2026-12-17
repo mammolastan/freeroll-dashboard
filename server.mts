@@ -12,6 +12,7 @@ import { AuditActionType, AuditActionCategory, AuditLogValue, AuditValue } from 
 import type { LeagueConfig } from "./types/league-config.js";
 import { DEFAULT_LEAGUE_CONFIG as DEFAULT_LEAGUE_CONFIG_MJS } from "./types/league-config-defaults.mjs";
 import type { Tournament } from "./lib/realtime/types.js";
+import { weatherLocation } from "./lib/weather-location.mjs";
 import webpush from "web-push";
 
 // Socket.IO auth types
@@ -894,6 +895,8 @@ async function getTournamentData(
         td.tournament_date,
         td.tournament_time,
         v.name as venue,
+        v.latitude,
+        v.longitude,
         td.status,
         td.start_points,
         td.director_name,
@@ -942,6 +945,7 @@ async function getTournamentData(
       start_points: Number(row.start_points) || 0,
       td: row.director_name ? String(row.director_name) : null,
       timezone: leagueConfig.timezone,
+      weather_location: weatherLocation(row.latitude, row.longitude),
       allow_chat: effectiveAllowChat,
       allow_self_checkin: effectiveAllowSelfCheckin,
       game_started: Boolean(row.game_started),

@@ -259,7 +259,8 @@ export default function BadgesAdminPage() {
           <div>
             <h3 className="text-white font-medium">Display Badges</h3>
             <p className="text-white/40 text-sm mt-0.5">
-              When disabled, badges will not be shown anywhere in the app for this league.
+              When disabled, players will not see badges anywhere: not on profiles, rankings,
+              the Badges page or the TV screen. Badges already awarded are kept.
             </p>
           </div>
           <button

@@ -22,6 +22,7 @@ export default async function NavigationSettingsPage({ params }: PageProps) {
       <NavigationSettingsForm
         leagueSlug={leagueSlug}
         initialTiles={config.homepageTiles}
+        badgesEnabled={config.badgesEnabled}
       />
     </div>
   );

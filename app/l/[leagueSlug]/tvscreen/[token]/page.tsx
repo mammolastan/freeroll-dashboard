@@ -82,21 +82,22 @@ export default function TVScreenPage() {
     }
   }, [isOnline, connectionStatus]);
 
+  // The league's time, not the time zone the TV or laptop happens to be set to
+  const timezone = gameData?.tournament.timezone;
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      let hours = now.getHours();
-      const minutes = now.getMinutes().toString().padStart(2, "0");
-      const ampm = hours >= 12 ? "PM" : "AM";
-      hours = hours % 12 || 12;
-      setCurrentTime(`${hours}:${minutes} ${ampm}`);
-    };
+    if (!timezone) return;
+    const format = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    const updateTime = () => setCurrentTime(format.format(new Date()));
 
     updateTime();
     const interval = setInterval(updateTime, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [timezone]);
 
   // Fetch TV screen settings (league config + game overrides)
   useEffect(() => {
@@ -112,16 +113,9 @@ export default function TVScreenPage() {
           const configData = await configRes.json();
           if (configData.tvScreenSettings) {
             const fetchedSettings = configData.tvScreenSettings;
-            // Handle backwards compatibility: use old settings if new one doesn't exist
-            const slideRotation = fetchedSettings.slideRotationSeconds
-              ?? fetchedSettings.tdChatRotationSeconds
-              ?? fetchedSettings.featuredRotationSeconds
-              ?? DEFAULT_TV_SETTINGS.slideRotationSeconds;
-
             leagueSettings = {
               ...DEFAULT_TV_SETTINGS,
               ...fetchedSettings,
-              slideRotationSeconds: slideRotation,
               featuredModules: {
                 ...DEFAULT_TV_SETTINGS.featuredModules,
                 ...fetchedSettings?.featuredModules,
@@ -156,22 +150,25 @@ export default function TVScreenPage() {
     fetchSettings();
   }, [gameData?.tournament?.id, leagueSlug]);
 
+  // Weather at the venue; none when the venue has no location
+  const latitude = gameData?.tournament.weather_location?.latitude;
+  const longitude = gameData?.tournament.weather_location?.longitude;
   useEffect(() => {
+    setWeather([]);
+    if (latitude === undefined || longitude === undefined || !timezone) return;
+
     const fetchWeather = async () => {
       try {
         const res = await fetch(
-          "https://api.open-meteo.com/v1/forecast?latitude=33.749&longitude=-84.388&hourly=temperature_2m,weathercode&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_hours=4"
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&hourly=temperature_2m,weathercode&temperature_unit=fahrenheit&timezone=${encodeURIComponent(timezone)}&forecast_hours=4`
         );
         const data = await res.json();
-
-        const now = new Date();
-        const currentHour = now.getHours();
 
         const hourlyData: HourlyWeather[] = [];
         for (let i = 0; i < 3; i++) {
           const hourIndex = i;
           if (hourIndex < data.hourly.time.length) {
-            const hour = (currentHour + i) % 24;
+            const hour = Number(data.hourly.time[hourIndex].slice(11, 13)); // "2026-01-31T19:00", league time
             const displayHour = hour % 12 || 12;
             const ampm = hour >= 12 ? "PM" : "AM";
             hourlyData.push({
@@ -191,7 +188,7 @@ export default function TVScreenPage() {
     const interval = setInterval(fetchWeather, 15 * 60 * 1000); // Refresh every 15 min
 
     return () => clearInterval(interval);
-  }, []);
+  }, [latitude, longitude, timezone]);
 
   if (loading) {
     return (

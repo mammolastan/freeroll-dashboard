@@ -154,11 +154,6 @@ export async function listBonusTriggers(league: McpLeague, offset: number) {
     description: trigger.description,
     active: trigger.is_active,
     providedBy: providedBy(trigger.league_id === null),
-    // Giving a system trigger fails until the league has saved its own copy
-    // (app/api/tournament-drafts/[id]/triggers/route.ts)
-    ...(trigger.league_id === null && {
-      note: 'Cannot be given to players until the league opens and saves it once on the Bonus Triggers page.',
-    }),
   }));
   return {
     bonusTriggersEnabled: config.bonusPointsEnabled,

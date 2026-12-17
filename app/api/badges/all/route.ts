@@ -2,19 +2,23 @@
 
 import { NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
+import { getLeagueIdFromRequest } from "@/lib/league-utils";
+import { getLeagueConfig } from "@/lib/league-config";
+import { badgesForLeague } from "@/lib/league-badges";
 
-export async function GET() {
+/** The badges a league can award, for its public Badges page. Empty when Display Badges is off. */
+export async function GET(request: Request) {
   try {
-    console.log("Fetching badges...");
+    const leagueId = await getLeagueIdFromRequest(request);
+    const { badgesEnabled } = await getLeagueConfig(leagueId);
+    if (!badgesEnabled) return NextResponse.json([]);
 
-    // Simple query without any where conditions first
     const badges = await prisma.badge.findMany({
+      where: badgesForLeague(leagueId),
       orderBy: {
         rarity: "desc",
       },
     });
-
-    console.log("Found badges:", badges.length);
 
     // Transform the data to match what the frontend expects
     const transformedBadges = badges.map((badge) => {

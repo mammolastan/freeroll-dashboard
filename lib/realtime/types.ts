@@ -47,6 +47,7 @@ export interface Tournament {
   start_points: number;
   td: string | null; // tournament director name
   timezone: string; // IANA timezone string (e.g. 'America/New_York')
+  weather_location: { latitude: number; longitude: number } | null; // rounded; null = show no weather
   allow_chat: boolean; // whether players can send chat messages in the feed
   allow_self_checkin: boolean; // whether players can self check-in from gameview
   game_started: boolean; // whether the tournament has started

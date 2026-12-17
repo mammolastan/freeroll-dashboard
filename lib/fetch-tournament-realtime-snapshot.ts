@@ -4,6 +4,7 @@
 import { prisma } from "@/lib/prisma";
 import { getLeagueConfig } from "@/lib/league-config";
 import type { Tournament } from "@/lib/realtime/types";
+import { weatherLocation } from "@/lib/weather-location.mjs";
 
 interface TournamentDraftRow {
   id: number;
@@ -12,6 +13,8 @@ interface TournamentDraftRow {
   tournament_date: string | Date;
   tournament_time: unknown;
   venue: string | null;
+  latitude: unknown;
+  longitude: unknown;
   status: string;
   start_points: number;
   director_name: string | null;
@@ -44,6 +47,8 @@ export async function fetchTournamentRealtimeSnapshot(
       td.tournament_date,
       td.tournament_time,
       v.name as venue,
+      v.latitude,
+      v.longitude,
       td.status,
       td.start_points,
       td.director_name,
@@ -90,6 +95,7 @@ export async function fetchTournamentRealtimeSnapshot(
     start_points: Number(row.start_points) || 0,
     td: row.director_name ? String(row.director_name) : null,
     timezone: leagueConfig.timezone,
+    weather_location: weatherLocation(row.latitude, row.longitude),
     allow_chat: effectiveAllowChat,
     allow_self_checkin: effectiveAllowSelfCheckin,
     game_started: Boolean(row.game_started),

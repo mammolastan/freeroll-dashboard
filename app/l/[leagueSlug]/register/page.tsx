@@ -6,6 +6,7 @@ import { useState, useEffect, use } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { SmsConsentText } from "@/components/SmsConsentText";
 
 interface PlayerSuggestion {
   uid: string;
@@ -329,7 +330,7 @@ export default function RegisterPage({
                   className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
                 />
                 <span className="text-sm text-gray-600">
-                  I agree to receive SMS announcements from Freeroll Atlanta Poker League. Message frequency varies. Msg &amp; Data rates may apply. Reply STOP to opt out, HELP for help.
+                  <SmsConsentText />
                 </span>
               </label>
               <p className="text-xs text-gray-500 pl-7">
