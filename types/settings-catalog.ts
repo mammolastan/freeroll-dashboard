@@ -247,7 +247,7 @@ export const leagueConfigSchema = z.object({
       area: 'game_defaults',
       label: 'Allow Chat',
       whatItDoes:
-        'Shows the chat on the game page and on the TV screen. Reading is open to everyone; writing needs a signed-in account.',
+        'Shows the chat on the game page and on the TV screen. Reading is open to everyone; writing needs a signed-in account. When off, player messages are refused; the director can still post messages and photos.',
       whenToUseIt: 'Switch it off when the league does not want player messages on the big screen.',
       affects: `${NEW_GAMES_ONLY} The director can change it for each game.`,
       risk: 'low',
@@ -301,7 +301,7 @@ export const leagueConfigSchema = z.object({
       'Adds a phone number and a text-message opt-in to sign-up and to the player profile, and shows the Send SMS form to admins. No text is ever sent automatically; someone has to write and send each one.',
     whenToUseIt: 'When the league wants to send announcements by text message.',
     affects:
-      'Sign-up and profile pages. Only players who opted in receive texts. Switching it off hides the fields but keeps the numbers and opt-ins already given.',
+      'Sign-up and profile pages. Only players who opted in receive texts. Switching it off hides the fields and stops texts from being sent, but keeps the numbers and opt-ins already given.',
     risk: 'medium',
     adminPage: 'sms',
   }),

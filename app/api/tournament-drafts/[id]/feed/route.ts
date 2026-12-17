@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { RawQueryResult, SuitCounts, ReactionType } from "@/types";
 import { BroadcastManager } from "@/lib/realtime/broadcastManager";
+import { getLeagueConfig } from "@/lib/league-config";
 
 // Feed item type for response
 interface FeedItem {
@@ -416,7 +417,7 @@ export async function POST(
 
     // Verify tournament exists and is in progress
     const tournament = await prisma.$queryRaw<RawQueryResult[]>`
-      SELECT id, status FROM tournament_drafts WHERE id = ${tournamentId}
+      SELECT id, status, league_id, allow_chat FROM tournament_drafts WHERE id = ${tournamentId}
     `;
 
     if (!tournament.length) {
@@ -430,6 +431,19 @@ export async function POST(
       return NextResponse.json(
         { error: "Cannot post to a tournament that is not in progress" },
         { status: 400 }
+      );
+    }
+
+    // The game's own choice wins; a game without one follows the league default
+    const { allow_chat, league_id } = tournament[0];
+    const chatAllowed =
+      allow_chat == null
+        ? (await getLeagueConfig(Number(league_id))).gameDefaults.allowChat
+        : Boolean(allow_chat);
+    if (!chatAllowed) {
+      return NextResponse.json(
+        { error: "Chat is switched off for this game" },
+        { status: 403 }
       );
     }
 
