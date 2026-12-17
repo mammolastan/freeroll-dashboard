@@ -150,22 +150,25 @@ export default function TVScreenPage() {
     fetchSettings();
   }, [gameData?.tournament?.id, leagueSlug]);
 
+  // Weather at the venue; none when the venue has no location
+  const latitude = gameData?.tournament.weather_location?.latitude;
+  const longitude = gameData?.tournament.weather_location?.longitude;
   useEffect(() => {
+    setWeather([]);
+    if (latitude === undefined || longitude === undefined || !timezone) return;
+
     const fetchWeather = async () => {
       try {
         const res = await fetch(
-          "https://api.open-meteo.com/v1/forecast?latitude=33.749&longitude=-84.388&hourly=temperature_2m,weathercode&temperature_unit=fahrenheit&timezone=America%2FNew_York&forecast_hours=4"
+          `https://api.open-meteo.com/v1/forecast?latitude=${latitude}&longitude=${longitude}&hourly=temperature_2m,weathercode&temperature_unit=fahrenheit&timezone=${encodeURIComponent(timezone)}&forecast_hours=4`
         );
         const data = await res.json();
-
-        const now = new Date();
-        const currentHour = now.getHours();
 
         const hourlyData: HourlyWeather[] = [];
         for (let i = 0; i < 3; i++) {
           const hourIndex = i;
           if (hourIndex < data.hourly.time.length) {
-            const hour = (currentHour + i) % 24;
+            const hour = Number(data.hourly.time[hourIndex].slice(11, 13)); // "2026-01-31T19:00", league time
             const displayHour = hour % 12 || 12;
             const ampm = hour >= 12 ? "PM" : "AM";
             hourlyData.push({
@@ -185,7 +188,7 @@ export default function TVScreenPage() {
     const interval = setInterval(fetchWeather, 15 * 60 * 1000); // Refresh every 15 min
 
     return () => clearInterval(interval);
-  }, []);
+  }, [latitude, longitude, timezone]);
 
   if (loading) {
     return (

@@ -13,6 +13,7 @@ import path from 'node:path';
 import { after, before, test } from 'node:test';
 import bcrypt from 'bcryptjs';
 import { groupPeriodsByType } from '../../lib/period-types.ts';
+import { weatherLocation } from '../../lib/weather-location.mjs';
 import { createTestDatabase } from '../mcp/database.mjs';
 
 const ORIGIN = 'http://localhost:3110';
@@ -230,6 +231,13 @@ test('settings saved before they were retired are ignored and do no harm', async
   });
   assert.equal(saved.status, 200);
   assert.equal(saved.body.config.tvScreenSettings.slideRotationSeconds, 20);
+});
+
+test('TV weather uses a rough venue location, never the exact one', () => {
+  assert.deepEqual(weatherLocation('41.87811300', '-87.62979800'), { latitude: 41.9, longitude: -87.6 });
+  assert.deepEqual(weatherLocation(0, 0), { latitude: 0, longitude: 0 });
+  assert.equal(weatherLocation(null, null), null);
+  assert.equal(weatherLocation('41.9', null), null);
 });
 
 test('seasons of every type can be picked, monthly and quarterly first', () => {

@@ -182,7 +182,7 @@ If the name is refused although you don't have that venue, another league on the
 - All games of a league use the same [scoring]({{admin}}/scoring). Start points, chat, self check-in and the blind schedule can differ for each game; **[Game Defaults]({{admin}}/game-defaults)** sets what they start with.
 - Two venues can play on the same night. With **Other Active Games** on the [Featured]({{admin}}/featured) page switched on, each TV screen also shows the other game.
 - When you stop going somewhere, switch **Active** off instead of deleting the venue. Past results stay.
-- The **Geolocation Check-in** fields on the venue form do not limit who can check in.
+- **Venue Location** on the venue form is for the weather on the TV screen. Without it, no weather shows. It does not limit who can check in.
 `,
   },
   {

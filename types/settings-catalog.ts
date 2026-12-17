@@ -100,7 +100,7 @@ export const leagueConfigSchema = z.object({
     area: 'identity',
     label: 'League Name',
     whatItDoes:
-      'The name shown on the homepage, in the menu bar, browser tabs, password emails and at the start of every text message.',
+      'The name shown on the homepage, in the menu bar, browser tabs, password emails, at the start of every text message, and in the text players agree to when they opt in to texts.',
     whenToUseIt: 'When the league is renamed. The web address of the league does not change with it.',
     affects:
       'Every page at once. A longer name leaves less room in text messages, which are limited to 160 characters in total.',
@@ -437,7 +437,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     risk: 'low',
     adminPage: 'venues',
     goodToKnow: [
-      'Checking in cannot be limited to people at the venue. The map position on the venue form is saved, but nothing checks it, whatever the form says.',
+      'Venue Location is the map position on the venue form. The TV screen uses it for the weather at that venue; without it, no weather shows. It does not limit who can check in.',
       'The address and notes are only shown to admins. They are not shared with the assistant.',
       'A venue has no day, time, scoring or blinds of its own. Those are chosen for each game, starting from the Game Defaults.',
       'A venue name can be used only once on the whole Open Bar League site. If another league has taken it, add the city or the league name.',

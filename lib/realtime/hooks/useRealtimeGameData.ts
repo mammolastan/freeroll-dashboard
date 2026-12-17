@@ -219,6 +219,7 @@ export function useRealtimeGameData(tournamentId: string | number) {
           start_points: 0,
           td: null,
           timezone: 'America/New_York',
+          weather_location: null,
           allow_chat: true,
           allow_self_checkin: true,
           game_started: false,
