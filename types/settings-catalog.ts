@@ -466,7 +466,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     goodToKnow: [
       'Rankings start at zero in a new season, because only its own games count. Nothing from earlier seasons is deleted.',
       'Monthly seasons are the exception: the Monthly Rankings page counts every game between the two dates, and shows the top 4 at each venue.',
-      'A past game can be moved to another season on the Tournaments page, but that page only offers seasons of type monthly and quarterly.',
+      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season.',
       'Making a season inactive hides it from the rankings and stops new games from joining it. The games keep their link to it.',
       'A change can take up to an hour to show on the rankings page.',
     ],

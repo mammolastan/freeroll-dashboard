@@ -23,6 +23,7 @@ import {
   History,
 } from "lucide-react";
 import { formatGameDate, formatTime } from "@/lib/utils";
+import { groupPeriodsByType } from "@/lib/period-types";
 import { QRCodeModal } from "../../QRCodeModal";
 import { GameTimer } from "@/components/Timer/GameTimer";
 import { socket } from "@/lib/socketClient";
@@ -1259,27 +1260,29 @@ You can now edit the tournament and re-integrate when ready.`);
                       Select Competition Periods
                     </div>
                     <div className="space-y-2">
-                      {/* Monthly Periods */}
-                      {availablePeriods.filter((p) => p.period_type === "monthly").length > 0 && (
-                        <div>
+                      {groupPeriodsByType(availablePeriods, (p) => p.period_type).map((group) => (
+                        <div key={group.type}>
                           <div className="text-xs font-medium text-gray-600 mb-1">
-                            Monthly
+                            {group.label}
                           </div>
                           <div className="flex flex-wrap gap-1">
-                            {availablePeriods
-                              .filter((p) => p.period_type === "monthly")
-                              .map((period) => (
+                            {group.periods.map((period) => {
+                              const selected = draftPeriodIds.includes(period.id);
+                              const isMonthly = group.type === "monthly";
+                              return (
                                 <label
                                   key={period.id}
                                   className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
-                                    draftPeriodIds.includes(period.id)
-                                      ? "bg-blue-100 border-blue-500 text-blue-800"
-                                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                                    !selected
+                                      ? "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
+                                      : isMonthly
+                                        ? "bg-blue-100 border-blue-500 text-blue-800"
+                                        : "bg-green-100 border-green-500 text-green-800"
                                   }`}
                                 >
                                   <input
                                     type="checkbox"
-                                    checked={draftPeriodIds.includes(period.id)}
+                                    checked={selected}
                                     onChange={(e) => {
                                       const newIds = e.target.checked
                                         ? [...draftPeriodIds, period.id]
@@ -1288,54 +1291,16 @@ You can now edit the tournament and re-integrate when ready.`);
                                     }}
                                     className="sr-only"
                                   />
-                                  {draftPeriodIds.includes(period.id) && (
-                                    <Check size={10} className="text-blue-600" />
+                                  {selected && (
+                                    <Check size={10} className={isMonthly ? "text-blue-600" : "text-green-600"} />
                                   )}
                                   {period.name}
                                 </label>
-                              ))}
+                              );
+                            })}
                           </div>
                         </div>
-                      )}
-
-                      {/* Quarterly Periods */}
-                      {availablePeriods.filter((p) => p.period_type === "quarterly").length > 0 && (
-                        <div>
-                          <div className="text-xs font-medium text-gray-600 mb-1">
-                            Quarterly
-                          </div>
-                          <div className="flex flex-wrap gap-1">
-                            {availablePeriods
-                              .filter((p) => p.period_type === "quarterly")
-                              .map((period) => (
-                                <label
-                                  key={period.id}
-                                  className={`flex items-center gap-1 px-2 py-0.5 rounded border cursor-pointer text-xs ${
-                                    draftPeriodIds.includes(period.id)
-                                      ? "bg-green-100 border-green-500 text-green-800"
-                                      : "bg-white border-gray-300 text-gray-700 hover:bg-gray-100"
-                                  }`}
-                                >
-                                  <input
-                                    type="checkbox"
-                                    checked={draftPeriodIds.includes(period.id)}
-                                    onChange={(e) => {
-                                      const newIds = e.target.checked
-                                        ? [...draftPeriodIds, period.id]
-                                        : draftPeriodIds.filter((id) => id !== period.id);
-                                      setDraftPeriodIds(newIds);
-                                    }}
-                                    className="sr-only"
-                                  />
-                                  {draftPeriodIds.includes(period.id) && (
-                                    <Check size={10} className="text-green-600" />
-                                  )}
-                                  {period.name}
-                                </label>
-                              ))}
-                          </div>
-                        </div>
-                      )}
+                      ))}
                     </div>
 
                     <div className="flex gap-2 mt-3">

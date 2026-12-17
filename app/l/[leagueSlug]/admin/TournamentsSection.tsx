@@ -31,6 +31,7 @@ import {
   verticalListSortingStrategy,
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { groupPeriodsByType } from "@/lib/period-types";
 
 interface Venue {
   id: number;
@@ -366,9 +367,9 @@ function GameRow({
                 <span
                   key={period.id}
                   className={`px-2 py-0.5 text-xs rounded-full ${
-                    period.periodType === "quarterly"
-                      ? "bg-amber-600/80 text-white"
-                      : "bg-cyan-600/80 text-white"
+                    period.periodType === "monthly"
+                      ? "bg-cyan-600/80 text-white"
+                      : "bg-amber-600/80 text-white"
                   }`}
                 >
                   {period.name}
@@ -487,12 +488,6 @@ function GameEditor({
     );
   };
 
-  // Group periods by type
-  const monthlyPeriods = allPeriods.filter((p) => p.periodType === "monthly");
-  const quarterlyPeriods = allPeriods.filter(
-    (p) => p.periodType === "quarterly"
-  );
-
   return (
     <div className="px-4 pb-4 border-t border-white/10 pt-4">
       {/* Title */}
@@ -565,47 +560,31 @@ function GameEditor({
           Competition Periods
         </label>
 
-        {monthlyPeriods.length > 0 && (
-          <div className="mb-3">
-            <div className="text-white/40 text-xs mb-1">Monthly</div>
-            <div className="flex flex-wrap gap-2">
-              {monthlyPeriods.map((period) => (
-                <button
-                  key={period.id}
-                  onClick={() => togglePeriod(period.id)}
-                  className={`px-3 py-1 text-sm rounded-lg transition-colors ${
-                    selectedPeriodIds.includes(period.id)
-                      ? "bg-cyan-600 text-white"
-                      : "bg-white/5 text-white/60 hover:bg-white/10"
-                  }`}
-                >
-                  {period.name}
-                </button>
-              ))}
+        <div className="space-y-3">
+          {groupPeriodsByType(allPeriods, (p) => p.periodType).map((group) => (
+            <div key={group.type}>
+              <div className="text-white/40 text-xs mb-1">{group.label}</div>
+              <div className="flex flex-wrap gap-2">
+                {group.periods.map((period) => (
+                  <button
+                    key={period.id}
+                    onClick={() => togglePeriod(period.id)}
+                    aria-pressed={selectedPeriodIds.includes(period.id)}
+                    className={`px-3 py-1 text-sm rounded-lg transition-colors ${
+                      !selectedPeriodIds.includes(period.id)
+                        ? "bg-white/5 text-white/60 hover:bg-white/10"
+                        : group.type === "monthly"
+                          ? "bg-cyan-600 text-white"
+                          : "bg-amber-600 text-white"
+                    }`}
+                  >
+                    {period.name}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
-
-        {quarterlyPeriods.length > 0 && (
-          <div>
-            <div className="text-white/40 text-xs mb-1">Quarterly</div>
-            <div className="flex flex-wrap gap-2">
-              {quarterlyPeriods.map((period) => (
-                <button
-                  key={period.id}
-                  onClick={() => togglePeriod(period.id)}
-                  className={`px-3 py-1 text-sm rounded-lg transition-colors ${
-                    selectedPeriodIds.includes(period.id)
-                      ? "bg-amber-600 text-white"
-                      : "bg-white/5 text-white/60 hover:bg-white/10"
-                  }`}
-                >
-                  {period.name}
-                </button>
-              ))}
-            </div>
-          </div>
-        )}
+          ))}
+        </div>
       </div>
 
       {/* Save Button */}

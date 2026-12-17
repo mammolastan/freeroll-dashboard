@@ -76,7 +76,7 @@ export interface LeagueSchedule {
 export interface CompetitionPeriod {
   id: number;
   name: string;
-  period_type: "monthly" | "quarterly";
+  period_type: string;
   start_date: string;
   end_date: string;
 }

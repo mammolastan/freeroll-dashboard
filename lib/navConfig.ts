@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { LucideIcon } from "lucide-react";
 import { HomepageTilesConfig } from "@/types/league-config";
+import { periodTypeLabel } from "@/lib/period-types";
 
 export interface NavChild {
   href: string;
@@ -43,10 +44,9 @@ export function getNavItems(
 
   if (activePeriodTypes && activePeriodTypes.length > 0) {
     rankingsChildren = activePeriodTypes.map((periodType) => {
-      const label = periodType.charAt(0).toUpperCase() + periodType.slice(1);
       return {
         href: `${prefix}/rankings/${periodType}`,
-        text: `${label} Rankings`,
+        text: `${periodTypeLabel(periodType)} Rankings`,
       };
     });
   }

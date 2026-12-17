@@ -207,7 +207,7 @@ A game joins a season **when the game is created**. So create the season first, 
 
 ## Good to know
 
-- Games you already created for dates in the new season are **not** added to it. For seasons of type quarterly you can fix this in each game: use **Periods** in tournament entry, or **[Tournaments]({{admin}}/tournaments)** once the game is finalized. Other types can't be assigned by hand.
+- Games you already created for dates in the new season are **not** added to it. You can fix this in each game: use **Periods** in tournament entry, or **[Tournaments]({{admin}}/tournaments)** once the game is finalized.
 - Seasons of type monthly are different: Monthly Rankings counts every game between the two dates, whenever it was created.
 - You can leave the old season active, so players can still look at it. Switching it off hides it from the rankings.
 - Two active seasons may overlap. A new game then counts in both.
