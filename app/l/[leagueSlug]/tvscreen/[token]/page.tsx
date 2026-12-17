@@ -82,21 +82,22 @@ export default function TVScreenPage() {
     }
   }, [isOnline, connectionStatus]);
 
+  // The league's time, not the time zone the TV or laptop happens to be set to
+  const timezone = gameData?.tournament.timezone;
   useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      let hours = now.getHours();
-      const minutes = now.getMinutes().toString().padStart(2, "0");
-      const ampm = hours >= 12 ? "PM" : "AM";
-      hours = hours % 12 || 12;
-      setCurrentTime(`${hours}:${minutes} ${ampm}`);
-    };
+    if (!timezone) return;
+    const format = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      hour: "numeric",
+      minute: "2-digit",
+    });
+    const updateTime = () => setCurrentTime(format.format(new Date()));
 
     updateTime();
     const interval = setInterval(updateTime, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [timezone]);
 
   // Fetch TV screen settings (league config + game overrides)
   useEffect(() => {

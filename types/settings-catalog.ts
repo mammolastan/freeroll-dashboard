@@ -126,10 +126,10 @@ export const leagueConfigSchema = z.object({
     area: 'identity',
     label: 'Timezone',
     whatItDoes:
-      'Decides which month counts as "this month" on the Venues page, how game dates are written, and the start time recorded when a director starts a game that has no time set.',
+      'Decides which month counts as "this month" on the Venues page, how game dates are written, the clock on the TV screen, and the start time recorded when a director starts a game that has no time set.',
     whenToUseIt: 'Once, when the league is set up, to match where it plays.',
     affects:
-      'Dates and "this month" totals. It does not move the dates of games already played. The clock on the TV screen uses the time of the device showing it, not this setting.',
+      'Dates and "this month" totals. It does not move the dates of games already played.',
     risk: 'medium',
     adminPage: 'settings',
   }),
