@@ -490,8 +490,6 @@ test('venues, seasons, blind schedules, bonus triggers and badges of one league'
   const triggers = await read(access_token, 'list_bonus_triggers');
   assert.equal(triggers.bonusTriggersEnabled, false);
   assert.deepEqual(names(triggers), ['Aces Royal Flush', 'Bounty Chip']);
-  assert.equal(triggers.items[0].note, undefined);
-  assert.match(triggers.items[1].note, /Cannot be given/);
 
   const badges = await read(access_token, 'list_badges');
   assert.deepEqual(badges.items.map((b) => [b.name, b.providedBy]), [

@@ -149,7 +149,7 @@ Compare the points with your [Scoring]({{admin}}/scoring) table first. If a win 
 
 - Changing the points of a trigger later does not alter past games.
 - Turning off **Enable Bonus Triggers** hides the buttons. It does not take back points already given.
-- **Bounty Chip** is provided by Open Bar League. Open it on the Bonus Triggers page, check its points and save it once, otherwise giving it to a player fails.
+- **Bounty Chip** is provided by Open Bar League and can be given right away. Check its points on the Bonus Triggers page first, and edit it if they don't suit your league.
 `,
   },
   {

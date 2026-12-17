@@ -73,7 +73,6 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
         { league_id: leagueId },
         { league_id: SYSTEM_DEFAULT_LEAGUE_ID },
       ],
-      ...(includeInactive ? {} : { is_active: true }),
     },
     orderBy: { name: "asc" },
   });
@@ -93,7 +92,12 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     })
   );
 
-  return NextResponse.json({ triggers: mergedTriggers });
+  // Only after merging: a league's deactivated copy must still hide the system one
+  return NextResponse.json({
+    triggers: includeInactive
+      ? mergedTriggers
+      : mergedTriggers.filter((trigger) => trigger.isActive),
+  });
 }
 
 // POST /api/[leagueSlug]/admin/bonus-triggers - Create a new trigger type

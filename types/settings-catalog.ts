@@ -495,7 +495,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     adminPage: 'bonus-triggers',
     goodToKnow: [
       'Enable Bonus Triggers must be on before directors can give them.',
-      'A trigger provided by Open Bar League, such as Bounty Chip, can only be given to players after the league has opened and saved it once on the Bonus Triggers page. Until then giving it fails.',
+      'A trigger provided by Open Bar League, such as Bounty Chip, can be given right away. Editing it makes the league its own copy, for example with other points. Switching that copy off hides the trigger from directors.',
       'The site cannot detect special hands. A director has to give each bonus by hand, before the game is finalized.',
       'Points can be 0 or more, never negative.',
     ],
