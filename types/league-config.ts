@@ -22,6 +22,17 @@ export const DEFAULT_SCORING_SYSTEM: ScoringSystemConfig = {
   defaultPoints: 0,
 };
 
+/** Time zones a league can choose on the Identity page. */
+export const LEAGUE_TIMEZONES = [
+  'America/New_York',
+  'America/Chicago',
+  'America/Denver',
+  'America/Los_Angeles',
+  'America/Phoenix',
+  'America/Anchorage',
+  'Pacific/Honolulu',
+] as const;
+
 export interface PWAConfig {
   shortName: string;        // Falls back to league.name if empty
   themeColor: string;       // Default: OpenBarLeague cyan
@@ -62,6 +73,7 @@ export interface GameFeaturedSettings {
   recentBadges?: boolean | null;
 }
 
+/** Every key needs an entry in types/settings-catalog.ts: the build checks it. */
 export interface LeagueConfig {
   // Identity
   leagueName: string;

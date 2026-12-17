@@ -4,6 +4,7 @@ import { prisma } from '@/lib/prisma';
 import { logMcp } from '@/lib/mcp/http';
 import {
   ACCESS_TOKEN_SECONDS,
+  APPROVED_ACCESS,
   CODE_SECONDS,
   getMcpLeague,
   getMcpLeagueByResource,
@@ -44,7 +45,7 @@ export async function createConnection(approval: {
       client_id: approval.clientId,
       client_name: approval.clientName,
       redirect_uri: approval.redirectUri,
-      scope: SCOPE,
+      scope: APPROVED_ACCESS,
       code_hash: hash(code),
       code_challenge: approval.codeChallenge,
       code_expires_at: inSeconds(CODE_SECONDS),
@@ -66,18 +67,24 @@ interface ConnectionRow {
   id: string;
   player_uid: string;
   league_id: number;
+  scope: string;
   revoked_at: Date | null;
 }
 
 /**
  * The league this connection may read right now, or null. Checked on every use:
- * the league must still be switched on and the person must still be its owner.
- * Someone who lost the role is disconnected for good.
+ * the league must still be switched on, the person must still be its owner, and
+ * they must have approved everything the tools share today. Someone who lost the
+ * role, or approved less, is disconnected for good and has to approve again.
  */
 async function getUsableLeague(connection: ConnectionRow): Promise<McpLeague | null> {
   if (connection.revoked_at) return null;
   const league = await getMcpLeague({ id: connection.league_id });
   if (!league) return null;
+  if (connection.scope !== APPROVED_ACCESS) {
+    await revokeConnection(connection.id, 'approved before more was shared');
+    return null;
+  }
   if (!(await isLeagueOwner(connection.player_uid, league.id))) {
     await revokeConnection(connection.id, 'no longer league owner');
     return null;
@@ -178,7 +185,7 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
           authorizationCode: code,
           expiresAt: connection.code_expires_at,
           redirectUri: connection.redirect_uri,
-          scope: [connection.scope],
+          scope: [SCOPE],
           codeChallenge: connection.code_challenge,
           codeChallengeMethod: 'S256',
           client: clientOf(connection.client_id),
@@ -211,7 +218,7 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
         return {
           refreshToken,
           refreshTokenExpiresAt: row.expires_at,
-          scope: [row.connection.scope],
+          scope: [SCOPE],
           client: clientOf(row.connection.client_id),
           user: { connectionId: row.connection_id },
         };
