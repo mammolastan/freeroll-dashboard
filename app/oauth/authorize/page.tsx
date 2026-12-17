@@ -78,19 +78,24 @@ export default async function AuthorizePage({
         <p className="font-medium text-gray-800">{client.name} will be able to read:</p>
         <ul className="list-disc pl-5 mt-1">
           <li>the league&apos;s name</li>
-          <li>its settings: scoring, game defaults, homepage, TV screen and branding</li>
+          <li>
+            its settings: time zone, scoring, game defaults, text messages on or off, homepage, TV
+            screen, phone app and branding
+          </li>
+          <li>its venues (names only, no addresses or notes) and seasons</li>
+          <li>its blind schedules, bonus triggers and the badges it can award</li>
         </ul>
       </div>
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
           <li>change anything</li>
-          <li>see players, results, emails or phone numbers</li>
+          <li>see players, results, who earned a badge, emails or phone numbers</li>
           <li>see any other league</li>
         </ul>
       </div>
       <p className="text-sm">
-        Those settings are sent to the company that runs {client.name}. After you choose, you go
+        This information is sent to the company that runs {client.name}. After you choose, you go
         back to <strong>{new URL(redirectUri).hostname}</strong>. You can disconnect at any time on
         the{' '}
         <a href="/oauth/connections/" className="text-blue-600 hover:underline">

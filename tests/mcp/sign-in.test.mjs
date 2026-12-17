@@ -1,4 +1,4 @@
-// End-to-end test of connecting Claude or ChatGPT to a league.
+// End-to-end test of connecting Claude or ChatGPT to a league, and of what they can read.
 //
 //   npm run build && npm run build:server && npm run test:mcp
 //
@@ -79,7 +79,67 @@ const people = {
   kingsOwner: { uid: 'u-kings', league_id: 2, email: 'kings@example.test' },
   // Holds an owner role in league 1 but the account belongs to league 2
   outsider: { uid: 'u-outsider', league_id: 2, email: 'outsider@example.test' },
+  emptyOwner: { uid: 'u-empty', league_id: 4, email: 'empty@example.test' },
 };
+
+/** Setup for two leagues. Anything containing "PRIVATE" must never reach an assistant. */
+async function addLeagueSetup() {
+  const levels = JSON.stringify([
+    { level: 1, duration: 20, smallBlind: 100, bigBlind: 200, isbreak: false, secret: 'PRIVATE level' },
+    { level: 2, duration: 10, smallBlind: 0, bigBlind: 0, isbreak: true },
+    { level: 3, duration: 15, smallBlind: 200, bigBlind: 400, ante: 50, isbreak: false },
+  ]);
+  const year = { start_date: new Date('2026-01-01'), end_date: new Date('2026-12-31') };
+
+  await db.venues.createMany({
+    data: [
+      { id: 1, league_id: 1, name: 'Aces Bar', address: 'PRIVATE street', notes: 'PRIVATE phone' },
+      { id: 2, league_id: 1, name: 'Aces Old Pub', is_active: false },
+      ...Array.from({ length: 60 }, (_, i) => ({ id: 10 + i, league_id: 2, name: `Kings Venue ${i}` })),
+    ],
+  });
+  await db.competition_periods.createMany({
+    data: [
+      { league_id: 1, name: 'Aces Season', period_type: 'season', ...year },
+      { league_id: 1, name: 'Aces Past', period_type: 'season', is_active: false, ...year },
+      { league_id: 2, name: 'Kings Season', period_type: 'season', ...year },
+    ],
+  });
+  await db.blindSchedule.createMany({
+    data: [
+      { id: 1, league_id: null, name: 'Standard', levels, created_by: 'PRIVATE creator' },
+      { id: 2, league_id: 1, name: 'Aces Turbo', levels, self_checkin_cutoff_level: 3 },
+      { id: 3, league_id: 1, name: 'Aces Deleted', levels, is_active: false },
+      { id: 4, league_id: 2, name: 'Kings Deep', levels },
+      { id: 5, league_id: 2, name: 'Kings Broken', levels: 'not json' },
+    ],
+  });
+  await db.bonus_trigger_types.createMany({
+    data: [
+      { league_id: null, name: 'Bounty Chip', points: 500 },
+      { league_id: 1, name: 'Aces Royal Flush', points: 25 },
+      { league_id: 2, name: 'BOUNTY CHIP', points: 7 },
+      { league_id: 2, name: 'Kings Quads', points: 3 },
+    ],
+  });
+  const badge = { criteria: 'Win something', rarity: 1 };
+  await db.badge.createMany({
+    data: [
+      { ...badge, badge_id: 'b-all', league: 0, short_description: 'Everyone Badge' },
+      { ...badge, badge_id: 'b-aces', league: 1, short_description: 'Aces Badge' },
+      { ...badge, badge_id: 'b-kings', league: 2, short_description: 'Kings Badge' },
+      { ...badge, badge_id: 'b-off', league: 0, enabled: false, short_description: 'Retired Badge' },
+    ],
+  });
+  await db.playerBadge.create({
+    data: {
+      player_uid: 'u-player',
+      badge_id: 'b-aces',
+      earned_at: new Date(),
+      description: 'PRIVATE award',
+    },
+  });
+}
 
 before(async () => {
   ({ dir, db } = await createTestDatabase());
@@ -103,6 +163,7 @@ before(async () => {
       },
       { id: 2, name: 'Kings League', slug: 'kings' },
       { id: 3, name: 'Not Enabled', slug: 'queens' },
+      { id: 4, name: 'Empty League', slug: 'empty' },
     ],
   });
   await db.players_v2.createMany({
@@ -114,9 +175,11 @@ before(async () => {
       { league_id: 1, player_uid: 'u-admin', role: 'admin' },
       { league_id: 1, player_uid: 'u-outsider', role: 'owner' },
       { league_id: 2, player_uid: 'u-kings', role: 'owner' },
+      { league_id: 4, player_uid: 'u-empty', role: 'owner' },
     ],
   });
-  await Promise.all([startServer(ON, 'aces, kings,no-such-league'), startServer(OFF, undefined)]);
+  await addLeagueSetup();
+  await Promise.all([startServer(ON, 'aces, kings,empty,no-such-league'), startServer(OFF, undefined)]);
 });
 
 after(async () => {
@@ -213,7 +276,7 @@ async function connect(who = people.owner, options = {}, leagueSlug = 'aces') {
   return response.json();
 }
 
-const callTool = (url, token, headers = {}) =>
+const callTool = (url, token, headers = {}, name = 'get_league_config', args = {}) =>
   request(url, {
     method: 'POST',
     headers: {
@@ -226,9 +289,32 @@ const callTool = (url, token, headers = {}) =>
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'get_league_config', arguments: {} },
+      params: { name, arguments: args },
     }),
   });
+
+/** The JSON-RPC answer, which the older protocol wraps in an event stream. */
+const answer = async (response) => JSON.parse((await response.text()).replace(/^[^{]*/, ''));
+
+/** Calls one tool and returns what the assistant gets. */
+async function read(token, name, args, url = ACES) {
+  const response = await callTool(url, token, {}, name, args);
+  assert.equal(response.status, 200);
+  const { result } = await answer(response);
+  assert.ok(!result.isError, JSON.stringify(result));
+  assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
+  return result.structuredContent;
+}
+
+const LISTS = [
+  'list_venues',
+  'list_seasons',
+  'list_blind_schedules',
+  'list_bonus_triggers',
+  'list_badges',
+];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS];
+const names = ({ items }) => items.map((item) => item.name);
 
 async function assertRefused(response, error) {
   assert.equal(response.status, 400);
@@ -287,8 +373,12 @@ for (const [name, client, mode] of [
       new StreamableHTTPClientTransport(new URL(ACES), { authProvider: provider })
     );
     const { tools } = await mcp.listTools();
-    assert.deepEqual(tools.map((t) => t.name), ['get_league_config']);
-    assert.equal(tools[0].annotations.readOnlyHint, true);
+    assert.deepEqual(tools.map((t) => t.name), TOOLS);
+    for (const { name, annotations } of tools) {
+      assert.equal(annotations.readOnlyHint, true, name);
+      assert.equal(annotations.destructiveHint, false, name);
+    }
+    assert.match(mcp.getInstructions(), /cannot make changes yet/);
 
     const result = await mcp.callTool({ name: 'get_league_config', arguments: {} });
     assert.equal(result.structuredContent.leagueName, 'Aces League');
@@ -298,12 +388,240 @@ for (const [name, client, mode] of [
   });
 }
 
-test('the tool leaves out retired keys, inactive settings and player data', async () => {
+test('settings leave out retired keys, inactive settings and player data', async () => {
   const { access_token } = await connect();
   const text = await (await callTool(ACES, access_token)).text();
   for (const hidden of ['retired', 'hidden-badge', 'enabledBadge', 'stale name', 'tdChat', 'u-owner', '@'])
     assert.ok(!text.includes(hidden), `should not contain ${hidden}`);
 });
+
+// -------------------------------------------------------- what it can read
+
+test('settings say which values are the default', async () => {
+  const { access_token } = await connect();
+  const { valueSources } = await read(access_token, 'get_league_config');
+  assert.deepEqual(valueSources.setByLeague, [
+    'leagueName',
+    'timezone',
+    'gameDefaults.defaultStartPoints',
+  ]);
+  assert.ok(valueSources.default.includes('scoringSystem.rules'));
+  assert.ok(valueSources.default.includes('smsEnabled'));
+});
+
+test('describe_settings: overview, every area, and the admin pages it names', async () => {
+  const { access_token } = await connect();
+  const overview = await read(access_token, 'describe_settings');
+  const config = await read(access_token, 'get_league_config');
+  const described = [];
+  const cookie = await login(people.owner);
+  const pages = new Set();
+
+  for (const { area, settings, setup } of overview.areas) {
+    const details = await read(access_token, 'describe_settings', { area });
+    assert.deepEqual(details.settings.map((s) => s.key), settings.map((s) => s.key));
+    assert.deepEqual(details.setup.map((s) => s.key), setup.map((s) => s.key));
+    assert.ok(settings.length + setup.length > 0, `${area} is empty`);
+    described.push(...settings.map((s) => s.key));
+    for (const entry of [...details.settings, ...details.setup]) pages.add(entry.adminPage.url);
+    for (const { listTool } of setup) assert.ok(LISTS.includes(listTool));
+  }
+  // The same settings are readable and explained
+  const { valueSources } = config;
+  assert.deepEqual(described.sort(), [...valueSources.default, ...valueSources.setByLeague].sort());
+  for (const hidden of ['enabledBadgeIds', 'tdChatRotationSeconds', 'featuredRotationSeconds'])
+    assert.ok(!described.includes(hidden));
+
+  for (const url of pages) {
+    assert.ok(url.startsWith(`${ON}/l/aces/admin/`));
+    assert.equal((await request(url, { headers: { cookie } })).status, 200, url);
+  }
+});
+
+test('guides: the list, each guide, and the pages they link to', async () => {
+  const { access_token } = await connect();
+  const { guides } = await read(access_token, 'list_guides');
+  assert.ok(guides.length >= 6);
+  const cookie = await login(people.owner);
+  const links = new Set();
+  for (const { slug } of guides) {
+    const guide = await read(access_token, 'get_guide', { slug });
+    assert.ok(!guide.body.includes('{{admin}}') && !guide.body.includes('!['), slug);
+    links.add(guide.url);
+    for (const [, url] of guide.body.matchAll(/\]\(([^)]+)\)/g)) links.add(url);
+  }
+  for (const link of links) {
+    assert.ok(link.startsWith(`${ON}/l/aces/admin`), link);
+    const url = link.endsWith('/') ? link : `${link}/`;
+    assert.equal((await request(url, { headers: { cookie } })).status, 200, url);
+  }
+});
+
+test('venues, seasons, blind schedules, bonus triggers and badges of one league', async () => {
+  const { access_token } = await connect();
+  assert.deepEqual((await read(access_token, 'list_venues')).items, [
+    { id: 1, name: 'Aces Bar', active: true },
+    { id: 2, name: 'Aces Old Pub', active: false },
+  ]);
+
+  const seasons = await read(access_token, 'list_seasons');
+  assert.deepEqual(names(seasons), ['Aces Season', 'Aces Past']);
+  assert.deepEqual(seasons.items[0], {
+    id: seasons.items[0].id,
+    name: 'Aces Season',
+    type: 'season',
+    startDate: '2026-01-01',
+    endDate: '2026-12-31',
+    active: true,
+  });
+
+  const schedules = (await read(access_token, 'list_blind_schedules')).items;
+  assert.deepEqual(schedules.map((s) => [s.name, s.providedBy, s.usedForNewGames]), [
+    ['Standard', 'Open Bar League', true],
+    ['Aces Turbo', 'this league', false],
+  ]);
+  assert.equal(schedules[1].selfCheckInClosesAfterLevel, 3);
+  assert.deepEqual(schedules[1].levels, [
+    { level: 1, minutes: 20, smallBlind: 100, bigBlind: 200, ante: 0 },
+    { level: 2, minutes: 10, break: true },
+    { level: 3, minutes: 15, smallBlind: 200, bigBlind: 400, ante: 50 },
+  ]);
+
+  const triggers = await read(access_token, 'list_bonus_triggers');
+  assert.equal(triggers.bonusTriggersEnabled, false);
+  assert.deepEqual(names(triggers), ['Aces Royal Flush', 'Bounty Chip']);
+  assert.equal(triggers.items[0].note, undefined);
+  assert.match(triggers.items[1].note, /Cannot be given/);
+
+  const badges = await read(access_token, 'list_badges');
+  assert.deepEqual(badges.items.map((b) => [b.name, b.providedBy]), [
+    ['Aces Badge', 'this league'],
+    ['Everyone Badge', 'Open Bar League'],
+  ]);
+});
+
+test('long lists come in pages, and one league never sees another', async () => {
+  const { access_token } = await connect(people.kingsOwner, { resource: KINGS }, 'kings');
+  const first = await read(access_token, 'list_venues', {}, KINGS);
+  assert.equal(first.total, 60);
+  assert.equal(first.items.length, first.nextOffset);
+  const second = await read(access_token, 'list_venues', { offset: first.nextOffset }, KINGS);
+  assert.equal(second.nextOffset, undefined);
+  assert.equal(new Set([...names(first), ...names(second)]).size, 60);
+  assert.deepEqual((await read(access_token, 'list_venues', { offset: 500 }, KINGS)).items, []);
+
+  // Its own copy of a system trigger replaces the system one
+  const triggers = await read(access_token, 'list_bonus_triggers', {}, KINGS);
+  assert.deepEqual(triggers.items.map((t) => [t.name, t.points]), [['BOUNTY CHIP', 7], ['Kings Quads', 3]]);
+  const schedules = await read(access_token, 'list_blind_schedules', {}, KINGS);
+  assert.deepEqual(names(schedules), ['Standard', 'Kings Deep', 'Kings Broken']);
+  assert.equal(schedules.items[2].levels, null);
+
+  for (const name of TOOLS) {
+    const args = name === 'get_guide' ? { slug: 'start-a-new-season' } : {};
+    const text = JSON.stringify(await read(access_token, name, args, KINGS));
+    assert.ok(!/\baces\b/i.test(text), `${name} mentions the other league`);
+  }
+});
+
+test('no tool gives player data or private notes', async () => {
+  const { access_token } = await connect();
+  for (const name of TOOLS) {
+    const args = name === 'get_guide' ? { slug: 'award-charity-champ-badge' } : {};
+    const text = JSON.stringify(await read(access_token, name, args));
+    assert.ok(text.length < 20_000, `${name} is too long: ${text.length}`);
+    assert.ok(!/\bkings\b/i.test(text), `${name} mentions the other league`);
+    for (const hidden of ['PRIVATE', '@', ...Object.values(people).map((p) => p.uid)])
+      assert.ok(!text.includes(hidden), `${name} contains ${hidden}`);
+  }
+});
+
+test('a league without any setup', async () => {
+  const url = `${ON}/api/mcp/empty`;
+  const { access_token } = await connect(people.emptyOwner, { resource: url }, 'empty');
+  for (const name of ['list_venues', 'list_seasons'])
+    assert.deepEqual(await read(access_token, name, {}, url), { total: 0, items: [] });
+  assert.deepEqual(names(await read(access_token, 'list_blind_schedules', {}, url)), ['Standard']);
+  assert.deepEqual(names(await read(access_token, 'list_badges', {}, url)), ['Everyone Badge']);
+  assert.deepEqual(names(await read(access_token, 'list_bonus_triggers', {}, url)), ['Bounty Chip']);
+  const { valueSources } = await read(access_token, 'get_league_config', {}, url);
+  assert.deepEqual(valueSources.setByLeague, ['leagueName']);
+});
+
+test('unknown areas, guides, pages and tools are refused', async () => {
+  const { access_token } = await connect();
+  for (const [name, args, message] of [
+    ['describe_settings', { area: 'players' }, /area/],
+    ['describe_settings', { area: '__proto__' }, /area/],
+    ['get_guide', { slug: 'no-such-guide' }, /list_guides/],
+    ['get_guide', { slug: '../../etc/passwd' }, /list_guides/],
+    ['get_guide', {}, /slug/],
+    ['list_venues', { offset: -1 }, /offset/],
+    ['list_venues', { offset: 'all' }, /offset/],
+    ['update_settings', {}, /update_settings/],
+  ]) {
+    const { result, error } = await answer(await callTool(ACES, access_token, {}, name, args));
+    assert.ok(error || result.isError, `${name} ${JSON.stringify(args)}`);
+    assert.match(error?.message ?? result.content[0].text, message);
+  }
+});
+
+test('asking for another league in the arguments changes nothing', async () => {
+  const { access_token } = await connect();
+  const normal = await read(access_token, 'list_venues');
+  for (const args of [{ league_id: 2 }, { leagueSlug: 'kings' }]) {
+    const { result } = await answer(await callTool(ACES, access_token, {}, 'list_venues', args));
+    if (!result.isError) assert.deepEqual(result.structuredContent, normal);
+  }
+});
+
+// ------------------------------------------- consent and the admin pages
+
+test('the consent page names everything that is shared', async () => {
+  const cookie = await login(people.owner);
+  const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
+  const html = await page.text();
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges'])
+    assert.ok(html.includes(word), word);
+});
+
+test('a connection approved before more was shared has to be approved again', async () => {
+  await db.mcpConnection.deleteMany();
+  const old = await connect();
+  const makeOld = () => db.mcpConnection.updateMany({ data: { scope: 'league:read' } });
+  await makeOld();
+  const cookie = await login(people.owner);
+  const page = await request(`${ON}/oauth/connections/`, { headers: { cookie } });
+  assert.match(await page.text(), /Needs your approval again/);
+  await assertSignInRequired(await callTool(ACES, old.access_token));
+  await assertRefused(await refresh(old.refresh_token), 'invalid_grant');
+
+  // Also when the access token had run out and only a refresh is tried
+  const other = await connect();
+  await makeOld();
+  await assertRefused(await refresh(other.refresh_token), 'invalid_grant');
+
+  const { access_token, scope } = await connect();
+  assert.equal(scope, 'league:read');
+  assert.equal((await callTool(ACES, access_token)).status, 200);
+});
+
+test('only owners, and only where it is switched on, see the link and the address', async () => {
+  const see = async (origin, who, slug, address) => {
+    const cookie = await login(who, slug);
+    return (await request(origin + address, { headers: { cookie } })).text();
+  };
+  const link = 'href="/oauth/connections/"';
+  assert.ok((await see(ON, people.owner, 'aces', '/l/aces/admin/venues/')).includes(link));
+  const adminView = await see(ON, people.admin, 'aces', '/l/aces/admin/venues/');
+  assert.ok(adminView.includes('League Admin') && !adminView.includes(link));
+
+  assert.ok((await see(ON, people.owner, 'aces', '/oauth/connections/')).includes(ACES));
+  for (const who of [people.admin, people.player])
+    assert.ok(!(await see(ON, who, 'aces', '/oauth/connections/')).includes('/api/mcp/'));
+});
+
+// --------------------------------------------------------- sign-in details
 
 test('advertised addresses answer directly, agree with each other and are never cached', async () => {
   const challenge = (await callTool(ACES)).headers.get('www-authenticate');

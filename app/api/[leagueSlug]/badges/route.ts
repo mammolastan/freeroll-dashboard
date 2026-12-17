@@ -6,6 +6,7 @@ import { authOptions } from "@/lib/auth";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole } from "@/lib/league-auth";
 import { prisma } from "@/lib/prisma";
+import { badgesForLeague } from "@/lib/league-badges";
 
 interface RouteContext {
   params: Promise<{ leagueSlug: string }>;
@@ -33,13 +34,7 @@ export async function GET(req: NextRequest, { params }: RouteContext) {
     // Fetch badges where league is 0 (global) OR matches this league
     // For now, we only show global badges (league = 0), but the logic supports league-specific
     const badges = await prisma.badge.findMany({
-      where: {
-        OR: [
-          { league: 0 },
-          { league: leagueId },
-        ],
-        enabled: true,
-      },
+      where: badgesForLeague(leagueId),
       orderBy: [
         { rarity: "desc" },
         { short_description: "asc" },

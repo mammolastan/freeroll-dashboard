@@ -27,14 +27,21 @@ import {
   Wrench,
   Zap,
   BookOpen,
+  Bot,
 } from "lucide-react";
 
 interface AdminSidebarProps {
   leagueSlug: string;
   role: LeagueRole;
+  /** Whether to link to the page for connecting Claude or ChatGPT. */
+  showAssistant: boolean;
 }
 
-export default function AdminSidebar({ leagueSlug, role }: AdminSidebarProps) {
+export default function AdminSidebar({
+  leagueSlug,
+  role,
+  showAssistant,
+}: AdminSidebarProps) {
   const pathname = usePathname();
   const [isOpen, setIsOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -89,6 +96,9 @@ export default function AdminSidebar({ leagueSlug, role }: AdminSidebarProps) {
         { href: `${base}/settings`, label: "Identity", icon: Settings },
         { href: `${base}/branding`, label: "Branding", icon: Palette },
         { href: `${base}/advanced`, label: "Advanced", icon: Wrench },
+        ...(showAssistant
+          ? [{ href: "/oauth/connections/", label: "AI Assistant", icon: Bot }]
+          : []),
       ]
     : [];
 

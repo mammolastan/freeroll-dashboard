@@ -1,8 +1,8 @@
-import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
+import { createMcpHandler } from '@modelcontextprotocol/server';
 import { getMcpLeague, issuer, McpLeague, resourceMetadataUrl, SCOPE } from '@/lib/mcp/config';
 import { verifyAccessToken } from '@/lib/mcp/connections';
 import { clientIp, isRateLimited, json, logMcp, notFound, tooManyRequests } from '@/lib/mcp/http';
-import { readLeagueSettings } from '@/lib/mcp/league-settings';
+import { createLeagueServer } from '@/lib/mcp/tools';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,42 +11,8 @@ export const dynamic = 'force-dynamic';
  * answers both the 2026-07-28 protocol and the older ones clients still use.
  */
 const handler = createMcpHandler(
-  ({ authInfo }) => {
-    const league = authInfo?.extra?.league as McpLeague; // always set by handle() below
-    const server = new McpServer({ name: 'open-bar-league', version: '0.1.0' });
-
-    server.registerTool(
-      'get_league_config',
-      {
-        title: 'Get league settings',
-        description: `Use this to read the name and current settings of the poker league "${league.name}" on Open Bar League: scoring, game defaults, homepage tiles, TV screen and branding. Read-only. Contains no player information.`,
-        annotations: {
-          readOnlyHint: true,
-          destructiveHint: false,
-          idempotentHint: true,
-          openWorldHint: false,
-        },
-        _meta: { securitySchemes: [{ type: 'oauth2', scopes: [SCOPE] }] },
-      },
-      async () => {
-        try {
-          const settings = await readLeagueSettings(league);
-          logMcp('get_league_config', { league: league.slug, client: authInfo?.clientId });
-          return {
-            content: [{ type: 'text', text: JSON.stringify(settings, null, 2) }],
-            structuredContent: settings,
-          };
-        } catch (error) {
-          console.error('[mcp] get_league_config failed:', error);
-          return {
-            isError: true,
-            content: [{ type: 'text', text: 'The league settings could not be read. Try again.' }],
-          };
-        }
-      }
-    );
-    return server;
-  },
+  // The league is always set by handle() below
+  ({ authInfo }) => createLeagueServer(authInfo?.extra?.league as McpLeague, authInfo?.clientId),
   {
     responseMode: 'json',
     maxSubscriptions: 0, // nothing to subscribe to, so never hold a connection open

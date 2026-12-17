@@ -10,9 +10,14 @@ export interface BlindScheduleOption {
 }
 
 /** Schedules a league may use: active, and either a system schedule or its own. */
+export const availableToLeague = (leagueId: number) => ({
+  is_active: true,
+  OR: [{ league_id: null }, { league_id: leagueId }],
+});
+
 export async function getAvailableBlindSchedules(leagueId: number): Promise<BlindScheduleOption[]> {
   const rows = await prisma.blindSchedule.findMany({
-    where: { is_active: true, OR: [{ league_id: null }, { league_id: leagueId }] },
+    where: availableToLeague(leagueId),
     select: { id: true, name: true, league_id: true },
     orderBy: { name: 'asc' },
   });
@@ -24,11 +29,7 @@ export async function getAvailableBlindSchedules(leagueId: number): Promise<Blin
 export async function isBlindScheduleAvailable(scheduleId: number, leagueId: number): Promise<boolean> {
   if (!Number.isInteger(scheduleId) || scheduleId <= 0) return false;
   const row = await prisma.blindSchedule.findFirst({
-    where: {
-      id: scheduleId,
-      is_active: true,
-      OR: [{ league_id: null }, { league_id: leagueId }],
-    },
+    where: { id: scheduleId, ...availableToLeague(leagueId) },
     select: { id: true },
   });
   return row !== null;

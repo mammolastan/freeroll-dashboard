@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useRef } from 'react';
-import { LeagueConfig } from '@/types/league-config';
+import { LEAGUE_TIMEZONES, LeagueConfig } from '@/types/league-config';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 
@@ -13,16 +13,6 @@ function validateImageFile(file: File): string | null {
   if (file.size > MAX_IMAGE_SIZE) return 'File too large. Maximum size is 10MB';
   return null;
 }
-
-const TIMEZONES = [
-  'America/New_York',
-  'America/Chicago',
-  'America/Denver',
-  'America/Los_Angeles',
-  'America/Phoenix',
-  'America/Anchorage',
-  'Pacific/Honolulu',
-];
 
 interface Props {
   leagueSlug: string;
@@ -276,7 +266,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
           className="w-full bg-white/5 border border-white/10 rounded-lg px-4 py-2 text-white
                      focus:outline-none focus:border-cyan-500/50 focus:ring-1 focus:ring-cyan-500/30"
         >
-          {TIMEZONES.map(tz => (
+          {LEAGUE_TIMEZONES.map(tz => (
             <option key={tz} value={tz} className="bg-gray-900">
               {tz.replace('_', ' ')}
             </option>

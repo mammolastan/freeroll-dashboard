@@ -1,8 +1,19 @@
 import { prisma } from '@/lib/prisma';
 import { getLeagueRole } from '@/lib/league-auth';
 
-/** The only permission that exists: read this league's settings. */
+/** The only permission that exists: read this league's settings and setup. */
 export const SCOPE = 'league:read';
+
+/**
+ * What the consent page listed when the owner pressed Allow, stored with the
+ * connection (mcp_connections.scope). Assistants never see it. Raise the number
+ * whenever the tools share more than that page said: connections approved under an
+ * older one stop working, and the assistant asks the owner to approve again.
+ *
+ *   league:read    the league's name and settings
+ *   league:read/2  also venues, seasons, blind schedules, bonus triggers and badges
+ */
+export const APPROVED_ACCESS = `${SCOPE}/2`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
