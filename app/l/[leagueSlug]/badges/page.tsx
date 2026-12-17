@@ -3,6 +3,7 @@
 'use client'
 
 import React, { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
 import './badges.css';
 import BadgeModal from './BadgeModal';
 
@@ -40,6 +41,7 @@ const getRarityInfo = (rarity: string | number) => {
 };
 
 export default function BadgeLegendPage() {
+    const { leagueSlug } = useParams<{ leagueSlug: string }>();
     const [badges, setBadges] = useState<Badge[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -50,13 +52,12 @@ export default function BadgeLegendPage() {
     useEffect(() => {
         async function fetchBadges() {
             try {
-                const response = await fetch('/api/badges/all');
+                const response = await fetch(`/api/badges/all?league=${encodeURIComponent(leagueSlug)}`);
                 if (!response.ok) {
                     const errorData = await response.json();
                     throw new Error(errorData.details || 'Failed to fetch badges');
                 }
                 const data = await response.json();
-                console.log('Fetched badges:', data);
                 setBadges(data);
             } catch (error) {
                 console.error('Error fetching badges:', error);
@@ -67,7 +68,7 @@ export default function BadgeLegendPage() {
         }
 
         fetchBadges();
-    }, []);
+    }, [leagueSlug]);
 
     const handleBadgeClick = (badge: Badge) => {
         setSelectedBadge(badge);
@@ -111,8 +112,8 @@ export default function BadgeLegendPage() {
         return (
             <div className="page-empty">
                 <div className="empty-content">
-                    <div className="empty-title">No badges found</div>
-                    <div className="empty-message">Check that badges exist in your database and are enabled</div>
+                    <div className="empty-title">No badges to show</div>
+                    <div className="empty-message">This league has no badges at the moment</div>
                 </div>
             </div>
         );

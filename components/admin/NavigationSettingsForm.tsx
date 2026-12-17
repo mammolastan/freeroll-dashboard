@@ -74,9 +74,10 @@ const TILE_OPTIONS: TileOption[] = [
 interface Props {
   leagueSlug: string;
   initialTiles: HomepageTilesConfig;
+  badgesEnabled: boolean;
 }
 
-export default function NavigationSettingsForm({ leagueSlug, initialTiles }: Props) {
+export default function NavigationSettingsForm({ leagueSlug, initialTiles, badgesEnabled }: Props) {
   const [tiles, setTiles] = useState<HomepageTilesConfig>(initialTiles);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -139,7 +140,9 @@ export default function NavigationSettingsForm({ leagueSlug, initialTiles }: Pro
                       {option.label}
                     </p>
                     <p className="text-xs text-white/40 truncate">
-                      {option.description}
+                      {option.key === 'badges' && !badgesEnabled
+                        ? 'Hidden while Display Badges is off on the Badges page'
+                        : option.description}
                     </p>
                   </div>
                 </div>

@@ -84,12 +84,14 @@ export function TDMessagesScreen({
   const [featuredSettings, setFeaturedSettings] = useState<{
     otherActiveGames: boolean;
     recentBadges: boolean;
+    badgesEnabled: boolean;
     isLoading: boolean;
     isDefaultOtherActiveGames: boolean;
     isDefaultRecentBadges: boolean;
   }>({
     otherActiveGames: true,
     recentBadges: true,
+    badgesEnabled: true,
     isLoading: true,
     isDefaultOtherActiveGames: true,
     isDefaultRecentBadges: true,
@@ -110,6 +112,7 @@ export function TDMessagesScreen({
           setFeaturedSettings({
             otherActiveGames: data.effectiveSettings.otherActiveGames ?? true,
             recentBadges: data.effectiveSettings.recentBadges ?? true,
+            badgesEnabled: data.badgesEnabled ?? true,
             isLoading: false,
             isDefaultOtherActiveGames: data.gameOverrides.otherActiveGames === undefined,
             isDefaultRecentBadges: data.gameOverrides.recentBadges === undefined,
@@ -149,6 +152,7 @@ export function TDMessagesScreen({
         setFeaturedSettings({
           otherActiveGames: data.effectiveSettings.otherActiveGames ?? true,
           recentBadges: data.effectiveSettings.recentBadges ?? true,
+          badgesEnabled: data.badgesEnabled ?? true,
           isLoading: false,
           isDefaultOtherActiveGames: data.gameOverrides.otherActiveGames === undefined,
           isDefaultRecentBadges: data.gameOverrides.recentBadges === undefined,
@@ -181,6 +185,7 @@ export function TDMessagesScreen({
         setFeaturedSettings({
           otherActiveGames: data.effectiveSettings.otherActiveGames ?? true,
           recentBadges: data.effectiveSettings.recentBadges ?? true,
+          badgesEnabled: data.badgesEnabled ?? true,
           isLoading: false,
           isDefaultOtherActiveGames: data.gameOverrides.otherActiveGames === undefined,
           isDefaultRecentBadges: data.gameOverrides.recentBadges === undefined,
@@ -861,7 +866,9 @@ export function TDMessagesScreen({
                       </span>
                     </div>
                     <div className="text-xs text-gray-500">
-                      Celebrate recent badge winners in your league
+                      {featuredSettings.badgesEnabled
+                        ? "Celebrate recent badge winners in your league"
+                        : "Badges are switched off for this league"}
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
@@ -882,7 +889,7 @@ export function TDMessagesScreen({
                           !featuredSettings.recentBadges
                         )
                       }
-                      disabled={isUpdatingFeatured}
+                      disabled={isUpdatingFeatured || !featuredSettings.badgesEnabled}
                       className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-offset-2 focus:ring-offset-gray-900 disabled:opacity-50 disabled:cursor-not-allowed ${
                         featuredSettings.recentBadges
                           ? "bg-purple-500"

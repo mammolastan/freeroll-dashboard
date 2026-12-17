@@ -192,10 +192,10 @@ export const leagueConfigSchema = z.object({
     area: 'badges',
     label: 'Display Badges',
     whatItDoes:
-      'Shows or hides badges on player profiles and on season rankings. It covers all badges at once; single badges cannot be switched off.',
+      'Shows or hides badges everywhere players can see them: profiles, season rankings, the Badges page and its link, and the Recent Badges slide on the TV screen. It covers all badges at once; single badges cannot be switched off.',
     whenToUseIt: 'Switch it off when the league does not give out badges.',
     affects:
-      'Profiles and season rankings only, despite the note on the admin page. To hide badges completely, also switch off the Badges tile on the Navigation page and Recent Badges on the Featured page. Badges already awarded are kept and come back when it is switched on again.',
+      'When off, it wins over the Badges tile on the Navigation page and Recent Badges on the Featured page. When on, those two still decide for their own place. TV screens follow the next time they are opened or reloaded. Admins can still award badges. Badges already awarded are kept and come back when it is switched on again.',
     risk: 'low',
     adminPage: 'badges',
   }),
@@ -331,8 +331,8 @@ export const leagueConfigSchema = z.object({
     venues: tile('Venues', 'Shows the link to the venues played this month, with their top players.', 'When the league plays at more than one place.'),
     badges: tile(
       'Badges',
-      'Shows the link to the page that explains all badges.',
-      'When the league gives out badges. Separate from Display Badges, so switch both off to hide badges.'
+      'Shows the link to the page that explains the badges this league can give.',
+      'When the league gives out badges. The link only shows while Display Badges is also on.'
     ),
     installApp: tile(
       'Install App',
@@ -370,7 +370,7 @@ export const leagueConfigSchema = z.object({
         whatItDoes: 'Adds a slide with players who recently earned a badge.',
         whenToUseIt: 'When the league gives out badges.',
         affects:
-          'TV screens the next time they are opened or reloaded. Directors can change it for a single game. It shows even when Display Badges is off.',
+          'TV screens the next time they are opened or reloaded. Directors can change it for a single game. It only shows while Display Badges is also on.',
         risk: 'low',
         adminPage: 'featured',
       }),
@@ -521,7 +521,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     goodToKnow: [
       'Leagues cannot create their own badges or hide single ones; the platform operator manages the list.',
       'There is no button to take back a badge. The platform operator has to remove it.',
-      'The public Badges page shows every badge on the site, not only the ones this league can give.',
+      'The public Badges page shows only the badges this league can give. It is empty while Display Badges is off.',
     ],
   },
 ];

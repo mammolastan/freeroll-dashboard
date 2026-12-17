@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
+import { getLeagueConfig } from "@/lib/league-config";
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
@@ -36,6 +37,9 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     if (!leagueId) {
       return NextResponse.json({ error: "League not found" }, { status: 404 });
     }
+
+    const { badgesEnabled } = await getLeagueConfig(leagueId);
+    if (!badgesEnabled) return NextResponse.json({ badges: [] });
 
     // Get the 50 most recent badges awarded to players in this league
     const recentBadges = await prisma.playerBadge.findMany({

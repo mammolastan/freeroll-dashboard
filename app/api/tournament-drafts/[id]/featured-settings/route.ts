@@ -2,10 +2,25 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { requireDraftAdmin } from "@/lib/auth-utils";
 import { getLeagueConfig } from "@/lib/league-config";
-import { GameFeaturedSettings } from "@/types/league-config";
+import { GameFeaturedSettings, LeagueConfig } from "@/types/league-config";
 
 interface RouteParams {
   params: Promise<{ id: string }>;
+}
+
+/** What the TV shows: game override > league default, and no badges when the league has them off. */
+function featuredSettings(config: LeagueConfig, gameOverrides: GameFeaturedSettings) {
+  const leagueDefaults = config.tvScreenSettings.featuredModules;
+  return {
+    badgesEnabled: config.badgesEnabled,
+    leagueDefaults,
+    gameOverrides,
+    effectiveSettings: {
+      otherActiveGames: gameOverrides.otherActiveGames ?? leagueDefaults.otherActiveGames,
+      recentBadges:
+        config.badgesEnabled && (gameOverrides.recentBadges ?? leagueDefaults.recentBadges),
+    },
+  };
 }
 
 /**
@@ -41,13 +56,6 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       );
     }
 
-    // Get league config for defaults
-    const leagueConfig = await getLeagueConfig(draft.league_id);
-    const leagueDefaults = leagueConfig.tvScreenSettings?.featuredModules ?? {
-      otherActiveGames: true,
-      recentBadges: true,
-    };
-
     // Parse game-level overrides
     let gameOverrides: GameFeaturedSettings = {};
     if (draft.featured_settings) {
@@ -58,25 +66,8 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
       }
     }
 
-    // Compute effective settings (game override > league default)
-    const effectiveSettings = {
-      otherActiveGames:
-        gameOverrides.otherActiveGames !== null &&
-        gameOverrides.otherActiveGames !== undefined
-          ? gameOverrides.otherActiveGames
-          : leagueDefaults.otherActiveGames,
-      recentBadges:
-        gameOverrides.recentBadges !== null &&
-        gameOverrides.recentBadges !== undefined
-          ? gameOverrides.recentBadges
-          : leagueDefaults.recentBadges ?? true,
-    };
-
-    return NextResponse.json({
-      leagueDefaults,
-      gameOverrides,
-      effectiveSettings,
-    });
+    const leagueConfig = await getLeagueConfig(draft.league_id);
+    return NextResponse.json(featuredSettings(leagueConfig, gameOverrides));
   } catch (error) {
     console.error("Error fetching featured settings:", error);
     return NextResponse.json(
@@ -176,32 +167,8 @@ export async function PATCH(req: NextRequest, { params }: RouteParams) {
       },
     });
 
-    // Get league config for response
     const leagueConfig = await getLeagueConfig(draft.league_id);
-    const leagueDefaults = leagueConfig.tvScreenSettings?.featuredModules ?? {
-      otherActiveGames: true,
-      recentBadges: true,
-    };
-
-    // Compute effective settings
-    const effectiveSettings = {
-      otherActiveGames:
-        newOverrides.otherActiveGames !== null &&
-        newOverrides.otherActiveGames !== undefined
-          ? newOverrides.otherActiveGames
-          : leagueDefaults.otherActiveGames,
-      recentBadges:
-        newOverrides.recentBadges !== null &&
-        newOverrides.recentBadges !== undefined
-          ? newOverrides.recentBadges
-          : leagueDefaults.recentBadges ?? true,
-    };
-
-    return NextResponse.json({
-      leagueDefaults,
-      gameOverrides: newOverrides,
-      effectiveSettings,
-    });
+    return NextResponse.json(featuredSettings(leagueConfig, newOverrides));
   } catch (error) {
     console.error("Error updating featured settings:", error);
     return NextResponse.json(

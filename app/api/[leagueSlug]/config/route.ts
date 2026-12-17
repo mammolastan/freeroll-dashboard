@@ -20,15 +20,22 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
 
   const config = await getLeagueConfig(leagueId);
 
+  // Display Badges off wins over the settings for single places that show badges
+  const { badgesEnabled, homepageTiles, tvScreenSettings } = config;
+  const { otherActiveGames, recentBadges } = tvScreenSettings.featuredModules;
+
   // Return only public-facing settings
   return NextResponse.json({
     leagueName: config.leagueName,
     leagueImageUrl: config.leagueImageUrl,
     timezone: config.timezone,
-    badgesEnabled: config.badgesEnabled,
+    badgesEnabled,
     bonusPointsEnabled: config.bonusPointsEnabled,
     smsEnabled: config.smsEnabled,
-    homepageTiles: config.homepageTiles,
-    tvScreenSettings: config.tvScreenSettings,
+    homepageTiles: { ...homepageTiles, badges: badgesEnabled && homepageTiles.badges },
+    tvScreenSettings: {
+      slideRotationSeconds: tvScreenSettings.slideRotationSeconds,
+      featuredModules: { otherActiveGames, recentBadges: badgesEnabled && recentBadges },
+    },
   });
 }

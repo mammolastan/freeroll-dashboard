@@ -43,6 +43,7 @@ export default function FeaturedAdminPage() {
   const { leagueSlug } = useParams();
   const [ads, setAds] = useState<Ad[]>([]);
   const [tvSettings, setTvSettings] = useState<TVScreenSettings | null>(null);
+  const [badgesEnabled, setBadgesEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [editingAd, setEditingAd] = useState<Ad | null>(null);
@@ -142,6 +143,7 @@ export default function FeaturedAdminPage() {
       if (!res.ok) throw new Error("Failed to fetch config");
       const data = await res.json();
       const settings = data.config.tvScreenSettings;
+      setBadgesEnabled(data.config.badgesEnabled);
       // Handle backwards compatibility
       const slideRotation = settings?.slideRotationSeconds
         ?? settings?.tdChatRotationSeconds
@@ -519,7 +521,9 @@ export default function FeaturedAdminPage() {
               <div>
                 <p className="text-white font-medium">Recent Badges</p>
                 <p className="text-white/40 text-sm">
-                  Celebrate the 5 most recent badge winners in your league
+                  {badgesEnabled
+                    ? "Celebrate the 5 most recent badge winners in your league"
+                    : "Hidden while Display Badges is off on the Badges page"}
                 </p>
               </div>
             </div>
