@@ -1,7 +1,8 @@
 // app/api/tournament-drafts/[id]/triggers/route.ts
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { requireDraftAdmin, getLeagueIdForDraft } from "@/lib/auth-utils";
+import { requireDraftAdmin } from "@/lib/auth-utils";
+import { mergeBonusTriggers } from "@/lib/bonus-triggers";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 
@@ -109,12 +110,16 @@ export async function POST(
       );
     }
 
-    // Verify the trigger type exists and belongs to this league
-    const leagueId = await getLeagueIdForDraft(draftId);
-    const triggerType = await prisma.bonus_trigger_types.findFirst({
-      where: { id: triggerTypeId, league_id: leagueId!, is_active: true },
+    // Verify the trigger is one this league offers: its own, or a system one
+    // (league_id = null) that the league has not replaced with its own copy
+    const candidates = await prisma.bonus_trigger_types.findMany({
+      where: { OR: [{ league_id: auth.leagueId }, { league_id: null }] },
+      select: { id: true, league_id: true, name: true, is_active: true },
     });
-    if (!triggerType) {
+    const isOffered = mergeBonusTriggers(candidates, auth.leagueId).some(
+      ({ trigger }) => trigger.id === triggerTypeId && trigger.is_active
+    );
+    if (!isOffered) {
       return NextResponse.json(
         { error: "Trigger type not found or inactive" },
         { status: 404 }

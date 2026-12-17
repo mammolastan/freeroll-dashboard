@@ -7,6 +7,7 @@ import { prisma } from "@/lib/prisma";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
 import { SYSTEM_DEFAULT_TRIGGERS } from "@/lib/default-triggers";
+import { mergeBonusTriggers } from "@/lib/bonus-triggers";
 
 // System defaults use league_id = null
 const SYSTEM_DEFAULT_LEAGUE_ID = null;
@@ -72,56 +73,31 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
         { league_id: leagueId },
         { league_id: SYSTEM_DEFAULT_LEAGUE_ID },
       ],
-      ...(includeInactive ? {} : { is_active: true }),
     },
     orderBy: { name: "asc" },
   });
 
-  // Separate league triggers and system defaults
-  const leagueTriggers = triggers.filter((t) => t.league_id === leagueId);
-  const systemDefaults = triggers.filter((t) => t.league_id === SYSTEM_DEFAULT_LEAGUE_ID);
+  const mergedTriggers = mergeBonusTriggers(triggers, leagueId).map(
+    ({ trigger, isSystemDefault, isOverride }) => ({
+      id: trigger.id,
+      name: trigger.name,
+      points: trigger.points,
+      description: trigger.description,
+      icon: trigger.icon,
+      isActive: trigger.is_active,
+      isSystemDefault,
+      isOverride,
+      createdAt: trigger.created_at.toISOString(),
+      updatedAt: trigger.updated_at.toISOString(),
+    })
+  );
 
-  // Build merged list: league triggers take precedence over system defaults (by name)
-  const leagueTriggerNames = new Set(leagueTriggers.map((t) => t.name.toLowerCase()));
-
-  const mergedTriggers = [
-    // League-specific triggers (including overrides of defaults)
-    ...leagueTriggers.map((trigger) => {
-      // Check if this is an override of a system default
-      const isOverride = systemDefaults.some(
-        (d) => d.name.toLowerCase() === trigger.name.toLowerCase()
-      );
-      return {
-        id: trigger.id,
-        name: trigger.name,
-        points: trigger.points,
-        description: trigger.description,
-        icon: trigger.icon,
-        isActive: trigger.is_active,
-        isSystemDefault: isOverride, // It's based on a system default
-        isOverride: isOverride, // This league has customized it
-        createdAt: trigger.created_at.toISOString(),
-        updatedAt: trigger.updated_at.toISOString(),
-      };
-    }),
-    // System defaults that haven't been overridden
-    ...systemDefaults
-      .filter((d) => !leagueTriggerNames.has(d.name.toLowerCase()))
-      .map((trigger) => ({
-        id: trigger.id,
-        name: trigger.name,
-        points: trigger.points,
-        description: trigger.description,
-        icon: trigger.icon,
-        isActive: trigger.is_active,
-        isSystemDefault: true, // This is a system default
-        isOverride: false, // Not customized by this league
-        createdAt: trigger.created_at.toISOString(),
-        updatedAt: trigger.updated_at.toISOString(),
-      })),
-  ].sort((a, b) => a.name.localeCompare(b.name));
-
-  return NextResponse.json({ triggers: mergedTriggers });
+  // Only after merging: a league's deactivated copy must still hide the system one
+  return NextResponse.json({
+    triggers: includeInactive
+      ? mergedTriggers
+      : mergedTriggers.filter((trigger) => trigger.isActive),
+  });
 }
 
 // POST /api/[leagueSlug]/admin/bonus-triggers - Create a new trigger type
