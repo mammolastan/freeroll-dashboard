@@ -22,11 +22,21 @@ export function useScreenRouter(initialScreen: ScreenNumber = 1) {
         return;
       }
 
-      // Handle number keys 1-7
+      // Handle number keys - map display numbers to actual screen numbers
+      // Display: 1=Admin, 2=Timer, 3=Check-In, 4=Who's Here, 5=Messages
+      // Actual:  1,       2,       3,          5,            6
+      // Key 7 still accesses hidden Tables screen
       const key = event.key;
-      if (['1', '2', '3', '4', '5', '6', '7'].includes(key)) {
-        const screenNumber = parseInt(key) as ScreenNumber;
-        setCurrentScreen(screenNumber);
+      const keyToScreen: Record<string, ScreenNumber> = {
+        '1': 1,
+        '2': 2,
+        '3': 3,
+        '4': 5,  // Display 4 → Who's Here (screen 5)
+        '5': 6,  // Display 5 → Messages (screen 6)
+        '7': 7,  // Hidden Tables screen
+      };
+      if (key in keyToScreen) {
+        setCurrentScreen(keyToScreen[key]);
       }
     };
 

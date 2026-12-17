@@ -32,14 +32,17 @@ const SCREEN_ICONS: Record<ScreenNumber, React.ComponentType<{ size?: number; cl
 };
 
 export function ScreenTabs({ currentScreen, onScreenChange }: ScreenTabsProps) {
-  const screens: ScreenNumber[] = [1, 2, 3, 4, 5, 6, 7];
+  // Screen 4 (PlayerControl) and Screen 7 (Tables) are hidden
+  // Screen 7 is accessible via keyboard shortcut, Screen 4 is fully hidden
+  const screens: ScreenNumber[] = [1, 2, 3, 5, 6];
 
   return (
     <>
       {/* Mobile: horizontal number tabs - consistent positioning */}
       <div className="flex-shrink-0 flex items-center justify-center gap-1 py-2 md:hidden">
-        {screens.map((screen) => {
+        {screens.map((screen, index) => {
           const isActive = currentScreen === screen;
+          const displayNumber = index + 1; // Show 1, 2, 3, 4, 5 instead of internal screen numbers
           return (
             <button
               key={screen}
@@ -53,7 +56,7 @@ export function ScreenTabs({ currentScreen, onScreenChange }: ScreenTabsProps) {
               `}
               title={SCREEN_LABELS[screen]}
             >
-              {screen}
+              {displayNumber}
             </button>
           );
         })}

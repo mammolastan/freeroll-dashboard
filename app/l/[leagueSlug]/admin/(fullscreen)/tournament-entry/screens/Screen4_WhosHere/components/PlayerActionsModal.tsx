@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import {
   X,
-  Target,
   Undo2,
   ArrowRightLeft,
   Zap,
@@ -12,6 +11,7 @@ import {
   Check,
   Loader2,
   User,
+  ChevronDown,
 } from "lucide-react";
 import styles from "./PlayerActionsModal.module.css";
 import { QuickHitmanSelect } from "./QuickHitmanSelect";
@@ -78,9 +78,12 @@ export function PlayerActionsModal({
   onOpenMoveKnockoutModal,
   onShowToast,
 }: PlayerActionsModalProps) {
-  const [subView, setSubView] = useState<SubView>("main");
+  const isKnockedOut = player.ko_position !== null;
+  // For still-in players, start directly on hitman selection; for KO'd players, show main menu
+  const [subView, setSubView] = useState<SubView>(isKnockedOut ? "main" : "hitman");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [confirmingRemove, setConfirmingRemove] = useState(false);
+  const [showSecondaryActions, setShowSecondaryActions] = useState(false);
 
   // Trigger state
   const [triggerTypes, setTriggerTypes] = useState<TriggerType[]>([]);
@@ -88,7 +91,6 @@ export function PlayerActionsModal({
   const [triggersLoading, setTriggersLoading] = useState(false);
   const [savingTriggerId, setSavingTriggerId] = useState<number | null>(null);
 
-  const isKnockedOut = player.ko_position !== null;
   const displayName = player.player_nickname || player.player_name;
   const stillInPlayers = allPlayers.filter((p) => p.ko_position === null);
 
@@ -351,65 +353,47 @@ export function PlayerActionsModal({
     }
   };
 
-  // Render main view
+  // Render main view (now only shown for knocked-out players)
   const renderMainView = () => (
     <div className={styles.actionList}>
-      {/* KO Player (if still in) */}
-      {!isKnockedOut && (
-        <button
-          onClick={() => setSubView("hitman")}
-          disabled={isSubmitting || stillInPlayers.length <= 1}
-          className={`${styles.actionButton} ${styles.primary}`}
-        >
-          <Target className={styles.actionIcon} />
-          <span className={styles.actionText}>KO Player</span>
-        </button>
-      )}
+      {/* Undo Knockout */}
+      <button
+        onClick={handleUndoKnockout}
+        disabled={isSubmitting}
+        className={`${styles.actionButton} ${styles.warning}`}
+      >
+        {isSubmitting ? (
+          <Loader2 className={`${styles.actionIcon} animate-spin`} />
+        ) : (
+          <Undo2 className={styles.actionIcon} />
+        )}
+        <span className={styles.actionText}>Undo Knockout</span>
+      </button>
 
-      {/* Undo Knockout (if KO'd) */}
-      {isKnockedOut && (
-        <button
-          onClick={handleUndoKnockout}
-          disabled={isSubmitting}
-          className={`${styles.actionButton} ${styles.warning}`}
-        >
-          {isSubmitting ? (
-            <Loader2 className={`${styles.actionIcon} animate-spin`} />
-          ) : (
-            <Undo2 className={styles.actionIcon} />
-          )}
-          <span className={styles.actionText}>Undo Knockout</span>
-        </button>
-      )}
+      {/* Move KO Position */}
+      <button
+        onClick={() => {
+          onOpenMoveKnockoutModal(player.id, displayName);
+          onClose();
+        }}
+        disabled={isSubmitting}
+        className={styles.actionButton}
+      >
+        <ArrowRightLeft className={styles.actionIcon} />
+        <span className={styles.actionText}>Move KO Position</span>
+      </button>
 
-      {/* Move KO Position (if KO'd) */}
-      {isKnockedOut && (
-        <button
-          onClick={() => {
-            onOpenMoveKnockoutModal(player.id, displayName);
-            onClose();
-          }}
-          disabled={isSubmitting}
-          className={styles.actionButton}
-        >
-          <ArrowRightLeft className={styles.actionIcon} />
-          <span className={styles.actionText}>Move KO Position</span>
-        </button>
-      )}
-
-      {/* Change Hitman (if KO'd) */}
-      {isKnockedOut && (
-        <button
-          onClick={() => setSubView("changeHitman")}
-          disabled={isSubmitting}
-          className={styles.actionButton}
-        >
-          <User className={styles.actionIcon} />
-          <span className={styles.actionText}>
-            Hitman: {player.hitman_name || "unknown"}
-          </span>
-        </button>
-      )}
+      {/* Change Hitman */}
+      <button
+        onClick={() => setSubView("changeHitman")}
+        disabled={isSubmitting}
+        className={styles.actionButton}
+      >
+        <User className={styles.actionIcon} />
+        <span className={styles.actionText}>
+          Hitman: {player.hitman_name || "unknown"}
+        </span>
+      </button>
 
       {/* Assign Bonus Triggers (if enabled) */}
       {bonusPointsEnabled && (
@@ -462,12 +446,27 @@ export function PlayerActionsModal({
   // Render hitman selection sub-view (for new knockout)
   const renderHitmanView = () => (
     <>
-      <div className={styles.subViewHeader}>
-        <button onClick={() => setSubView("main")} className={styles.backButton}>
-          <ArrowLeft size={18} />
+      {/* Header with player name and close button */}
+      <div className={styles.header}>
+        <div className={styles.headerContent}>
+          <span className={styles.playerName}>{player.player_name}</span>
+          {player.player_nickname && (
+            <span className={styles.playerNickname}>
+              &quot;{player.player_nickname}&quot;
+            </span>
+          )}
+        </div>
+        <button onClick={onClose} className={styles.closeButton}>
+          <X size={20} />
         </button>
+      </div>
+
+      {/* Hitman title */}
+      <div className={styles.subViewHeaderInline}>
         <span className={styles.subViewTitle}>Select Hitman</span>
       </div>
+
+      {/* Hitman selection content */}
       <div className={styles.content}>
         <QuickHitmanSelect
           players={stillInPlayers}
@@ -475,6 +474,66 @@ export function PlayerActionsModal({
           isSubmitting={isSubmitting}
           onSelect={handleKnockout}
         />
+      </div>
+
+      {/* Secondary actions footer for still-in players */}
+      <div className={styles.secondaryActionsFooter}>
+        {!showSecondaryActions ? (
+          <button
+            onClick={() => setShowSecondaryActions(true)}
+            className={styles.moreActionsButton}
+          >
+            <ChevronDown size={16} />
+            <span>More actions</span>
+          </button>
+        ) : (
+          <div className={styles.secondaryActionsList}>
+            {/* Bonus Triggers */}
+            {bonusPointsEnabled && (
+              <button
+                onClick={() => setSubView("triggers")}
+                disabled={isSubmitting}
+                className={styles.secondaryActionButton}
+              >
+                <Zap size={16} />
+                <span>Bonus</span>
+              </button>
+            )}
+            {/* Remove from Tournament */}
+            {!confirmingRemove ? (
+              <button
+                onClick={() => setConfirmingRemove(true)}
+                disabled={isSubmitting}
+                className={`${styles.secondaryActionButton} ${styles.removeButton}`}
+              >
+                <Trash2 size={16} />
+                <span>Remove</span>
+              </button>
+            ) : (
+              <div className={styles.confirmRemoveInline}>
+                <span className={styles.confirmTextSmall}>Remove?</span>
+                <button
+                  onClick={handleRemove}
+                  disabled={isSubmitting}
+                  className={`${styles.confirmButtonSmall} ${styles.confirmYes}`}
+                >
+                  {isSubmitting ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Check className="w-4 h-4" />
+                  )}
+                </button>
+                <button
+                  onClick={() => setConfirmingRemove(false)}
+                  disabled={isSubmitting}
+                  className={`${styles.confirmButtonSmall} ${styles.confirmNo}`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </>
   );
@@ -503,7 +562,10 @@ export function PlayerActionsModal({
   const renderTriggersView = () => (
     <>
       <div className={styles.subViewHeader}>
-        <button onClick={() => setSubView("main")} className={styles.backButton}>
+        <button
+          onClick={() => setSubView(isKnockedOut ? "main" : "hitman")}
+          className={styles.backButton}
+        >
           <ArrowLeft size={18} />
         </button>
         <span className={styles.subViewTitle}>Assign Bonus</span>

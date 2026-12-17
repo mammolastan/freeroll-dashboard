@@ -28,6 +28,26 @@
   box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
 }
 
+/* Larger modal on bigger screens - use percentage-based width */
+@media (min-width: 768px) {
+  .modal {
+    max-width: 85vw;
+  }
+}
+
+@media (min-width: 1024px) {
+  .modal {
+    max-width: 80vw;
+    max-height: 90vh;
+  }
+}
+
+@media (min-width: 1400px) {
+  .modal {
+    max-width: 70vw;
+  }
+}
+
 @keyframes fadeIn {
   from {
     opacity: 0;
@@ -54,6 +74,12 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
+@media (min-width: 768px) {
+  .header {
+    padding: 20px 28px;
+  }
+}
+
 .headerContent {
   display: flex;
   flex-direction: column;
@@ -65,10 +91,28 @@
   color: white;
 }
 
+@media (min-width: 768px) {
+  .playerName {
+    font-size: 1.375rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .playerName {
+    font-size: 1.5rem;
+  }
+}
+
 .playerNickname {
   font-size: 0.875rem;
   color: #67e8f9; /* cyan-300 */
   font-style: italic;
+}
+
+@media (min-width: 768px) {
+  .playerNickname {
+    font-size: 1rem;
+  }
 }
 
 .closeButton {
@@ -106,7 +150,46 @@
 .content {
   flex: 1;
   overflow-y: auto;
-  padding: 16px 20px;
+  padding: 16px 0;
+}
+
+/* Custom scrollbar styling */
+.content::-webkit-scrollbar {
+  width: 10px;
+}
+
+.content::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.3);
+  border-radius: 5px;
+}
+
+.content::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(6, 182, 212, 0.6), rgba(6, 182, 212, 0.4));
+  border-radius: 5px;
+  box-shadow: 0 0 8px rgba(6, 182, 212, 0.5), 0 0 16px rgba(6, 182, 212, 0.3);
+}
+
+.content::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(6, 182, 212, 0.8), rgba(6, 182, 212, 0.6));
+  box-shadow: 0 0 12px rgba(6, 182, 212, 0.7), 0 0 24px rgba(6, 182, 212, 0.4);
+}
+
+/* Firefox scrollbar */
+.content {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(6, 182, 212, 0.5) rgba(0, 0, 0, 0.3);
+}
+
+@media (min-width: 768px) {
+  .content {
+    padding: 24px 0;
+  }
+}
+
+@media (min-width: 1024px) {
+  .content {
+    padding: 28px 0;
+  }
 }
 
 /* Action buttons */
@@ -208,6 +291,20 @@
   background: rgba(255, 255, 255, 0.03);
 }
 
+/* Inline sub-view header (no back button, just title) */
+.subViewHeaderInline {
+  padding: 10px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.03);
+  text-align: center;
+}
+
+@media (min-width: 768px) {
+  .subViewHeaderInline {
+    padding: 14px 28px;
+  }
+}
+
 .backButton {
   padding: 8px;
   background: rgba(255, 255, 255, 0.05);
@@ -229,6 +326,18 @@
   color: white;
 }
 
+@media (min-width: 768px) {
+  .subViewTitle {
+    font-size: 1.125rem;
+  }
+}
+
+@media (min-width: 1024px) {
+  .subViewTitle {
+    font-size: 1.25rem;
+  }
+}
+
 /* Hitman flow layout - Unknown centered with players flowing around */
 .hitmanFlowLayout {
   display: flex;
@@ -244,6 +353,12 @@
   flex-wrap: wrap;
   gap: 6px;
   justify-content: center;
+}
+
+@media (min-width: 768px) {
+  .hitmanFlowGrid {
+    gap: 10px;
+  }
 }
 
 /* Compact player buttons for the flow grid */
@@ -262,6 +377,21 @@
   text-align: center;
 }
 
+@media (min-width: 768px) {
+  .hitmanButtonCompact {
+    padding: 12px 18px;
+    font-size: 0.9375rem;
+    border-radius: 8px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hitmanButtonCompact {
+    padding: 14px 22px;
+    font-size: 1rem;
+  }
+}
+
 .hitmanButtonCompact:hover:not(:disabled) {
   background: rgba(34, 197, 94, 0.15);
   border-color: rgba(34, 197, 94, 0.3);
@@ -275,6 +405,12 @@
 .hitmanButtonCompact .hitmanNickname {
   margin-left: 0;
   font-size: 0.6875rem;
+}
+
+@media (min-width: 768px) {
+  .hitmanButtonCompact .hitmanNickname {
+    font-size: 0.8125rem;
+  }
 }
 
 /* Centered Unknown button */
@@ -294,6 +430,21 @@
   cursor: pointer;
   transition: all 0.15s;
   margin: 8px 0;
+}
+
+@media (min-width: 768px) {
+  .unknownButtonCenter {
+    padding: 20px 40px;
+    font-size: 1.25rem;
+    gap: 12px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .unknownButtonCenter {
+    padding: 24px 48px;
+    font-size: 1.375rem;
+  }
 }
 
 .unknownButtonCenter:hover:not(:disabled) {
@@ -446,4 +597,94 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Secondary actions footer - for less prominent actions at bottom of modal */
+.secondaryActionsFooter {
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+.moreActionsButton {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  width: 100%;
+  padding: 10px;
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 8px;
+  color: #9ca3af;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.moreActionsButton:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #d1d5db;
+}
+
+.secondaryActionsList {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.secondaryActionButton {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 6px;
+  color: #9ca3af;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.secondaryActionButton:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d1d5db;
+}
+
+.secondaryActionButton:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondaryActionButton.removeButton {
+  color: #9ca3af;
+}
+
+.secondaryActionButton.removeButton:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+/* Inline confirm for secondary actions */
+.confirmRemoveInline {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.confirmTextSmall {
+  color: #f87171;
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+
+.confirmButtonSmall {
+  padding: 6px 10px;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: all 0.15s;
 }
