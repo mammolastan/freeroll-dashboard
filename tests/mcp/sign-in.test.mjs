@@ -314,8 +314,16 @@ const LISTS = [
   'list_badges',
 ];
 const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks', 'list_recent_changes'];
-/** Tested in tests/mcp/changes.test.mjs */
-const WRITE_TOOLS = ['propose_setting_change', 'apply_change'];
+/** Tested in tests/mcp/changes.test.mjs and tests/mcp/setup-changes.test.mjs */
+const WRITE_TOOLS = [
+  'propose_setting_change',
+  'propose_venue_change',
+  'propose_season_change',
+  'propose_next_seasons',
+  'propose_blind_schedule_change',
+  'propose_bonus_trigger_change',
+  'apply_change',
+];
 const names = ({ items }) => items.map((item) => item.name);
 
 async function assertRefused(response, error) {
@@ -582,7 +590,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm each change', 'Every change is recorded'])
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm the change', 'create its next seasons', 'delete anything', 'Every change is recorded'])
     assert.ok(html.includes(word), word);
 });
 

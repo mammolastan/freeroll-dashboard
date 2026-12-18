@@ -5,6 +5,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { createVenue } from "@/lib/services/venues";
+import { ServiceError } from "@/lib/services/errors";
 
 // GET /api/[leagueSlug]/venues
 // GET /api/[leagueSlug]/venues?activeOnly=true
@@ -108,27 +110,9 @@ export async function POST(
   }
 
   const body = await req.json();
-  const { name, address, notes, isActive, latitude, longitude, checkinRadiusMeters } = body;
-
-  if (!name?.trim()) {
-    return NextResponse.json({ error: "Name is required" }, { status: 400 });
-  }
 
   try {
-    const venue = await prisma.venues.create({
-      data: {
-        league_id: leagueId,
-        name: name.trim(),
-        address: address?.trim() || null,
-        notes: notes || null,
-        is_active: isActive !== undefined ? Boolean(isActive) : true,
-        latitude: latitude !== undefined && latitude !== null && latitude !== "" ? latitude : null,
-        longitude: longitude !== undefined && longitude !== null && longitude !== "" ? longitude : null,
-        ...(checkinRadiusMeters !== undefined && checkinRadiusMeters !== null && checkinRadiusMeters !== ""
-          ? { checkin_radius_meters: parseInt(checkinRadiusMeters) }
-          : {}),
-      },
-    });
+    const { venue } = await createVenue(leagueId, body, { playerUid: session.user.uid, source: "admin" });
 
     return NextResponse.json(
       {
@@ -146,17 +130,10 @@ export async function POST(
       { status: 201 }
     );
   } catch (error) {
-    console.error("Error creating venue:", error);
-    // Check for unique constraint violation
-    if (
-      error instanceof Error &&
-      error.message.includes("Unique constraint failed")
-    ) {
-      return NextResponse.json(
-        { error: "A venue with this name already exists" },
-        { status: 409 }
-      );
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
+    console.error("Error creating venue:", error);
     return NextResponse.json(
       { error: "Failed to create venue" },
       { status: 500 }

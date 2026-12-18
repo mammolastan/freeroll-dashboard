@@ -6,6 +6,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { deleteBonusTrigger, findLeagueTrigger, updateBonusTrigger } from "@/lib/services/bonus-triggers";
+import { ServiceError } from "@/lib/services/errors";
 
 // System defaults use league_id = null
 const SYSTEM_DEFAULT_LEAGUE_ID = null;
@@ -95,14 +97,7 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
   }
 
   // Find the trigger - could be league-specific or system default
-  const existing = await prisma.bonus_trigger_types.findFirst({
-    where: {
-      id: triggerId,
-      OR: [{ league_id: leagueId }, { league_id: SYSTEM_DEFAULT_LEAGUE_ID }],
-    },
-  });
-
-  if (!existing) {
+  if (!(await findLeagueTrigger(leagueId, triggerId))) {
     return NextResponse.json(
       { error: "Trigger type not found" },
       { status: 404 }
@@ -110,77 +105,13 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
   }
 
   const body = await req.json();
-  const { name, points, description, icon, isActive } = body;
-
-  // Validate points if provided
-  if (points !== undefined && (typeof points !== "number" || points < 0)) {
-    return NextResponse.json(
-      { error: "Points must be a non-negative number" },
-      { status: 400 }
-    );
-  }
-
-  const isSystemDefault = existing.league_id === SYSTEM_DEFAULT_LEAGUE_ID;
 
   try {
-    let trigger;
-
-    if (isSystemDefault) {
-      // Creating an override of a system default
-      // Check if an override already exists
-      const existingOverride = await prisma.bonus_trigger_types.findFirst({
-        where: {
-          league_id: leagueId,
-          name: existing.name,
-        },
-      });
-
-      if (existingOverride) {
-        // Update the existing override
-        trigger = await prisma.bonus_trigger_types.update({
-          where: { id: existingOverride.id },
-          data: {
-            ...(name !== undefined && { name: name.trim() }),
-            ...(points !== undefined && { points }),
-            ...(description !== undefined && {
-              description: description?.trim() || null,
-            }),
-            ...(icon !== undefined && { icon: icon?.trim() || null }),
-            ...(isActive !== undefined && { is_active: Boolean(isActive) }),
-          },
-        });
-      } else {
-        // Create a new override with the league's ID
-        trigger = await prisma.bonus_trigger_types.create({
-          data: {
-            league_id: leagueId,
-            name: name !== undefined ? name.trim() : existing.name,
-            points: points !== undefined ? points : existing.points,
-            description:
-              description !== undefined
-                ? description?.trim() || null
-                : existing.description,
-            icon: icon !== undefined ? icon?.trim() || null : existing.icon,
-            is_active:
-              isActive !== undefined ? Boolean(isActive) : existing.is_active,
-          },
-        });
-      }
-    } else {
-      // Updating a league-specific trigger (not a system default)
-      trigger = await prisma.bonus_trigger_types.update({
-        where: { id: triggerId },
-        data: {
-          ...(name !== undefined && { name: name.trim() }),
-          ...(points !== undefined && { points }),
-          ...(description !== undefined && {
-            description: description?.trim() || null,
-          }),
-          ...(icon !== undefined && { icon: icon?.trim() || null }),
-          ...(isActive !== undefined && { is_active: Boolean(isActive) }),
-        },
-      });
-    }
+    // Editing a system default creates (or updates) the league's own copy of it
+    const { trigger, isSystemDefault } = await updateBonusTrigger(leagueId, triggerId, body, {
+      playerUid: session.user.uid,
+      source: "admin",
+    });
 
     return NextResponse.json({
       trigger: {
@@ -197,15 +128,8 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
       },
     });
   } catch (error) {
-    // Check for unique constraint violation
-    if (
-      error instanceof Error &&
-      error.message.includes("Unique constraint failed")
-    ) {
-      return NextResponse.json(
-        { error: "A trigger with this name already exists" },
-        { status: 409 }
-      );
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Error updating bonus trigger:", error);
     return NextResponse.json(
@@ -241,64 +165,29 @@ export async function DELETE(req: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: "Invalid trigger ID" }, { status: 400 });
   }
 
-  // Find the trigger
-  const existing = await prisma.bonus_trigger_types.findFirst({
-    where: {
-      id: triggerId,
-      OR: [{ league_id: leagueId }, { league_id: SYSTEM_DEFAULT_LEAGUE_ID }],
-    },
-  });
-
-  if (!existing) {
-    return NextResponse.json(
-      { error: "Trigger type not found" },
-      { status: 404 }
-    );
-  }
-
-  const isSystemDefault = existing.league_id === SYSTEM_DEFAULT_LEAGUE_ID;
-
-  if (isSystemDefault) {
-    // Cannot delete system defaults
-    return NextResponse.json(
-      { error: "System default triggers cannot be deleted" },
-      { status: 403 }
-    );
-  }
-
-  // Check if this is an override of a system default
-  const systemDefault = await prisma.bonus_trigger_types.findFirst({
-    where: {
-      league_id: SYSTEM_DEFAULT_LEAGUE_ID,
-      name: existing.name,
-    },
-  });
-
   try {
-    if (systemDefault) {
-      // This is an override - hard delete to revert to system default
-      await prisma.bonus_trigger_types.delete({
-        where: { id: triggerId },
-      });
+    // System defaults cannot be deleted; a league's override is removed, so the
+    // system default is back; a custom league trigger is deactivated
+    const { revertedToDefault } = await deleteBonusTrigger(leagueId, triggerId, {
+      playerUid: session.user.uid,
+      source: "admin",
+    });
 
+    if (revertedToDefault) {
       return NextResponse.json({
         success: true,
         revertedToDefault: true,
         message: "Override removed. Trigger reverted to system default.",
       });
-    } else {
-      // Custom league trigger - soft delete by setting is_active to false
-      await prisma.bonus_trigger_types.update({
-        where: { id: triggerId },
-        data: { is_active: false },
-      });
-
-      return NextResponse.json({
-        success: true,
-        revertedToDefault: false,
-      });
     }
+    return NextResponse.json({
+      success: true,
+      revertedToDefault: false,
+    });
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error deleting bonus trigger:", error);
     return NextResponse.json(
       { error: "Failed to delete bonus trigger" },

@@ -94,13 +94,19 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">{client.name} will be able to change:</p>
         <ul className="list-disc pl-5 mt-1">
+          <li>the league&apos;s settings listed above</li>
           <li>
-            the league&apos;s settings listed above, but only after you confirm each change in the
-            chat. It shows you what will change first, and nothing changes until you say yes.
+            its venues (including the address you give it), seasons, blind schedules and bonus
+            triggers, and create its next seasons
           </li>
           <li>
-            not the scoring or the pictures: for those it gives you the steps to follow in the admin
-            pages
+            each only after you confirm the change in the chat. It shows you what will change first,
+            and nothing changes until you say yes.
+          </li>
+          <li>
+            not the scoring or the pictures, and it can&apos;t delete anything, make a venue or season
+            inactive, or move games between seasons: for those it gives you the steps to follow in
+            the admin pages
           </li>
         </ul>
         <p className="mt-1">
@@ -111,7 +117,7 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>change venues, seasons, blind schedules, bonus triggers, badges or players</li>
+          <li>change badges or players</li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
           <li>see players&apos; points or rankings</li>
           <li>see or change any other league</li>

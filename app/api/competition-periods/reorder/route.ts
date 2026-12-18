@@ -1,9 +1,10 @@
 // app/api/competition-periods/reorder/route.ts
 import { NextRequest, NextResponse } from "next/server";
-import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { reorderSeasons } from "@/lib/services/seasons";
+import { ServiceError } from "@/lib/services/errors";
 
 // POST - Batch update display_order for multiple periods
 export async function POST(request: NextRequest) {
@@ -34,49 +35,18 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Fetch all periods being updated to verify league access
-    const periodIds = updates.map((u: { id: number }) => u.id);
-    const periods = await prisma.competition_periods.findMany({
-      where: { id: { in: periodIds } },
-      select: { id: true, league_id: true },
-    });
-
-    if (periods.length !== periodIds.length) {
-      return NextResponse.json(
-        { error: "One or more competition periods not found" },
-        { status: 404 }
-      );
-    }
-
-    // Verify all periods belong to the same league
-    const leagueIds = [...new Set(periods.map((p) => p.league_id))];
-    if (leagueIds.length !== 1) {
-      return NextResponse.json(
-        { error: "All periods must belong to the same league" },
-        { status: 400 }
-      );
-    }
-
-    const role = await getLeagueRole(session.user.uid, leagueIds[0]);
-    if (!canAccessAdmin(role)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    // Perform batch update using a transaction
-    await prisma.$transaction(
-      updates.map((update: { id: number; display_order: number }) =>
-        prisma.competition_periods.update({
-          where: { id: update.id },
-          data: {
-            display_order: update.display_order,
-            modified: new Date(),
-          },
-        })
-      )
+    // Every period must belong to one league the user can manage
+    await reorderSeasons(
+      updates,
+      async (leagueId) => canAccessAdmin(await getLeagueRole(session.user.uid, leagueId)),
+      { playerUid: session.user.uid, source: "admin" }
     );
 
     return NextResponse.json({ success: true, updated: updates.length });
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("Error reordering competition periods:", error);
     return NextResponse.json(
       { error: "Failed to reorder competition periods" },

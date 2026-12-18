@@ -5,6 +5,7 @@ import { getLeagueIdFromRequest } from "@/lib/league-utils";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { createSeason } from "@/lib/services/seasons";
 
 export const revalidate = 3600; // 1 hour cache
 
@@ -116,31 +117,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Calculate display_order based on start_date (newer periods get higher order)
-    const startDateObj = new Date(start_date);
-    const displayOrder = startDateObj.getFullYear() * 100 + (startDateObj.getMonth() + 1);
-
-    // Create the new period
-    const newPeriod = await prisma.competition_periods.create({
-      data: {
-        league_id: leagueIdNum,
-        name,
-        period_type,
-        start_date: new Date(start_date),
-        end_date: new Date(end_date),
-        is_active: is_active === true || is_active === "true",
-        display_order: displayOrder,
-      },
-      select: {
-        id: true,
-        name: true,
-        period_type: true,
-        start_date: true,
-        end_date: true,
-        is_active: true,
-        display_order: true,
-      },
-    });
+    // Create the new period (newer periods get a higher display order)
+    const newPeriod = await createSeason(
+      leagueIdNum,
+      { name, period_type, start_date, end_date, is_active },
+      { playerUid: session.user.uid, source: "admin" }
+    );
 
     return NextResponse.json(newPeriod, { status: 201 });
   } catch (error) {

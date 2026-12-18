@@ -102,7 +102,7 @@ const day = (date: Date) => date.toISOString().slice(0, 10);
 const addDays = (date: Date, days: number) => new Date(date.getTime() + days * DAY);
 const daysBetween = (from: Date, to: Date) => Math.round((to.getTime() - from.getTime()) / DAY);
 
-function todayIn(timezone: string): Date {
+export function todayIn(timezone: string): Date {
   let text: string;
   try {
     text = new Intl.DateTimeFormat('en-CA', { timeZone: timezone }).format(new Date());
@@ -250,7 +250,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Gaps and overlaps in the season calendar',
     whatItLooksFor: `For each type of season the league uses, days in the next ${LIMITS.calendarDays} days that no active season covers, and active seasons of one type whose dates overlap. Games played in a gap count in no season of that type; a game in an overlap counts in both. A season that simply ends soon is reported under "Seasons ending soon" instead.`,
     suggestedFix:
-      'On the Seasons page, create the missing season (New Season), or edit the dates of overlapping seasons so they follow each other.',
+      'On the Seasons page, create the missing season (New Season), or edit the dates of overlapping seasons so they follow each other. The assistant can also propose the missing season (propose_next_seasons or propose_season_change) or new dates for the owner to confirm.',
     page: 'seasons',
     async run({ seasons, today }) {
       const horizon = addDays(today, LIMITS.calendarDays - 1);
@@ -310,7 +310,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Seasons ending soon',
     whatItLooksFor: `Active seasons that end within ${LIMITS.endingSoonDays} days when no later season of the same type exists. Games after the end date will count in no season of that type.`,
     suggestedFix:
-      'On the Seasons page, click New Season and create the next one with the same Period Type, before its first game. The guide "How to start a new season" has the steps.',
+      'Create the next season of the same type before its first game: the assistant can propose it with propose_next_seasons for the owner to confirm, or the owner clicks New Season on the Seasons page. The guide "How to start a new season" has the steps.',
     page: 'seasons',
     async run({ seasons, today }) {
       const soon = endingSoonSeasons(seasons, today);
