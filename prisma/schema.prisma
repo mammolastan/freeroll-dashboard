@@ -630,21 +630,22 @@ enum tournament_draft_action_log_status {
 /// Also carries the one-time code the assistant swaps for its first tokens.
 /// Created by prisma/sql/2026-12-16-mcp-sign-in.sql, not by a migration.
 model McpConnection {
-  id              String     @id @default(uuid()) @db.VarChar(36)
-  player_uid      String     @db.VarChar(50)
+  id              String             @id @default(uuid()) @db.VarChar(36)
+  player_uid      String             @db.VarChar(50)
   league_id       Int
-  client_id       String     @db.VarChar(500)
-  client_name     String     @db.VarChar(100)
-  redirect_uri    String     @db.VarChar(500)
-  scope           String     @db.VarChar(100)
-  code_hash       String     @unique(map: "uq_mcp_connections_code_hash") @db.Char(64)
-  code_challenge  String     @db.VarChar(128)
-  code_expires_at DateTime   @db.DateTime(0)
-  code_used_at    DateTime?  @db.DateTime(0)
-  last_used_at    DateTime?  @db.DateTime(0)
-  revoked_at      DateTime?  @db.DateTime(0)
-  created_at      DateTime   @default(now()) @db.DateTime(0)
+  client_id       String             @db.VarChar(500)
+  client_name     String             @db.VarChar(100)
+  redirect_uri    String             @db.VarChar(500)
+  scope           String             @db.VarChar(100)
+  code_hash       String             @unique(map: "uq_mcp_connections_code_hash") @db.Char(64)
+  code_challenge  String             @db.VarChar(128)
+  code_expires_at DateTime           @db.DateTime(0)
+  code_used_at    DateTime?          @db.DateTime(0)
+  last_used_at    DateTime?          @db.DateTime(0)
+  revoked_at      DateTime?          @db.DateTime(0)
+  created_at      DateTime           @default(now()) @db.DateTime(0)
   tokens          McpToken[]
+  pending_changes McpPendingChange[]
 
   @@index([player_uid, league_id], map: "idx_mcp_connections_owner")
   @@map("mcp_connections")
@@ -663,4 +664,53 @@ model McpToken {
 
   @@index([connection_id], map: "idx_mcp_tokens_connection")
   @@map("mcp_tokens")
+}
+
+/// A change an assistant proposed and the owner has not confirmed yet. It works
+/// only for the connection that proposed it, until expires_at, and only while the
+/// values it would change still match the fingerprint taken when it was proposed.
+model McpPendingChange {
+  id            String        @id @db.VarChar(36)
+  connection_id String        @db.VarChar(36)
+  league_id     Int
+  /// What kind of change, e.g. "settings". Each kind knows how to apply its payload.
+  kind          String        @db.VarChar(50)
+  /// The validated change, as JSON.
+  payload       String        @db.MediumText
+  /// SHA-256 of the current values the change would replace.
+  fingerprint   String        @db.Char(64)
+  expires_at    DateTime      @db.DateTime(0)
+  applied_at    DateTime?     @db.DateTime(0)
+  created_at    DateTime      @default(now()) @db.DateTime(0)
+  connection    McpConnection @relation(fields: [connection_id], references: [id], onDelete: Cascade, onUpdate: Restrict, map: "fk_mcp_pending_changes_connection")
+
+  @@index([connection_id], map: "idx_mcp_pending_changes_connection")
+  @@map("mcp_pending_changes")
+}
+
+/// Every change to a league's settings, from the admin pages or an assistant.
+/// One row per setting; rows saved together share change_id. Before values are
+/// kept so a change can be undone later.
+model McpChangeLog {
+  id           Int      @id @default(autoincrement())
+  league_id    Int
+  change_id    String   @db.VarChar(36)
+  /// players_v2.uid of who made the change
+  player_uid   String   @db.VarChar(50)
+  /// "admin" or "assistant"
+  source       String   @db.VarChar(20)
+  /// Name of the assistant, e.g. Claude, when source is "assistant"
+  client_name  String?  @db.VarChar(100)
+  /// What was changed, e.g. "setting"
+  kind         String   @db.VarChar(50)
+  /// Which one, e.g. "gameDefaults.allowChat"
+  target       String   @db.VarChar(100)
+  /// JSON values; NULL when there was none
+  before_value String?  @db.MediumText
+  after_value  String?  @db.MediumText
+  created_at   DateTime @default(now()) @db.DateTime(0)
+
+  @@index([league_id, created_at], map: "idx_mcp_change_log_league")
+  @@index([change_id], map: "idx_mcp_change_log_change")
+  @@map("mcp_change_log")
 }

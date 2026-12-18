@@ -674,6 +674,6 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     },
     checks,
     howToFix:
-      'You cannot change anything. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change.',
+      'You cannot make these fixes: no tool changes games, seasons, venues, tournaments or players yet. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change.',
   };
 }

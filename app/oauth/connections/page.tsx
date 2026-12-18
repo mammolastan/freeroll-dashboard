@@ -106,8 +106,9 @@ export default async function ConnectionsPage() {
         <section className="border-t border-gray-200 pt-4 space-y-3">
           <h2 className="font-bold text-gray-800">Connect an assistant to {league.name}</h2>
           <p className="text-sm">
-            The assistant can explain your settings and guide you to the right admin page. It
-            can&apos;t change anything, and it can&apos;t see your players or results.
+            The assistant can explain your settings, guide you to the right admin page and change
+            your league&apos;s settings, each change only after you confirm it in the chat. It
+            can&apos;t see your players&apos; contact details or results.
           </p>
           <div className="text-sm">
             <p>Your league&apos;s connection address:</p>

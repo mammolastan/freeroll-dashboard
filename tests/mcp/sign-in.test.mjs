@@ -313,7 +313,9 @@ const LISTS = [
   'list_bonus_triggers',
   'list_badges',
 ];
-const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks'];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks', 'list_recent_changes'];
+/** Tested in tests/mcp/changes.test.mjs */
+const WRITE_TOOLS = ['propose_setting_change', 'apply_change'];
 const names = ({ items }) => items.map((item) => item.name);
 
 async function assertRefused(response, error) {
@@ -373,12 +375,12 @@ for (const [name, client, mode] of [
       new StreamableHTTPClientTransport(new URL(ACES), { authProvider: provider })
     );
     const { tools } = await mcp.listTools();
-    assert.deepEqual(tools.map((t) => t.name), TOOLS);
+    assert.deepEqual(tools.map((t) => t.name), [...TOOLS, ...WRITE_TOOLS]);
     for (const { name, annotations } of tools) {
-      assert.equal(annotations.readOnlyHint, true, name);
-      assert.equal(annotations.destructiveHint, false, name);
+      assert.equal(annotations.readOnlyHint, TOOLS.includes(name), name);
+      assert.equal(annotations.destructiveHint, name === 'apply_change', name);
     }
-    assert.match(mcp.getInstructions(), /cannot make changes yet/);
+    assert.match(mcp.getInstructions(), /wait for a clear yes/i);
 
     const result = await mcp.callTool({ name: 'get_league_config', arguments: {} });
     assert.equal(result.structuredContent.leagueName, 'Aces League');
@@ -580,7 +582,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos'])
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm each change', 'Every change is recorded'])
     assert.ok(html.includes(word), word);
 });
 
@@ -601,7 +603,7 @@ test('a connection approved before more was shared has to be approved again', as
   await assertRefused(await refresh(other.refresh_token), 'invalid_grant');
 
   const { access_token, scope } = await connect();
-  assert.equal(scope, 'league:read');
+  assert.equal(scope, 'league:read league:write');
   assert.equal((await callTool(ACES, access_token)).status, 200);
 });
 
@@ -625,7 +627,7 @@ test('only owners, and only where it is switched on, see the link and the addres
 test('advertised addresses answer directly, agree with each other and are never cached', async () => {
   const challenge = (await callTool(ACES)).headers.get('www-authenticate');
   const metadataUrl = /resource_metadata="([^"]+)"/.exec(challenge)[1];
-  assert.match(challenge, /scope="league:read"/);
+  assert.match(challenge, /scope="league:read league:write"/);
 
   const resource = await request(metadataUrl);
   assert.equal(resource.status, 200);
@@ -664,7 +666,7 @@ test('advertised addresses answer directly, agree with each other and are never 
 test('refresh tokens rotate, and reusing an old one ends the connection', async () => {
   const first = await connect();
   assert.equal(first.token_type, 'Bearer');
-  assert.equal(first.scope, 'league:read');
+  assert.equal(first.scope, 'league:read league:write');
   const second = await (await refresh(first.refresh_token)).json();
   assert.notEqual(second.refresh_token, first.refresh_token);
   assert.equal((await callTool(ACES, second.access_token)).status, 200);
@@ -852,7 +854,7 @@ test('requests without S256 PKCE, or for an unknown league, go back with an erro
     [{ code_challenge: undefined }, 'invalid_request'],
     [{ code_challenge_method: 'plain' }, 'invalid_request'],
     [{ response_type: 'token' }, 'unsupported_response_type'],
-    [{ scope: 'league:write' }, 'invalid_scope'],
+    [{ scope: 'league:admin' }, 'invalid_scope'],
     [{ resource: '' }, 'invalid_target'],
     [{ resource: `${ON}/api/mcp/queens` }, 'invalid_target'],
     [{ resource: 'https://evil.test/api/mcp/aces' }, 'invalid_target'],

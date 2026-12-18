@@ -1,4 +1,4 @@
-import { getMcpLeague, issuer, resourceUrl, SCOPE } from '@/lib/mcp/config';
+import { getMcpLeague, issuer, resourceUrl, SCOPES } from '@/lib/mcp/config';
 import { json, notFound } from '@/lib/mcp/http';
 
 export const dynamic = 'force-dynamic';
@@ -14,7 +14,7 @@ export async function GET(
     resource: resourceUrl(league.slug),
     resource_name: `${league.name} on Open Bar League`,
     authorization_servers: [issuer()],
-    scopes_supported: [SCOPE],
+    scopes_supported: SCOPES,
     bearer_methods_supported: ['header'],
   });
 }

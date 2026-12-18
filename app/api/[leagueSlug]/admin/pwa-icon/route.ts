@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
-import { getLeagueConfig, saveLeagueConfig } from '@/lib/league-config';
+import { getLeagueConfig } from '@/lib/league-config';
+import { updateLeagueSettings } from '@/lib/services/league-settings';
 import { unlink, mkdir, writeFile } from 'fs/promises';
 import path from 'path';
 import { existsSync } from 'fs';
@@ -196,12 +197,11 @@ export async function POST(
     const timestamp = Date.now();
     const iconUrl = `/api/uploads/pwa-icons/${filename}?t=${timestamp}`;
 
-    await saveLeagueConfig(league.id, {
-      pwa: {
-        ...config.pwa,
-        logoUrl: iconUrl,
-      },
-    });
+    await updateLeagueSettings(
+      league.id,
+      { pwa: { ...config.pwa, logoUrl: iconUrl } },
+      { playerUid: session.user.uid, source: 'admin' }
+    );
 
     return NextResponse.json({ logoUrl: iconUrl });
   } catch (error) {
@@ -260,12 +260,11 @@ export async function DELETE(
       }
 
       // Clear logoUrl in config
-      await saveLeagueConfig(league.id, {
-        pwa: {
-          ...config.pwa,
-          logoUrl: '',
-        },
-      });
+      await updateLeagueSettings(
+        league.id,
+        { pwa: { ...config.pwa, logoUrl: '' } },
+        { playerUid: session.user.uid, source: 'admin' }
+      );
     }
 
     return NextResponse.json({ success: true });

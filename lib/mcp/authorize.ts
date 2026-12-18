@@ -1,6 +1,6 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ClientUnavailableError, getMcpClient, McpClient } from '@/lib/mcp/clients';
-import { getMcpLeagueByResource, issuer, McpLeague, SCOPE } from '@/lib/mcp/config';
+import { getMcpLeagueByResource, issuer, McpLeague, SCOPE, SCOPES } from '@/lib/mcp/config';
 
 export interface AuthorizationRequest {
   client: McpClient;
@@ -75,10 +75,10 @@ export async function checkAuthorizationRequest(
   if (get('code_challenge_method') !== 'S256' || !/^[\w-]{43}$/.test(codeChallenge ?? '')) {
     return fail('invalid_request', 'PKCE with S256 is required');
   }
-  // Other scopes are ignored rather than refused; only league:read is ever granted
+  // Other scopes are ignored rather than refused; both of ours are always granted together
   const scope = get('scope');
-  if (scope && !scope.split(' ').includes(SCOPE)) {
-    return fail('invalid_scope', `The only available scope is ${SCOPE}`);
+  if (scope && !scope.split(' ').some((s) => SCOPES.includes(s))) {
+    return fail('invalid_scope', `The available scopes are ${SCOPE}`);
   }
   const league = await getMcpLeagueByResource(get('resource') ?? '');
   if (!league) {
