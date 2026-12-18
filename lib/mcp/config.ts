@@ -24,8 +24,10 @@ export const SCOPE = SCOPES.join(' ');
  *                  duplicate players check). Never their email, phone or other contact details
  *   league:write/5 also change the league's own settings, each change only after the owner
  *                  confirms it in the chat, and read the league change log
+ *   league:write/6 also change venues (including an address the owner gives), seasons,
+ *                  blind schedules and bonus triggers, and create next seasons, the same way
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/5`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/6`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

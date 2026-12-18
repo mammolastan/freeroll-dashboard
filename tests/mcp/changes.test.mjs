@@ -17,7 +17,7 @@ import { createTestDatabase } from './database.mjs';
 
 const ON = 'http://localhost:3113';
 const root = path.resolve(import.meta.dirname, '../..');
-const APPROVED = 'league:write/5';
+const APPROVED = 'league:write/6';
 
 let db, dir, password;
 let serverLog = '';
@@ -391,7 +391,7 @@ test('a proposal is applied only in its own league, and only by an owner', async
 });
 
 test('approvals from before changes were possible must be given again', async () => {
-  for (const scope of ['league:read', 'league:read/4']) {
+  for (const scope of ['league:read', 'league:read/4', 'league:write/5']) {
     const old = await connect('u-owner', 1, scope);
     const response = await callTool(old.token, 'propose_setting_change', { changes: [{ setting: 'smsEnabled', value: true }] });
     assert.equal(response.status, 401);

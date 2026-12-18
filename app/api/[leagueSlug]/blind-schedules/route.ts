@@ -6,6 +6,8 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
+import { createBlindSchedule } from "@/lib/services/blind-schedules";
+import { ServiceError } from "@/lib/services/errors";
 
 interface RouteContext {
   params: Promise<{ leagueSlug: string }>;
@@ -82,32 +84,16 @@ export async function POST(req: NextRequest, { params }: RouteContext) {
     }
 
     const body = await req.json();
-    const { name, description, levels, self_checkin_cutoff_level } = body;
+    const { schedule } = await createBlindSchedule(leagueId, body, {
+      playerUid: session.user.uid,
+      source: "admin",
+    });
 
-    if (!name || typeof name !== "string" || name.trim().length === 0) {
-      return NextResponse.json({ error: "Name is required" }, { status: 400 });
-    }
-    if (!Array.isArray(levels) || levels.length === 0) {
-      return NextResponse.json({ error: "Levels array is required" }, { status: 400 });
-    }
-
-    const levelsJson = JSON.stringify(levels);
-    const cutoffLevel = self_checkin_cutoff_level != null ? Number(self_checkin_cutoff_level) : null;
-
-    await prisma.$queryRaw`
-      INSERT INTO blind_schedules (league_id, name, description, levels, self_checkin_cutoff_level, is_active, created_by)
-      VALUES (${leagueId}, ${name.trim()}, ${(description ?? "").trim()}, ${levelsJson}, ${cutoffLevel}, 1, ${session.user.uid})
-    `;
-
-    const inserted = await prisma.$queryRaw<{ id: number }[]>`
-      SELECT id FROM blind_schedules
-      WHERE league_id = ${leagueId} AND created_by = ${session.user.uid}
-      ORDER BY created_at DESC
-      LIMIT 1
-    `;
-
-    return NextResponse.json({ id: Number(inserted[0].id) }, { status: 201 });
+    return NextResponse.json({ id: schedule.id }, { status: 201 });
   } catch (error) {
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
     console.error("[blind-schedules POST]", error);
     return NextResponse.json({ error: "Failed to create schedule" }, { status: 500 });
   }

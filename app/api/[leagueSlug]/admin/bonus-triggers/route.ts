@@ -6,39 +6,15 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole, canAccessAdmin } from "@/lib/league-auth";
-import { SYSTEM_DEFAULT_TRIGGERS } from "@/lib/default-triggers";
 import { mergeBonusTriggers } from "@/lib/bonus-triggers";
+import { createBonusTrigger, ensureSystemDefaults } from "@/lib/services/bonus-triggers";
+import { ServiceError } from "@/lib/services/errors";
 
 // System defaults use league_id = null
 const SYSTEM_DEFAULT_LEAGUE_ID = null;
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
-}
-
-// Ensure system defaults exist in the database
-async function ensureSystemDefaults() {
-  for (const defaultTrigger of SYSTEM_DEFAULT_TRIGGERS) {
-    const existing = await prisma.bonus_trigger_types.findFirst({
-      where: {
-        league_id: SYSTEM_DEFAULT_LEAGUE_ID,
-        name: defaultTrigger.name,
-      },
-    });
-
-    if (!existing) {
-      await prisma.bonus_trigger_types.create({
-        data: {
-          league_id: SYSTEM_DEFAULT_LEAGUE_ID,
-          name: defaultTrigger.name,
-          points: defaultTrigger.points,
-          description: defaultTrigger.description,
-          icon: defaultTrigger.icon,
-          is_active: true,
-        },
-      });
-    }
-  }
 }
 
 // GET /api/[leagueSlug]/admin/bonus-triggers - List all trigger types for the league
@@ -119,30 +95,11 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
   }
 
   const body = await req.json();
-  const { name, points, description, icon, isActive } = body;
-
-  // Validate required fields
-  if (!name?.trim()) {
-    return NextResponse.json({ error: "Name is required" }, { status: 400 });
-  }
-
-  if (typeof points !== "number" || points < 0) {
-    return NextResponse.json(
-      { error: "Points must be a non-negative number" },
-      { status: 400 }
-    );
-  }
 
   try {
-    const trigger = await prisma.bonus_trigger_types.create({
-      data: {
-        league_id: leagueId,
-        name: name.trim(),
-        points,
-        description: description?.trim() || null,
-        icon: icon?.trim() || null,
-        is_active: isActive !== undefined ? Boolean(isActive) : true,
-      },
+    const { trigger } = await createBonusTrigger(leagueId, body, {
+      playerUid: session.user.uid,
+      source: "admin",
     });
 
     return NextResponse.json(
@@ -161,15 +118,8 @@ export async function POST(req: NextRequest, { params }: RouteParams) {
       { status: 201 }
     );
   } catch (error) {
-    // Check for unique constraint violation
-    if (
-      error instanceof Error &&
-      error.message.includes("Unique constraint failed")
-    ) {
-      return NextResponse.json(
-        { error: "A trigger with this name already exists" },
-        { status: 409 }
-      );
+    if (error instanceof ServiceError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
     }
     console.error("Error creating bonus trigger:", error);
     return NextResponse.json(
