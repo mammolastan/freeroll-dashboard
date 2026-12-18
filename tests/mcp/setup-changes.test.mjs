@@ -793,3 +793,88 @@ test('list_recent_changes names venues, seasons, schedules and triggers, never a
   const reset = all.find((c) => c.what === 'bonus_trigger' && c.label.includes('back to the built-in one'));
   assert.deepEqual([reset.where, reset.before, reset.after], ['on the admin pages', 'Points: 300', 'Points: 500']);
 });
+
+// ---------------------------------------------------------------- several changes in one conversation
+
+test('several seasons proposed one by one can all be applied, unless they would clash', async () => {
+  // The owner's case: five months proposed separately, one yes for all of them
+  const months = ['2023-01', '2023-02', '2023-03'].map((m, i) => ({
+    action: 'create',
+    name: `Side ${i + 1}`,
+    type: 'side',
+    startDate: `${m}-01`,
+    endDate: `${m}-${['31', '28', '31'][i]}`,
+  }));
+  const proposals = [];
+  for (const month of months) proposals.push(await tool(owner, 'propose_season_change', month));
+  for (const p of proposals) assert.equal((await apply(owner, p.changeId)).applied, true);
+  assert.equal(await db.competition_periods.count({ where: { period_type: 'side' } }), 3);
+
+  // Two proposals that overlap each other: the second becomes stale once the first exists
+  const a = await tool(owner, 'propose_season_change', { action: 'create', name: 'Side X', type: 'side', startDate: '2023-06-01', endDate: '2023-06-30' });
+  const b = await tool(owner, 'propose_season_change', { action: 'create', name: 'Side Y', type: 'side', startDate: '2023-06-15', endDate: '2023-07-15' });
+  assert.equal((await apply(owner, a.changeId)).applied, true);
+  assert.deepEqual(
+    [(await apply(owner, b.changeId)).reason, await db.competition_periods.count({ where: { name: 'Side Y' } })],
+    ['changed_meanwhile', 0]
+  );
+
+  // An edit of one season isn't made stale by creating an unrelated one
+  const side1 = await db.competition_periods.findFirst({ where: { name: 'Side 1' } });
+  const rename = await tool(owner, 'propose_season_change', { action: 'edit', seasonId: side1.id, name: 'Side One' });
+  const another = await tool(owner, 'propose_season_change', { action: 'create', name: 'Side 9', type: 'side', startDate: '2023-09-01', endDate: '2023-09-30' });
+  assert.equal((await apply(owner, another.changeId)).applied, true);
+  assert.equal((await apply(owner, rename.changeId)).applied, true);
+});
+
+test('several seasons at once: one change, one yes, checked against each other', async () => {
+  const seasons = [
+    { name: 'Batch Jan', type: 'batch', startDate: '2022-01-01', endDate: '2022-01-31' },
+    { name: 'Batch Feb', type: 'batch', startDate: '2022-02-01', endDate: '2022-02-28' },
+    { name: 'Batch Mar', type: 'batch', startDate: '2022-03-01', endDate: '2022-03-31', active: false },
+  ];
+  const proposal = await tool(owner, 'propose_season_change', { action: 'create', seasons });
+  assert.match(proposal.summary, /^Create 3 seasons for Aces League, all at once with one yes: "Batch Jan" \(batch, 2022-01-01 to 2022-01-31\); "Batch Feb"/);
+  assert.match(proposal.summary, /"Batch Mar" is inactive/);
+  assert.equal(await db.competition_periods.count({ where: { period_type: 'batch' } }), 0);
+  const result = await apply(owner, proposal.changeId);
+  assert.deepEqual(result.result.created.map((s) => [s.name, s.active]), [['Batch Jan', true], ['Batch Feb', true], ['Batch Mar', false]]);
+  const rows = await logRows({ change_id: proposal.changeId });
+  assert.deepEqual(rows.map((r) => [r.source, json(r.after_value).name]), [['assistant', 'Batch Jan'], ['assistant', 'Batch Feb'], ['assistant', 'Batch Mar']]);
+
+  const refused = [
+    [{ action: 'create', seasons: [{ name: 'Batch Jan', type: 'batch', startDate: '2021-01-01', endDate: '2021-01-31' }] }, /already a batch season named "Batch Jan"/],
+    [
+      {
+        action: 'create',
+        seasons: [
+          { name: 'Batch A', type: 'batch', startDate: '2021-05-01', endDate: '2021-05-31' },
+          { name: 'Batch B', type: 'batch', startDate: '2021-05-20', endDate: '2021-06-20' },
+        ],
+      },
+      /"Batch B" \(2021-05-20 to 2021-06-20\): It would overlap the active batch season "Batch A"/,
+    ],
+    [{ action: 'create', name: 'Mixed', seasons: [{ name: 'Batch Z', type: 'batch', startDate: '2021-08-01', endDate: '2021-08-31' }] }, /leave the single-season fields out/],
+  ];
+  for (const [args, message] of refused) {
+    assert.match(await toolError(owner, 'propose_season_change', args), message, JSON.stringify(args));
+  }
+});
+
+test('bonus triggers and blind schedules proposed side by side can both be applied', async () => {
+  const t1 = await tool(owner, 'propose_bonus_trigger_change', { action: 'create', name: 'Side Bonus 1', points: 5 });
+  const t2 = await tool(owner, 'propose_bonus_trigger_change', { action: 'create', name: 'Side Bonus 2', points: 7 });
+  assert.equal((await apply(owner, t1.changeId)).applied, true);
+  assert.equal((await apply(owner, t2.changeId)).applied, true);
+
+  // Same name proposed twice: only the first can be applied
+  const d1 = await tool(owner, 'propose_bonus_trigger_change', { action: 'create', name: 'Side Bonus 3', points: 1 });
+  const d2 = await tool(owner, 'propose_bonus_trigger_change', { action: 'create', name: 'Side Bonus 3', points: 2 });
+  assert.equal((await apply(owner, d1.changeId)).applied, true);
+  assert.equal((await apply(owner, d2.changeId)).applied, false);
+
+  const s1 = await tool(owner, 'propose_blind_schedule_change', { action: 'create', name: 'Side Sched 1', levels: PLAY });
+  const s2 = await tool(owner, 'propose_blind_schedule_change', { action: 'create', name: 'Side Sched 2', levels: PLAY });
+  assert.equal((await apply(owner, s1.changeId)).applied, true);
+  assert.equal((await apply(owner, s2.changeId)).applied, true);
+});

@@ -196,8 +196,13 @@ export async function proposeBonusTriggerChange(context: ChangeContext, input: T
 }
 
 registerChangeKind<Payload>(BONUS_TRIGGER_CHANGE_KIND, {
-  async currentValues({ league }) {
-    return (await leagueTriggers(league.id)).map(({ trigger }) => [trigger.id, triggerSnapshot(trigger)]);
+  // Only the trigger being changed and any that share the new name, so creating
+  // or editing another trigger in the same conversation doesn't make this stale
+  async currentValues({ league }, { triggerId, fields }) {
+    const name = fields.name?.toLowerCase();
+    return (await leagueTriggers(league.id))
+      .filter(({ trigger }) => trigger.id === triggerId || (name !== undefined && trigger.name.toLowerCase() === name))
+      .map(({ trigger }) => [trigger.id, triggerSnapshot(trigger)]);
   },
 
   async apply(context, { action, triggerId, fields }, changeId) {

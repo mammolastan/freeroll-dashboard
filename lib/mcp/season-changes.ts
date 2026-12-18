@@ -27,6 +27,7 @@ import { createSeasons, seasonDay, seasonSnapshot, updateSeason } from '@/lib/se
  */
 
 export const SEASON_CHANGE_KIND = 'season';
+const MAX_SEASONS_AT_ONCE = 12;
 export const NEXT_SEASONS_KIND = 'next_seasons';
 
 const DATE = z
@@ -48,6 +49,22 @@ export const seasonChangeInput = z.object({
   startDate: DATE.optional().describe('First day, YYYY-MM-DD. Required for create.'),
   endDate: DATE.optional().describe('Last day, YYYY-MM-DD. Required for create.'),
   active: z.boolean().optional().describe('Whether the season shows on the rankings pages and is offered for new games.'),
+  seasons: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(100),
+        type: z.string().trim().min(1).max(50),
+        startDate: DATE,
+        endDate: DATE,
+        active: z.boolean().optional(),
+      })
+    )
+    .min(1)
+    .max(MAX_SEASONS_AT_ONCE)
+    .optional()
+    .describe(
+      `For create: several seasons at once (up to ${MAX_SEASONS_AT_ONCE}), as one change with one yes, e.g. every missing month. Leave out name, type, startDate and endDate when you use it.`
+    ),
 });
 export type SeasonChangeInput = z.infer<typeof seasonChangeInput>;
 
@@ -60,7 +77,8 @@ interface Candidate {
 }
 
 type SeasonPayload =
-  | { action: 'create'; season: Candidate }
+  // `season` is the shape of proposals made before several could be created at once
+  | { action: 'create'; seasons?: Candidate[]; season?: Candidate }
   | { action: 'edit'; seasonId: number; fields: { name?: string; startDate?: string; endDate?: string; active?: true } };
 
 type NextPayload = { seasons: Omit<Candidate, 'active'>[] };
@@ -127,6 +145,24 @@ function clashes(candidate: Candidate, sameType: Season[], exceptId?: number): s
   return problems;
 }
 
+/**
+ * The seasons a proposed season depends on: those of its type with the same
+ * name or overlapping dates. Only these go into the fingerprint, so creating or
+ * editing an unrelated season (such as the month before, proposed in the same
+ * conversation) does not make the proposal stale.
+ */
+function relevantTo(candidate: Omit<Candidate, 'active'>, sameType: Season[], exceptId?: number) {
+  return sameType
+    .filter(
+      (s) =>
+        s.id !== exceptId &&
+        s.type === candidate.type &&
+        (s.name.toLowerCase() === candidate.name.toLowerCase() ||
+          (s.startDate <= candidate.endDate && candidate.startDate <= s.endDate))
+    )
+    .map((s) => ({ id: s.id, name: s.name, startDate: s.startDate, endDate: s.endDate, active: s.active }));
+}
+
 const dateRange = (s: { startDate: string; endDate: string }) => `${s.startDate} to ${s.endDate}`;
 
 const JOINING =
@@ -144,6 +180,43 @@ async function readSeason(leagueId: number, seasonId: number | undefined) {
   return { id: row.id, ...seasonSnapshot(row) };
 }
 
+/** Several new seasons as one change: checked against the league and each other. */
+async function proposeSeveralSeasons(context: ChangeContext, candidates: Candidate[]) {
+  const { league } = context;
+  const all = await leagueSeasons(league.id);
+  const problems: string[] = [];
+  candidates.forEach((candidate, i) => {
+    const label = `"${candidate.name}" (${dateRange(candidate)}):`;
+    if (candidate.startDate > candidate.endDate) problems.push(`${label} it ends before it starts.`);
+    // The ones listed before it count as existing seasons
+    const earlier = candidates.slice(0, i).map((c, j) => ({ ...c, id: -1 - j }));
+    for (const problem of clashes(candidate, [...all, ...earlier])) problems.push(`${label} ${problem}`);
+  });
+  if (problems.length) throw new ChangeInputError(`Not proposed. ${problems.join(' ')}`);
+
+  const played = await Promise.all(candidates.map((c) => gamesNotInSeason(league.id, c.startDate, c.endDate)));
+  const withGames = candidates.filter((_, i) => played[i] > 0);
+  const types = new Set(all.map((s) => s.type));
+  const newTypes = [...new Set(candidates.map((c) => c.type))].filter((t) => !types.has(t));
+  const inactive = candidates.filter((c) => !c.active);
+  const notes = [
+    candidates.some((c) => c.active) && JOINING,
+    inactive.length > 0 &&
+      `${inactive.map((c) => `"${c.name}"`).join(', ')} ${inactive.length === 1 ? 'is' : 'are'} inactive, so not shown on the rankings pages or offered for new games.`,
+    withGames.length > 0 &&
+      `Games already played are not added to them (${withGames.map((c) => `"${c.name}": ${plural(played[candidates.indexOf(c)], 'game')}`).join(', ')}); that is done per game on the Tournaments page.`,
+    newTypes.length > 0 && `New season types for the rankings pages: ${newTypes.join(', ')}.`,
+  ].filter(Boolean) as string[];
+
+  const listed = candidates.map((c) => `"${c.name}" (${c.type}, ${dateRange(c)}${c.active ? '' : ', inactive'})`).join('; ');
+  return waitForOwner(context, SEASON_CHANGE_KIND, { action: 'create', seasons: candidates } satisfies SeasonPayload, 'medium', {
+    summary: [`Create ${plural(candidates.length, 'season')} for ${league.name}, all at once with one yes: ${listed}.`, ...notes, RISK_TEXT.medium].join(' '),
+    seasons: candidates,
+    affects: 'The rankings pages and the seasons offered when a game is created.',
+    risk: 'medium',
+  });
+}
+
 export async function proposeSeasonChange(context: ChangeContext, input: SeasonChangeInput) {
   const { league } = context;
 
@@ -154,6 +227,13 @@ export async function proposeSeasonChange(context: ChangeContext, input: SeasonC
       expectedEffect: `"${season.name}" disappears from the rankings pages and is no longer offered for new games. Its games and points stay.`,
       steps: SEASONS_PAGE_STEPS.deactivate(season.name),
     });
+  }
+
+  if (input.action === 'create' && input.seasons !== undefined) {
+    if (input.seasonId !== undefined || input.name || input.type || input.startDate || input.endDate || input.active !== undefined) {
+      throw new ChangeInputError('Not proposed. With seasons, give each season its own name, type, dates and active, and leave the single-season fields out.');
+    }
+    return proposeSeveralSeasons(context, input.seasons.map((s) => ({ ...s, active: s.active ?? true })));
   }
 
   if (input.action === 'create') {
@@ -177,7 +257,7 @@ export async function proposeSeasonChange(context: ChangeContext, input: SeasonC
       newType &&
         `There is no ${type} season yet: the rankings pages will show it as a new group. The types in use are: ${[...new Set(all.map((s) => s.type))].join(', ') || 'none'}.`,
     ].filter(Boolean) as string[];
-    return waitForOwner(context, SEASON_CHANGE_KIND, { action: 'create', season: candidate } satisfies SeasonPayload, 'medium', {
+    return waitForOwner(context, SEASON_CHANGE_KIND, { action: 'create', seasons: [candidate] } satisfies SeasonPayload, 'medium', {
       summary: [`Create the ${type} season "${name}", ${dateRange(candidate)}${candidate.active ? '' : ', inactive'}.`, ...notes, RISK_TEXT.medium].join(' '),
       before: null,
       after: candidate,
@@ -260,16 +340,30 @@ export async function proposeSeasonChange(context: ChangeContext, input: SeasonC
   });
 }
 
+const createdSeasons = (payload: Extract<SeasonPayload, { action: 'create' }>): Candidate[] =>
+  payload.seasons ?? (payload.season ? [payload.season] : []);
+
 registerChangeKind<SeasonPayload>(SEASON_CHANGE_KIND, {
+  // Only the seasons each change depends on, so separate proposals in one
+  // conversation don't make each other stale (see relevantTo)
   async currentValues({ league }, payload) {
-    if (payload.action === 'create') return { sameType: await leagueSeasons(league.id, payload.season.type) };
-    const season = await prisma.competition_periods.findFirst({
-      where: { id: payload.seasonId, league_id: league.id },
-      select: { period_type: true },
-    });
+    if (payload.action === 'create') {
+      const candidates = createdSeasons(payload);
+      const types = [...new Set(candidates.map((c) => c.type))];
+      const byType = new Map(await Promise.all(types.map(async (t) => [t, await leagueSeasons(league.id, t)] as const)));
+      return { relevant: candidates.map((c) => relevantTo(c, byType.get(c.type)!)) };
+    }
+    const season = await readSeason(league.id, payload.seasonId).catch(() => null);
     if (!season) return { season: null };
+    const after = {
+      name: payload.fields.name ?? season.name,
+      type: season.type,
+      startDate: payload.fields.startDate ?? season.startDate,
+      endDate: payload.fields.endDate ?? season.endDate,
+    };
     return {
-      sameType: await leagueSeasons(league.id, season.period_type),
+      season,
+      relevant: relevantTo(after, await leagueSeasons(league.id, season.type), season.id),
       tagged: await taggedGames(payload.seasonId),
     };
   },
@@ -277,17 +371,17 @@ registerChangeKind<SeasonPayload>(SEASON_CHANGE_KIND, {
   async apply(context, payload, changeId) {
     const actor = assistantActor(context, changeId);
     if (payload.action === 'create') {
-      const { season } = payload;
+      const candidates = createdSeasons(payload);
       const { created } = await refusedIfRulesSayNo(() =>
         createSeasons(
           context.league.id,
-          [{ name: season.name, period_type: season.type, start_date: season.startDate, end_date: season.endDate, is_active: season.active }],
+          candidates.map((s) => ({ name: s.name, period_type: s.type, start_date: s.startDate, end_date: s.endDate, is_active: s.active })),
           actor
         )
       );
       return {
         created: created.map((row) => ({ id: row.id, ...seasonSnapshot(row) })),
-        nextStep: 'Tell the owner the season was created. The change is in the league change log (list_recent_changes).',
+        nextStep: `Tell the owner the ${candidates.length === 1 ? 'season was' : 'seasons were'} created. The change is in the league change log (list_recent_changes).`,
       };
     }
     const { fields } = payload;
@@ -401,7 +495,8 @@ export async function proposeNextSeasons(context: ChangeContext, type?: string) 
 registerChangeKind<NextPayload>(NEXT_SEASONS_KIND, {
   async currentValues({ league }, { seasons }) {
     const types = [...new Set(seasons.map((s) => s.type))];
-    return Promise.all(types.map((t) => leagueSeasons(league.id, t)));
+    const byType = new Map(await Promise.all(types.map(async (t) => [t, await leagueSeasons(league.id, t)] as const)));
+    return seasons.map((s) => relevantTo(s, byType.get(s.type)!));
   },
 
   async apply(context, { seasons }, changeId) {

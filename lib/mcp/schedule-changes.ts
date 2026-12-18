@@ -236,10 +236,17 @@ export async function proposeBlindScheduleChange(context: ChangeContext, input: 
 }
 
 registerChangeKind<Payload>(BLIND_SCHEDULE_CHANGE_KIND, {
-  async currentValues({ league }, { action, scheduleId }) {
-    const names = (
-      await prisma.blindSchedule.findMany({ where: availableToLeague(league.id), select: { id: true, name: true }, orderBy: { id: 'asc' } })
-    ).map((s) => [s.id, s.name]);
+  // Only schedules sharing the new name, and the schedule being changed, so
+  // another schedule saved in the same conversation doesn't make this stale
+  async currentValues({ league }, { action, scheduleId, fields }) {
+    const name = fields.name?.toLowerCase();
+    const names = name
+      ? (
+          await prisma.blindSchedule.findMany({ where: availableToLeague(league.id), select: { id: true, name: true }, orderBy: { id: 'asc' } })
+        )
+          .filter((s) => s.id !== scheduleId && s.name.toLowerCase() === name)
+          .map((s) => [s.id, s.name])
+      : [];
     if (action === 'create') return { names };
     const schedule = await prisma.blindSchedule.findFirst({ where: { id: scheduleId, league_id: league.id, is_active: true } });
     return { names, schedule: schedule && scheduleSnapshot(schedule) };
