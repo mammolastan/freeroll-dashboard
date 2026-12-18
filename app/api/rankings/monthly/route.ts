@@ -2,10 +2,7 @@
 import { NextResponse } from "next/server";
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
-import { Prisma } from "@prisma/client";
 import { getLeagueIdFromRequest } from "@/lib/league-utils";
-import { getLeagueConfig } from "@/lib/league-config";
-import { getLeagueNow, getLeagueMonthRange } from "@/lib/league-time";
 import { getRankingsCacheTags } from "@/lib/rankings-cache";
 
 interface VenueRanking {
@@ -28,30 +25,26 @@ function checkIfQualified(qualifyingVenues: VenueRanking[]): boolean {
   return qualifyingVenues.some((venue) => venue.rank <= 4);
 }
 
-// Core ranking calculation logic (shared by cached and uncached paths)
+// Core ranking calculation logic - filters by games tagged to the period
 async function calculateMonthlyRankings(
   leagueId: number,
-  startOfMonth: Date,
-  endOfMonth: Date,
-  targetDate: Date,
-  periodId: number | null,
-  periodName: string | null,
-  timezone: string
+  periodId: number,
+  periodName: string,
+  startDate: Date,
+  endDate: Date
 ) {
-  // Build date condition
-  const dateCondition = Prisma.sql`g.date >= DATE(${startOfMonth}) AND g.date <= DATE(${endOfMonth})`;
-
-  // Get all venues for the month from the venues table
+  // Get all venues for games tagged to this period
   const venues = await prisma.$queryRaw<{ name: string }[]>`
     SELECT DISTINCT v.name
     FROM venues v
     JOIN games g ON g.venue_id = v.id
-    WHERE ${dateCondition}
+    JOIN game_periods gp ON gp.game_id = g.id
+    WHERE gp.period_id = ${periodId}
     AND g.league_id = ${leagueId}
     AND v.name != 'bonus'
   `;
 
-  // Get overall rankings (top 200)
+  // Get overall rankings (top 200) - only games tagged to this period
   const overallRankings = await prisma.$queryRaw<
     {
       name: string;
@@ -77,17 +70,18 @@ async function calculateMonthlyRankings(
           SELECT SUM(gta.total_points)
           FROM game_trigger_awards gta
           JOIN games gtag ON gtag.id = gta.game_id
+          JOIN game_periods gtagp ON gtagp.game_id = gtag.id
           WHERE gta.player_uid = pl.uid
           AND gtag.league_id = ${leagueId}
-          AND gtag.date >= DATE(${startOfMonth})
-          AND gtag.date <= DATE(${endOfMonth})
+          AND gtagp.period_id = ${periodId}
         ), 0) as totalPoints,
         AVG(a.player_score) as avgScore
       FROM appearances a
       JOIN games g ON g.id = a.game_id
+      JOIN game_periods gp ON gp.game_id = g.id
       JOIN venues v ON v.id = g.venue_id
       JOIN players_v2 pl ON pl.id = a.player_id
-      WHERE ${dateCondition}
+      WHERE gp.period_id = ${periodId}
       AND g.league_id = ${leagueId}
       AND g.date IS NOT NULL
       AND a.placement IS NOT NULL
@@ -124,19 +118,20 @@ async function calculateMonthlyRankings(
               SELECT SUM(gta.total_points)
               FROM game_trigger_awards gta
               JOIN games gtag ON gtag.id = gta.game_id
+              JOIN game_periods gtagp ON gtagp.game_id = gtag.id
               JOIN venues gtav ON gtav.id = gtag.venue_id
               WHERE gta.player_uid = pl.uid
               AND gtag.league_id = ${leagueId}
               AND gtav.name = ${venue.name}
-              AND gtag.date >= DATE(${startOfMonth})
-              AND gtag.date <= DATE(${endOfMonth})
+              AND gtagp.period_id = ${periodId}
             ), 0) as totalPoints,
             AVG(a.player_score) as avgScore
           FROM appearances a
           JOIN games g ON g.id = a.game_id
+          JOIN game_periods gp ON gp.game_id = g.id
           JOIN venues v ON v.id = g.venue_id
           JOIN players_v2 pl ON pl.id = a.player_id
-          WHERE ${dateCondition}
+          WHERE gp.period_id = ${periodId}
           AND g.league_id = ${leagueId}
           AND v.name = ${venue.name}
           GROUP BY pl.id, pl.uid, pl.first_name, pl.last_name
@@ -187,16 +182,13 @@ async function calculateMonthlyRankings(
 
   return {
     rankings,
-    month: periodName || targetDate.toLocaleString("default", {
-      month: "long",
-      timeZone: timezone,
-    }),
-    year: targetDate.getFullYear(),
-    ...(periodId && { period_id: periodId }),
-    ...(periodName && { period_name: periodName }),
+    month: periodName,
+    year: startDate.getFullYear(),
+    period_id: periodId,
+    period_name: periodName,
     dateRange: {
-      start: startOfMonth.toISOString(),
-      end: endOfMonth.toISOString(),
+      start: startDate.toISOString(),
+      end: endDate.toISOString(),
     },
   };
 }
@@ -204,8 +196,7 @@ async function calculateMonthlyRankings(
 // Cached function for period-based monthly rankings
 async function fetchCachedMonthlyRankings(
   leagueId: number,
-  periodId: number,
-  timezone: string
+  periodId: number
 ) {
   const period = await prisma.competition_periods.findUnique({
     where: { id: periodId },
@@ -217,21 +208,19 @@ async function fetchCachedMonthlyRankings(
 
   return calculateMonthlyRankings(
     leagueId,
-    period.start_date,
-    period.end_date,
-    period.start_date,
     periodId,
     period.name,
-    timezone
+    period.start_date,
+    period.end_date
   );
 }
 
 // Create cached version with dynamic tags
-function getCachedMonthlyRankings(leagueId: number, periodId: number, timezone: string) {
+function getCachedMonthlyRankings(leagueId: number, periodId: number) {
   const tags = getRankingsCacheTags(leagueId, "monthly");
 
   return unstable_cache(
-    () => fetchCachedMonthlyRankings(leagueId, periodId, timezone),
+    () => fetchCachedMonthlyRankings(leagueId, periodId),
     [`monthly-rankings-${leagueId}-${periodId}`],
     { tags }
   )();
@@ -242,55 +231,31 @@ export async function GET(request: Request) {
     const { searchParams } = new URL(request.url);
     const leagueId = await getLeagueIdFromRequest(request);
 
-    // Get league config for timezone
-    const config = await getLeagueConfig(leagueId);
-    const timezone = config.timezone;
-
-    // Check for period_id first (new approach - cached)
     const periodIdParam = searchParams.get("period_id");
 
-    if (periodIdParam) {
-      const periodId = parseInt(periodIdParam);
-      if (isNaN(periodId)) {
-        return NextResponse.json(
-          { error: "Invalid period_id parameter" },
-          { status: 400 }
-        );
-      }
-
-      const result = await getCachedMonthlyRankings(leagueId, periodId, timezone);
-
-      if ("error" in result) {
-        return NextResponse.json(
-          { error: result.error },
-          { status: 404 }
-        );
-      }
-
-      return NextResponse.json(result);
+    if (!periodIdParam) {
+      return NextResponse.json(
+        { error: "period_id parameter is required" },
+        { status: 400 }
+      );
     }
 
-    // Legacy approach: currentMonth parameter (uncached - date-dependent)
-    const isCurrentMonth = searchParams.get("currentMonth") !== "false";
+    const periodId = parseInt(periodIdParam);
+    if (isNaN(periodId)) {
+      return NextResponse.json(
+        { error: "Invalid period_id parameter" },
+        { status: 400 }
+      );
+    }
 
-    // Get the target date (current or previous month)
-    const currentDate = getLeagueNow(timezone);
-    const targetDate = isCurrentMonth
-      ? currentDate
-      : new Date(currentDate.getFullYear(), currentDate.getMonth() - 1);
+    const result = await getCachedMonthlyRankings(leagueId, periodId);
 
-    // Get the date range for the target month
-    const dateRange = getLeagueMonthRange(timezone, targetDate);
-
-    const result = await calculateMonthlyRankings(
-      leagueId,
-      dateRange.startOfMonth,
-      dateRange.endOfMonth,
-      targetDate,
-      null,
-      null,
-      timezone
-    );
+    if ("error" in result) {
+      return NextResponse.json(
+        { error: result.error },
+        { status: 404 }
+      );
+    }
 
     return NextResponse.json(result);
   } catch (error) {
