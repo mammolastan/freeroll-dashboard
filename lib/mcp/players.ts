@@ -50,6 +50,12 @@ const describe = (p: PlayerRow) => ({
   photoUrl: photoUrl(p.photo_url),
 });
 
+/** One player of this league, or null: also for a player of another league. */
+export async function findLeaguePlayer(league: McpLeague, uid: string) {
+  const player = await prisma.players_v2.findFirst({ where: { uid, league_id: league.id }, select: PLAYER_FIELDS });
+  return player && describe(player);
+}
+
 /** Lower case, no accents, letters only: "José O'Neil" -> "joseoneil". */
 export const normalizeName = (text: string | null | undefined) =>
   (text ?? '')
@@ -70,6 +76,7 @@ async function badgesOf(uids: string[]) {
   const rows = await prisma.playerBadge.findMany({
     where: { player_uid: { in: uids } },
     select: {
+      id: true,
       player_uid: true,
       earned_at: true,
       badge: { select: { short_description: true, league: true } },
@@ -98,12 +105,12 @@ export async function findPlayers(league: McpLeague, name: string | undefined, o
   const slice = matches.slice(offset, offset + PAGE_SIZE);
 
   const badges = await badgesOf(slice.map((p) => p.uid));
-  const badgesByUid = new Map<string, { name: string; earnedOn: string }[]>();
+  const badgesByUid = new Map<string, { awardId: number; name: string; earnedOn: string }[]>();
   for (const row of badges) {
     if (row.badge.league !== 0 && row.badge.league !== league.id) continue;
     badgesByUid.set(row.player_uid, [
       ...(badgesByUid.get(row.player_uid) ?? []),
-      { name: row.badge.short_description, earnedOn: row.earned_at.toISOString().slice(0, 10) },
+      { awardId: row.id, name: row.badge.short_description, earnedOn: row.earned_at.toISOString().slice(0, 10) },
     ]);
   }
 

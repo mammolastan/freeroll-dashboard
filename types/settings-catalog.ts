@@ -512,7 +512,7 @@ export const SETUP_CATALOG: SetupEntry[] = [
     adminPage: 'badges',
     goodToKnow: [
       'Leagues cannot create their own badges or hide single ones; the platform operator manages the list.',
-      'There is no button to take back a badge. The platform operator has to remove it.',
+      'The admin pages have no button to remove a badge from a player. The connected AI assistant can do it, after the owner confirms. Without one, the platform operator has to remove it.',
       'The public Badges page shows only the badges this league can give. It is empty while Display Badges is off.',
     ],
   },

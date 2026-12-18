@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:write/6') {
+async function connect(player_uid, league_id, scope = 'league:write/7') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -501,14 +501,16 @@ test('players who may be the same person', async () => {
 test('find_players: names, nicknames, photos and badges, nothing private', async () => {
   const found = await players('aces', { name: 'JOSE' });
   assert.deepEqual(found.items.map((p) => p.uid), ['u-10', 'u-11']); // accents and case ignored
+  const awardIds = found.items[0].badges.map((b) => b.awardId);
+  assert.ok(awardIds.every(Number.isInteger) && new Set(awardIds).size === 2);
   assert.deepEqual(found.items[0], {
     uid: 'u-10',
     name: 'José García',
     nickname: null,
     photoUrl: `${ON}/api/uploads/avatars/p10.webp?t=1`,
     badges: [
-      { name: 'Aces Badge', earnedOn: iso(-50) },
-      { name: 'Everyone Badge', earnedOn: iso(-40) },
+      { awardId: awardIds[0], name: 'Aces Badge', earnedOn: iso(-50) },
+      { awardId: awardIds[1], name: 'Everyone Badge', earnedOn: iso(-40) },
     ],
   });
   assert.equal(found.items[1].photoUrl, null); // not a site photo: left out

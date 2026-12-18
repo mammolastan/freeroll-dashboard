@@ -100,12 +100,16 @@ export default async function AuthorizePage({
             triggers, and create its next seasons
           </li>
           <li>
+            its players&apos; badges: it can award a badge to a player and remove one, after you
+            confirm each one
+          </li>
+          <li>
             each only after you confirm the change in the chat. It shows you what will change first,
             and nothing changes until you say yes.
           </li>
           <li>
-            not the scoring or the pictures, and it can&apos;t delete anything, make a venue or season
-            inactive, or move games between seasons: for those it gives you the steps to follow in
+            not the scoring or the pictures, and it can&apos;t delete anything else, make a venue or
+            season inactive, or move games between seasons: for those it gives you the steps to follow in
             the admin pages
           </li>
         </ul>
@@ -117,7 +121,7 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>change badges or players</li>
+          <li>change players&apos; names, accounts or anything else about them</li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
           <li>see players&apos; points or rankings</li>
           <li>see or change any other league</li>

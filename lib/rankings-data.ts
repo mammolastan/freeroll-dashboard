@@ -5,7 +5,7 @@ import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@prisma/client";
 import { RawQueryResult } from "@/types";
-import { getRankingsCacheTags } from "@/lib/rankings-cache";
+import { BADGES_CACHE_TAG, getRankingsCacheTags } from "@/lib/rankings-cache";
 import type { BadgeData } from "@/components/ui/Badge";
 
 // Re-export BadgeData for consumers
@@ -312,7 +312,7 @@ export function getCachedBadgesBatch(playerUids: string[]) {
   const cacheKey = `badges-batch-${sortedUids.join(",")}`;
 
   return unstable_cache(() => fetchBadgesBatchInternal(playerUids), [cacheKey], {
-    tags: ["badges-batch"],
+    tags: [BADGES_CACHE_TAG],
     revalidate: 604800, // 7 days
   })();
 }

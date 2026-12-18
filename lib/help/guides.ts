@@ -32,7 +32,7 @@ export const HELP_GUIDES: HelpGuide[] = [
     category: "Badges",
     driveVideoId: "1oCDBodx2eQ3_gqBq7rEHBj1yj5kVxbGc",
     videoLength: "0:30",
-    updated: "2026-12-12",
+    updated: "2026-12-18",
     body: `
 The Charity Champ badge goes to the winner of a charity tournament, and you award it by hand from **Admin → Badges**. The app does not give it out automatically, so it takes about a minute after each charity event.
 
@@ -76,7 +76,7 @@ If you see a message instead:
 - **Forbidden:** your account isn't an owner or admin. Ask a league owner to give you admin access.
 - **Failed to assign badge:** something went wrong on the server. Try again in a minute, then contact the site admin.
 
-If you gave the badge to the wrong player, there is no remove button on this page. Contact the site admin to have it removed.
+If you gave the badge to the wrong player, there is no remove button on this page. If you connected an AI Assistant, a league owner can ask it to remove the badge; it shows what will go and waits for a yes. Otherwise, contact the site admin.
 `,
   },
   {
