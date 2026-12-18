@@ -313,7 +313,7 @@ const LISTS = [
   'list_bonus_triggers',
   'list_badges',
 ];
-const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks'];
 const names = ({ items }) => items.map((item) => item.name);
 
 async function assertRefused(response, error) {
@@ -524,7 +524,8 @@ test('long lists come in pages, and one league never sees another', async () => 
 
 test('no tool gives player data or private notes', async () => {
   const { access_token } = await connect();
-  for (const name of TOOLS) {
+  // find_players shows names on purpose; tests/mcp/hygiene.test.mjs checks what it leaves out
+  for (const name of TOOLS.filter((tool) => tool !== 'find_players')) {
     const args = name === 'get_guide' ? { slug: 'award-charity-champ-badge' } : {};
     const text = JSON.stringify(await read(access_token, name, args));
     assert.ok(text.length < 20_000, `${name} is too long: ${text.length}`);
@@ -579,7 +580,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges'])
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos'])
     assert.ok(html.includes(word), word);
 });
 

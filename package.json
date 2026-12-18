@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "check:settings": "tsx tests/settings/check-catalog.mts",
-    "test:mcp": "tsx --test tests/settings/catalog.test.mts tests/settings/behaviour.test.mjs tests/bonus-triggers.test.mjs tests/mcp/safe-callback.test.mts tests/mcp/sign-in.test.mjs"
+    "test:mcp": "tsx --test tests/settings/catalog.test.mts tests/settings/behaviour.test.mjs tests/bonus-triggers.test.mjs tests/mcp/safe-callback.test.mts tests/mcp/sign-in.test.mjs tests/mcp/hygiene.test.mjs"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

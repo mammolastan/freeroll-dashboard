@@ -16,7 +16,7 @@ import {
 
 export const AREA_NAMES = Object.keys(SETTING_AREAS) as [SettingArea, ...SettingArea[]];
 
-const adminBase = (league: McpLeague) => `${issuer()}/l/${league.slug}/admin`;
+export const adminBase = (league: McpLeague) => `${issuer()}/l/${league.slug}/admin`;
 
 const adminPage = (league: McpLeague, page: AdminPage) => ({
   name: ADMIN_PAGES[page],

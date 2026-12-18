@@ -84,13 +84,19 @@ export default async function AuthorizePage({
           </li>
           <li>its venues (names only, no addresses or notes) and seasons</li>
           <li>its blind schedules, bonus triggers and the badges it can award</li>
+          <li>its players&apos; names, nicknames and profile photos, and the badges they have</li>
+          <li>
+            a cleanup report on its games and unfinished tournaments: their dates, venues and titles,
+            and problems such as a missing season or two players on the same place (never who)
+          </li>
         </ul>
       </div>
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
           <li>change anything</li>
-          <li>see players, results, who earned a badge, emails or phone numbers</li>
+          <li>see players&apos; email addresses, phone numbers or other contact details</li>
+          <li>see players&apos; points or rankings</li>
           <li>see any other league</li>
         </ul>
       </div>

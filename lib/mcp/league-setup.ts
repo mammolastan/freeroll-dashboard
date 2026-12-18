@@ -161,7 +161,7 @@ export async function listBonusTriggers(league: McpLeague, offset: number) {
   };
 }
 
-/** The badges themselves. Never who earned one, nor how many players did. */
+/** The badges themselves, not who earned one (find_players has a player's badges). */
 export async function listBadges(league: McpLeague, offset: number) {
   const where = badgesForLeague(league.id);
   const [total, rows] = await Promise.all([
