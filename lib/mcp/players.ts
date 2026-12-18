@@ -50,6 +50,12 @@ const describe = (p: PlayerRow) => ({
   photoUrl: photoUrl(p.photo_url),
 });
 
+/** One player of this league, or null: also for a player of another league. */
+export async function findLeaguePlayer(league: McpLeague, uid: string) {
+  const player = await prisma.players_v2.findFirst({ where: { uid, league_id: league.id }, select: PLAYER_FIELDS });
+  return player && describe(player);
+}
+
 /** Lower case, no accents, letters only: "José O'Neil" -> "joseoneil". */
 export const normalizeName = (text: string | null | undefined) =>
   (text ?? '')

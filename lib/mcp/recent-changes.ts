@@ -2,6 +2,7 @@ import { prisma } from '@/lib/prisma';
 import { availableToLeague } from '@/lib/blind-schedules';
 import type { McpLeague } from '@/lib/mcp/config';
 import { valueText } from '@/lib/mcp/setting-changes';
+import { BADGE_AWARD_KIND } from '@/lib/services/badges';
 import { listChanges, LoggedChange } from '@/lib/services/change-log';
 import { SETTINGS_CATALOG } from '@/types/settings-catalog';
 
@@ -97,7 +98,20 @@ const labels = new Map(
   SETTINGS_CATALOG.map(({ key, meaning }) => [key, meaning.status === 'working' ? meaning.label : key])
 );
 
-function describe(change: LoggedChange, scheduleNames: Map<number, string>) {
+/** The player a badge was awarded to. */
+const awardedTo = (change: LoggedChange) =>
+  change.kind === BADGE_AWARD_KIND ? [(change.after as { playerUid: string }).playerUid] : [];
+
+function describe(change: LoggedChange, scheduleNames: Map<number, string>, playerName: (uid: string) => string) {
+  if (change.kind === BADGE_AWARD_KIND) {
+    const { playerUid, badge, earnedOn } = change.after as { playerUid: string; badge: string; earnedOn: string };
+    return {
+      what: change.kind,
+      label: `Badge "${badge}" awarded to ${playerName(playerUid)}`,
+      before: '(not awarded)',
+      after: `Earned on ${earnedOn}`,
+    };
+  }
   if (change.kind in RECORD_KINDS) {
     return { what: change.kind, ...describeRecordChange(change.kind, change.before as Record_, change.after as Record_) };
   }
@@ -122,7 +136,7 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>) {
 export async function listRecentChanges(league: McpLeague, offset: number, limit = RECENT_CHANGES_PAGE) {
   const { changes, total } = await listChanges(league.id, { limit, offset });
 
-  const uids = [...new Set(changes.map((change) => change.playerUid))];
+  const uids = [...new Set(changes.flatMap((change) => [change.playerUid, ...awardedTo(change)]))];
   const [people, schedules] = await Promise.all([
     prisma.players_v2.findMany({
       where: { uid: { in: uids } },
@@ -133,6 +147,7 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
   const names = new Map(
     people.map((p) => [p.uid, [p.first_name, p.last_name].filter(Boolean).join(' ') || 'a player without a name'])
   );
+  const playerName = (uid: string) => names.get(uid) ?? 'a former player';
   const scheduleNames = new Map(schedules.map((s) => [s.id, s.name]));
 
   return {
@@ -140,9 +155,9 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
     changes: changes.map((change) => ({
       when: change.at.toISOString(),
       changeId: change.changeId,
-      who: names.get(change.playerUid) ?? 'a former player',
+      who: playerName(change.playerUid),
       where: change.source === 'assistant' ? `through ${change.clientName ?? 'an assistant'}` : 'on the admin pages',
-      ...describe(change, scheduleNames),
+      ...describe(change, scheduleNames, playerName),
     })),
     ...(offset + changes.length < total && { nextOffset: offset + changes.length }),
     note: 'Changes made since the change log started. Rows with the same changeId were saved together. Times are UTC.',

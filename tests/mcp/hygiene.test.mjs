@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:write/6') {
+async function connect(player_uid, league_id, scope = 'league:write/7') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({

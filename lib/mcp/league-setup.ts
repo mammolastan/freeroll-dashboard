@@ -169,6 +169,7 @@ export async function listBadges(league: McpLeague, offset: number) {
     prisma.badge.findMany({
       where,
       select: {
+        badge_id: true,
         short_description: true,
         long_description: true,
         criteria: true,
@@ -182,6 +183,7 @@ export async function listBadges(league: McpLeague, offset: number) {
   ]);
   return page(
     rows.map((row) => ({
+      id: row.badge_id,
       name: row.short_description,
       description: row.long_description,
       howToEarn: row.criteria,

@@ -100,6 +100,10 @@ export default async function AuthorizePage({
             triggers, and create its next seasons
           </li>
           <li>
+            its players&apos; badges: it can award a badge to a player, after you confirm each award.
+            It can&apos;t take a badge back
+          </li>
+          <li>
             each only after you confirm the change in the chat. It shows you what will change first,
             and nothing changes until you say yes.
           </li>
@@ -117,7 +121,7 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>change badges or players</li>
+          <li>change players&apos; names, accounts or anything else about them</li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
           <li>see players&apos; points or rankings</li>
           <li>see or change any other league</li>

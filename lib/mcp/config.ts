@@ -26,8 +26,9 @@ export const SCOPE = SCOPES.join(' ');
  *                  confirms it in the chat, and read the league change log
  *   league:write/6 also change venues (including an address the owner gives), seasons,
  *                  blind schedules and bonus triggers, and create next seasons, the same way
+ *   league:write/7 also award badges to players, the same way
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/6`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/7`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

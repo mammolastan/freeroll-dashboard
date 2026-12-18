@@ -1,5 +1,5 @@
-// Changing venues, seasons, blind schedules and bonus triggers, and creating the
-// next seasons: propose, the owner confirms, then apply; the high-risk ones that
+// Changing venues, seasons, blind schedules and bonus triggers, creating the next
+// seasons and awarding badges: propose, the owner confirms, then apply; the high-risk ones that
 // stay on the admin pages; and the change log, from the admin pages and the
 // assistant.
 //
@@ -17,7 +17,7 @@ import { createTestDatabase } from './database.mjs';
 
 const ON = 'http://localhost:3114';
 const root = path.resolve(import.meta.dirname, '../..');
-const APPROVED = 'league:write/6';
+const APPROVED = 'league:write/7';
 
 let db, dir, password;
 let serverLog = '';
@@ -59,6 +59,15 @@ const SEASONS = {
 };
 
 // ---------------------------------------------------------------- set-up (as in changes.test.mjs)
+
+/** Players for the badge awards. Made up, like everyone here. */
+const players = [
+  { uid: 'u-p1', league_id: 1, email: 'p1@example.test', first_name: 'Dana', last_name: 'Deuce', nickname: 'Ducks' },
+  { uid: 'u-p2', league_id: 1, email: 'p2@example.test', first_name: 'Flo', last_name: 'Flop' },
+  { uid: 'u-p3', league_id: 1, email: 'p3@example.test', first_name: 'Toby', last_name: 'Turn' },
+];
+const QUARTERLY = '6a03f9eb-0849-11f0-ac35-5254008c1d2e'; // can be earned again
+const badgeRow = (badge_id, league, short_description, more) => ({ badge_id, league, short_description, criteria: 'Win', rarity: 1, ...more });
 
 const hash = (secret) => createHash('sha256').update(secret).digest('hex');
 
@@ -188,6 +197,19 @@ before(async () => {
       blind_schedule: '2',
       game_started: false,
     },
+  });
+  await db.players_v2.createMany({ data: players });
+  await db.badge.createMany({
+    data: [
+      badgeRow('b-charity', 0, 'Charity Champ'),
+      badgeRow('b-aces', 1, 'Aces Hero'),
+      badgeRow('b-rules', 1, 'Rule Keeper'),
+      badgeRow('b-kings', 2, 'Kings Hero'),
+      badgeRow('b-off', 0, 'Retired Badge', { enabled: false }),
+      badgeRow('b-twin1', 0, 'Twin'),
+      badgeRow('b-twin2', 1, 'Twin'),
+      badgeRow(QUARTERLY, 0, 'Quarterly Champ'),
+    ],
   });
   ids.royal = (await db.bonus_trigger_types.create({ data: { league_id: 1, name: 'Royal Flush', points: 200 } })).id;
   ids.bounty = (await db.bonus_trigger_types.create({ data: { league_id: null, name: 'Bounty Chip', points: 500 } })).id;
@@ -717,6 +739,145 @@ test('bonus triggers: the admin page saves as before and is logged', async () =>
   );
 });
 
+// ---------------------------------------------------------------- badges
+
+const award = (who, player_uid, badge, more) => tool(who, 'propose_badge_award', { player_uid, badge, ...more });
+const awardsOf = (player_uid, badge_id) => db.playerBadge.findMany({ where: { player_uid, badge_id }, orderBy: { id: 'asc' } });
+const assign = (body) => admin('POST', '/api/aces/badges/assign/', body);
+
+test('badges: propose, then award, logged without the note', async () => {
+  const proposal = await award(owner, 'u-p1', 'charity champ', { reason: 'Won the spring charity game', earned_on: '2026-03-07' });
+  assert.deepEqual([proposal.status, proposal.risk, proposal.earnedOn], ['waiting_for_owner', 'medium', '2026-03-07']);
+  assert.match(proposal.summary, /^Award the badge "Charity Champ" to Dana Deuce \("Ducks"\) in Aces League\. It is recorded as earned on March 7, 2026\./);
+  assert.match(proposal.summary, /Note that players can read: "Won the spring charity game"/);
+  assert.match(proposal.summary, /player's profile and in the season rankings/);
+  assert.match(proposal.summary, /only the platform operator can remove it/);
+  assert.ok(!/@/.test(JSON.stringify(proposal)), 'no contact details');
+  assert.equal((await awardsOf('u-p1', 'b-charity')).length, 0, 'nothing yet');
+
+  const applied = await apply(owner, proposal.changeId);
+  assert.equal(applied.applied, true);
+  const [row] = await awardsOf('u-p1', 'b-charity');
+  assert.deepEqual(
+    [row.earned_at.toISOString(), row.description, row.quarter, row.year, row.expiration],
+    ['2026-03-07T00:00:00.000Z', 'Won the spring charity game', null, null, null]
+  );
+  const [log] = await logRows({ change_id: proposal.changeId });
+  assert.deepEqual(
+    [log.league_id, log.player_uid, log.source, log.client_name, log.kind, log.target, log.before_value],
+    [1, 'u-owner', 'assistant', 'Claude', 'badge_award', String(row.id), null]
+  );
+  assert.deepEqual(json(log.after_value), { playerUid: 'u-p1', badgeId: 'b-charity', badge: 'Charity Champ', earnedOn: '2026-03-07' });
+
+  const { changes } = await tool(owner, 'list_recent_changes');
+  const shown = changes.find((c) => c.changeId === proposal.changeId);
+  assert.deepEqual(
+    [shown.what, shown.who, shown.where, shown.label, shown.before, shown.after],
+    ['badge_award', 'Olive Owner', 'through Claude', 'Badge "Charity Champ" awarded to Dana Deuce', '(not awarded)', 'Earned on 2026-03-07']
+  );
+});
+
+test('badges: several awards in one chat all apply', async () => {
+  const proposals = [
+    await award(owner, 'u-p2', 'Charity Champ'),
+    await award(owner, 'u-p3', 'Charity Champ'),
+    await award(owner, 'u-p1', 'b-aces'), // by id
+    await award(owner, 'u-p2', 'Aces Hero'),
+    // Can be earned again: two days for one player
+    await award(owner, 'u-p1', 'Quarterly Champ', { earned_on: '2026-03-31' }),
+    await award(owner, 'u-p1', 'Quarterly Champ', { earned_on: '2026-06-30' }),
+  ];
+  for (const { changeId } of proposals) assert.equal((await apply(owner, changeId)).applied, true);
+  assert.equal((await awardsOf('u-p1', QUARTERLY)).length, 2);
+  const [today] = await awardsOf('u-p2', 'b-charity');
+  assert.equal(today.earned_at.toISOString(), `${proposals[0].earnedOn}T00:00:00.000Z`);
+  assert.equal(today.description, null);
+
+  // The same award proposed twice is given once
+  const twice = [
+    await award(owner2, 'u-p2', 'Quarterly Champ', { earned_on: '2026-03-31' }),
+    await award(owner2, 'u-p2', 'Quarterly Champ', { earned_on: '2026-03-31' }),
+  ];
+  assert.equal((await apply(owner2, twice[0].changeId)).applied, true);
+  assert.equal((await apply(owner2, twice[1].changeId)).reason, 'changed_meanwhile');
+  assert.equal((await awardsOf('u-p2', QUARTERLY)).length, 1);
+});
+
+test('badges: refusals say why and store nothing', async () => {
+  const count = await pendingCount();
+  const refused = (player_uid, badge, pattern, more) =>
+    toolError(owner, 'propose_badge_award', { player_uid, badge, ...more }).then((text) => {
+      assert.match(text, pattern);
+      return text;
+    });
+  const other = await refused('u-kings', 'Charity Champ', /no player with that uid/);
+  assert.ok(!other.includes('Kenny') && !other.includes('Kings'));
+  await refused('u-nobody', 'Charity Champ', /no player with that uid/);
+  for (const badge of ['Kings Hero', 'b-kings', 'Retired Badge', 'b-off', 'Made Up']) await refused('u-p3', badge, /cannot award a badge/);
+  await refused('u-p3', 'Twin', /2 badges called "Twin".*id/);
+  await refused('u-p1', 'Charity Champ', /Dana Deuce \("Ducks"\) already has the badge "Charity Champ", earned on March 7, 2026/);
+  await refused('u-p1', 'Quarterly Champ', /not twice for the same day/, { earned_on: '2026-03-31' });
+  await refused('u-p3', 'Aces Hero', /cannot be in the future/, { earned_on: `${Y + 1}-12-31` });
+  assert.equal(await pendingCount(), count);
+
+  // An expired award does not count
+  await db.playerBadge.create({ data: { player_uid: 'u-p3', badge_id: 'b-aces', earned_at: new Date('2024-01-01'), expiration: new Date('2024-06-01') } });
+  assert.equal((await award(owner, 'u-p3', 'Aces Hero')).status, 'waiting_for_owner');
+});
+
+test('badges: switched off, before proposing or before applying', async () => {
+  const pending = await award(owner, 'u-p3', 'b-twin1');
+  const { league_settings } = await db.leagues.findUnique({ where: { id: 1 } });
+  const off = JSON.stringify({ ...JSON.parse(league_settings), badgesEnabled: false });
+  await db.leagues.update({ where: { id: 1 }, data: { league_settings: off } });
+  try {
+    assert.match(await toolError(owner, 'propose_badge_award', { player_uid: 'u-p3', badge: 'b-twin1' }), /switched off.*Display Badges/);
+    assert.equal((await apply(owner, pending.changeId)).reason, 'changed_meanwhile');
+  } finally {
+    await db.leagues.update({ where: { id: 1 }, data: { league_settings } });
+  }
+  // The badge itself retired meanwhile
+  const retired = await award(owner, 'u-p3', 'b-twin1');
+  await db.badge.update({ where: { badge_id: 'b-twin1' }, data: { enabled: false } });
+  assert.equal((await apply(owner, retired.changeId)).reason, 'changed_meanwhile');
+  assert.equal((await awardsOf('u-p3', 'b-twin1')).length, 0);
+});
+
+test('badges: the admin page answers as before and writes the log', async () => {
+  const pending = await award(owner, 'u-p1', 'Rule Keeper');
+  const ok = await assign({ badgeId: 'b-rules', playerUid: 'u-p1', description: 'By hand', earnedAt: '2026-05-01' });
+  const [row] = await awardsOf('u-p1', 'b-rules');
+  assert.deepEqual(ok, { status: 201, body: { success: true, playerBadge: JSON.parse(JSON.stringify(row)) } });
+  assert.deepEqual([row.earned_at.toISOString(), row.description], ['2026-05-01T00:00:00.000Z', 'By hand']);
+
+  // The assistant's award of the same badge, proposed before, is refused
+  const late = await apply(owner, pending.changeId);
+  assert.deepEqual([late.applied, late.reason], [false, 'changed_meanwhile']);
+  assert.equal((await awardsOf('u-p1', 'b-rules')).length, 1);
+
+  const logged = await logRows({ kind: 'badge_award', source: 'admin' });
+  assert.deepEqual(
+    logged.map((r) => [r.player_uid, r.client_name, r.target, r.before_value, json(r.after_value)]),
+    [['u-admin', null, String(row.id), null, { playerUid: 'u-p1', badgeId: 'b-rules', badge: 'Rule Keeper', earnedOn: '2026-05-01' }]]
+  );
+
+  for (const [body, status, error] of [
+    [{ badgeId: 'b-rules' }, 400, 'badgeId and playerUid are required'],
+    [{ badgeId: 'nope', playerUid: 'u-p1' }, 404, 'Badge not found'],
+    [{ badgeId: 'b-kings', playerUid: 'u-p1' }, 403, 'Badge not available for this league'],
+    [{ badgeId: 'b-rules', playerUid: 'nope' }, 404, 'Player not found'],
+    [{ badgeId: 'b-rules', playerUid: 'u-kings' }, 403, 'Player does not belong to this league'],
+    [{ badgeId: 'b-rules', playerUid: 'u-p1' }, 409, 'Player already has this badge'],
+    [{ badgeId: 'b-aces', playerUid: 'u-admin', earnedAt: 'not a date' }, 500, 'Failed to assign badge'],
+  ]) {
+    assert.deepEqual(await assign(body), { status, body: { error } });
+  }
+  assert.equal((await logRows({ kind: 'badge_award', source: 'admin' })).length, 1, 'refusals are not logged');
+
+  // As before: a switched-off badge, and one that can be earned again twice on a day, without a date
+  for (const badgeId of ['b-off', QUARTERLY, QUARTERLY]) assert.equal((await assign({ badgeId, playerUid: 'u-admin' })).status, 201);
+});
+
 // ---------------------------------------------------------------- the same refusals for every kind
 
 const KINDS = [
@@ -724,6 +885,7 @@ const KINDS = [
   ['propose_season_change', { action: 'edit', seasonId: ids.cup, name: 'Cup Renamed' }],
   ['propose_blind_schedule_change', { action: 'edit', scheduleId: 2, description: 'Changed again' }],
   ['propose_bonus_trigger_change', { action: 'create', name: 'Lucky Seven', points: 7 }],
+  ['propose_badge_award', { player_uid: 'u-p3', badge: 'Rule Keeper' }],
 ];
 
 test('every kind: another chat, another league, expiry and twice are refused', async () => {
@@ -765,8 +927,14 @@ test('every kind: an admin who is not the owner cannot propose, and a lost role 
   }
   assert.equal(await db.venues.count({ where: { name: 'Never Built' } }), 0);
   // Approvals given before these changes were possible must be given again
-  const old = await connect('u-owner', 1, 'league:write/5');
-  assert.equal((await callTool(old.token, 'propose_next_seasons')).status, 401);
+  for (const [scope, name, args] of [
+    ['league:write/5', 'propose_next_seasons', {}],
+    ['league:write/6', 'propose_badge_award', { player_uid: 'u-p1', badge: 'Charity Champ' }],
+    ['league:write/6', 'get_league_config', {}],
+  ]) {
+    const old = await connect('u-owner', 1, scope);
+    assert.equal((await callTool(old.token, name, args)).status, 401, `${scope} ${name}`);
+  }
 });
 
 test('list_recent_changes names venues, seasons, schedules and triggers, never an address', async () => {
