@@ -219,10 +219,10 @@ A game joins a season **when the game is created**. So create the season first, 
     title: "How to clean up your league's data",
     summary: "What the AI Assistant's cleanup report checks, and where you fix each finding.",
     category: "Housekeeping",
-    updated: "2026-12-17",
+    updated: "2026-12-18",
     settings: ["seasons", "venues", "bonusTriggers"],
     body: `
-League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. It only reads: you make each fix yourself, on the page below. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
+League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. The report only reads: you make each fix yourself, on the page below, or ask the assistant where it says so. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
 
 ## Seasons
 
@@ -239,7 +239,7 @@ League data drifts over a season: a game misses its season, a tournament is neve
 ## Venues, players and setup
 
 - **Venue data.** An unfinished tournament whose venue was typed instead of picked from the list cannot be finalized: pick the venue in tournament entry. On **[Venues]({{admin}}/venues)**, switch **Active** off for places without a game in 60 days, and set **Venue Location** for the TV weather.
-- **Players who may be the same person.** Two players with the same or nearly the same name, such as different capitals, a missing accent or a common nickname (Mike and Michael), who never played in the same game. You see each one's number of games and first and last game. If one of them has no games, you can delete it on **[Members]({{admin}}/members)**. Players with games can't be merged on the site yet: make their names easier to tell apart, or contact Open Bar League support.
+- **Players who may be the same person.** Two players with the same or nearly the same name, such as different capitals, a missing accent or a common nickname (Mike and Michael), who never played in the same game. You see each one's number of games and first and last game. If they are one person, ask the assistant to merge them: it shows both side by side, says what moves and waits for your yes to that pair. Everything the duplicate has, such as games, knockouts and badges, moves to the player you keep, and their points are added together. It can't merge players who were in the same game, who are in a tournament that isn't finalized yet, or a duplicate who is an owner or admin. You can undo a merge for 30 days. If they are two people, make their names easier to tell apart on **[Members]({{admin}}/members)**.
 - **Bonus triggers never used.** Only checked while bonus triggers are on. Switch off the ones you don't use on **[Bonus Triggers]({{admin}}/bonus-triggers)**, so directors see fewer buttons.
 
 ## Good to know

@@ -5,6 +5,20 @@ import { prisma } from "@/lib/prisma";
 import { getDisplayName } from "@/lib/playerUtils";
 import { getLeagueIdBySlug } from "@/lib/league-utils";
 
+/**
+ * Whether the signed-in player still exists. A sign-in lasts 30 days on its own,
+ * so without this a player who was merged into another one or deleted would stay
+ * signed in. If the database can't answer, nobody is signed out.
+ */
+async function playerExists(uid: string): Promise<boolean> {
+  try {
+    return (await prisma.players_v2.count({ where: { uid } })) > 0;
+  } catch (error) {
+    console.error("Could not check whether a signed-in player still exists:", error);
+    return true;
+  }
+}
+
 export const authOptions: NextAuthOptions = {
   providers: [
     CredentialsProvider({
@@ -94,6 +108,9 @@ export const authOptions: NextAuthOptions = {
         token.leagueSlug = user.leagueSlug ?? "freeroll";
       }
 
+      // An empty token is a signed-out visitor, here and in server.mts
+      if (!user && !(token.uid && (await playerExists(token.uid as string)))) return {} as typeof token;
+
       if (trigger === "update" && session) {
         token.name = session.name;
         token.nickname = session.nickname ?? null;
@@ -104,6 +121,8 @@ export const authOptions: NextAuthOptions = {
     },
 
     async session({ session, token }) {
+      // An empty session is how NextAuth says "not signed in"
+      if (!token.uid) return {} as typeof session;
       if (session.user) {
         session.user.uid = token.uid as string;
         session.user.name = token.name as string;

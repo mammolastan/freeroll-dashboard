@@ -516,7 +516,7 @@ const CHECKS: Record<CheckName, Check> = {
       .map((reason) => reason.toLowerCase())
       .join('; ')}. Players who ever played in the same game are different people and are left out. Each player comes with their number of games and first and last game, so the owner can judge.`,
     suggestedFix:
-      'Ask the owner whether each pair is one person. If one of the two has no games, the owner can delete that one on the Members page. If both have games, the site cannot merge players yet: the owner can make the names easier to tell apart on the Members page, or contact Open Bar League support.',
+      'Ask the owner whether each pair is one person. Show the two side by side, one pair at a time. For a pair the owner says is one person, call propose_player_merge: it shows what would move and merges only after the owner says yes to that exact pair, and it can be undone for 30 days. If they are two people, the owner can make the names easier to tell apart on the Members page. Never merge on the likeness of the names alone.',
     page: 'members',
     async run({ league }) {
       const { count, pairs } = await findDuplicatePlayers(league, LIMITS.examples);
@@ -674,6 +674,6 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     },
     checks,
     howToFix:
-      'You cannot make these fixes: no tool changes games, seasons, venues, tournaments or players yet. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change.',
+      'You cannot make these fixes from here: this report only reads. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change. Exceptions, each only after the owner confirms it: seasons (propose_next_seasons, propose_season_change), venues (propose_venue_change) and duplicate players (propose_player_merge).',
   };
 }

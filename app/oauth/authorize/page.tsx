@@ -86,6 +86,10 @@ export default async function AuthorizePage({
           <li>its blind schedules, bonus triggers and the badges it can award</li>
           <li>its players&apos; names, nicknames and profile photos, and the badges they have</li>
           <li>
+            for players who may be the same person: how many games each played and when, and whether
+            they have a login (never the login itself)
+          </li>
+          <li>
             a cleanup report on its games and unfinished tournaments: their dates, venues and titles,
             and problems such as a missing season or two players on the same place (never who)
           </li>
@@ -102,6 +106,10 @@ export default async function AuthorizePage({
           <li>
             its players&apos; badges: it can award a badge to a player and remove one, after you
             confirm each one
+          </li>
+          <li>
+            duplicate players: it can merge two players who are the same person into one, after you
+            confirm that exact pair, and undo it for 30 days
           </li>
           <li>
             each only after you confirm the change in the chat. It shows you what will change first,
@@ -121,7 +129,10 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>change players&apos; names, accounts or anything else about them</li>
+          <li>
+            change players&apos; names, accounts or anything else about them, except by merging a
+            duplicate
+          </li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
           <li>see players&apos; points or rankings</li>
           <li>see or change any other league</li>

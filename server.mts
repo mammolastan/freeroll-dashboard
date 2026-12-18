@@ -1067,7 +1067,11 @@ app.prepare().then(async () => {
           secret,
         });
 
-        if (decoded && decoded.uid && typeof decoded.uid === 'string') {
+        // A player who was merged into another one or deleted is no longer signed in
+        if (
+          decoded && decoded.uid && typeof decoded.uid === 'string' &&
+          (await prisma.players_v2.count({ where: { uid: decoded.uid } })) > 0
+        ) {
           socket.data.user = {
             uid: decoded.uid,
             name: (decoded.name as string) || 'Unknown',
@@ -1136,6 +1140,21 @@ app.prepare().then(async () => {
         // No broadcast on normal ticks — clients compute their own countdown
       }
     }, 1000);
+
+    // Merged players can be brought back for 30 days. After that, delete what was
+    // kept for it, which includes their email and password hash (see lib/services/player-merge.ts)
+    const clearExpiredMerges = async () => {
+      try {
+        await prisma.mcpPlayerMerge.updateMany({
+          where: { undo_until: { lte: new Date() }, restore_record: { not: null } },
+          data: { restore_record: null },
+        });
+      } catch (error) {
+        console.error(`Could not clear old merge records (${(error as { code?: string }).code ?? 'unknown'})`);
+      }
+    };
+    void clearExpiredMerges();
+    setInterval(clearExpiredMerges, 24 * 60 * 60 * 1000);
 
     // Periodic database sync - save all timer states every 30 seconds
     // Only sync timers that are active (running or paused) AND have connected clients

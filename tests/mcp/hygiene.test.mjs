@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:write/7') {
+async function connect(player_uid, league_id, scope = 'league:write/8') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -472,6 +472,7 @@ test('players who may be the same person', async () => {
   const c = byCheck(await report()).duplicate_players;
   assert.equal(c.severity, 'low');
   assert.equal(c.adminPage.name, 'Members');
+  assert.match(c.suggestedFix, /propose_player_merge.*exact pair.*undone for 30 days/);
   const pairs = c.examples.map((e) => e.players.map((p) => p.uid));
   // Strongest reason first; Tom/Tim Stone, the two Sam Lees and the other league's Michael Stone are not here
   assert.deepEqual(pairs, [
