@@ -12,8 +12,10 @@ export const SCOPE = 'league:read';
  *
  *   league:read    the league's name and settings
  *   league:read/2  also venues, seasons, blind schedules, bonus triggers and badges
+ *   league:read/3  also the cleanup report: games and unfinished tournaments by date,
+ *                  venue and title, and problems in their seasons and places
  */
-export const APPROVED_ACCESS = `${SCOPE}/2`;
+export const APPROVED_ACCESS = `${SCOPE}/3`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

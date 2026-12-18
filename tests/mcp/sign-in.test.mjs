@@ -313,7 +313,7 @@ const LISTS = [
   'list_bonus_triggers',
   'list_badges',
 ];
-const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'run_hygiene_checks'];
 const names = ({ items }) => items.map((item) => item.name);
 
 async function assertRefused(response, error) {
@@ -579,7 +579,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges'])
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report'])
     assert.ok(html.includes(word), word);
 });
 

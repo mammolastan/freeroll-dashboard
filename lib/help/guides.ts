@@ -215,6 +215,39 @@ A game joins a season **when the game is created**. So create the season first, 
 `,
   },
   {
+    slug: "clean-up-league-data",
+    title: "How to clean up your league's data",
+    summary: "What the AI Assistant's cleanup report checks, and where you fix each finding.",
+    category: "Housekeeping",
+    updated: "2026-12-17",
+    settings: ["seasons", "venues", "bonusTriggers"],
+    body: `
+League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. It only reads: you make each fix yourself, on the page below. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
+
+## Seasons
+
+- **Games missing a season.** A game dated inside an active season that does not belong to it. Quarterly and other seasons only count the games that belong to them. Fix it on **[Tournaments]({{admin}}/tournaments)**: search for the game's date, open it and tick the season under Competition Periods. Monthly rankings count games by date, so a missing monthly season only changes where the game is listed.
+- **Games in the wrong season.** The game's date is outside the season's dates, usually because the date was changed later. On **[Tournaments]({{admin}}/tournaments)**, correct the date or move the game to the right season.
+- **Gaps and overlaps.** In the next four weeks, days that no active season covers, or two active seasons of one type that overlap. Fix the dates or add the season on **[Seasons]({{admin}}/seasons)**.
+- **Seasons ending soon.** An active season ends within 14 days and there is no next one. Create it on **[Seasons]({{admin}}/seasons)** before its first game.
+
+## Games
+
+- **Unfinished tournaments.** Still not finalized two days after their date, so their points are missing. Open them in **[tournament entry]({{admin}}/tournament-entry)** and finalize them, or delete those that never happened.
+- **Incomplete results.** Games from the last 12 months with no players, a player without a place, two players on one place, or places that skip a number. A game finalized in tournament entry can be reopened there with **Revert to Draft**, corrected and finalized again. This recalculates the whole game. Older games often share places on purpose and are not checked.
+
+## Venues and setup
+
+- **Venue data.** An unfinished tournament whose venue was typed instead of picked from the list cannot be finalized: pick the venue in tournament entry. On **[Venues]({{admin}}/venues)**, switch **Active** off for places without a game in 60 days, and set **Venue Location** for the TV weather.
+- **Bonus triggers never used.** Only checked while bonus triggers are on. Switch off the ones you don't use on **[Bonus Triggers]({{admin}}/bonus-triggers)**, so directors see fewer buttons.
+
+## Good to know
+
+- The report never shows players' names, contact details or results.
+- Possible duplicate players are not checked yet, because the assistant cannot see names.
+`,
+  },
+  {
     slug: "let-players-check-in",
     title: "How to let players check themselves in",
     summary: "Switch on self check-in, choose when it closes, and show players where to go.",

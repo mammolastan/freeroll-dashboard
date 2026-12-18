@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { HELP_GUIDES } from '../../lib/help/guides';
+import { HYGIENE_PAGES } from '../../lib/mcp/hygiene';
 import { ADMIN_PAGES, SETTINGS_CATALOG, SETUP_CATALOG } from '../../types/settings-catalog';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -61,16 +62,19 @@ export function findProblems(configKeys = leagueConfigKeys()): string[] {
     if (!existsSync(path.join(ADMIN_FOLDER, page, 'page.tsx'))) problems.push(`Admin page "${page}" does not exist`);
   }
 
+  const pageExists = (page: string) =>
+    [page, `(fullscreen)/${page}`].some((folder) => existsSync(path.join(ADMIN_FOLDER, folder, 'page.tsx')));
+  for (const page of HYGIENE_PAGES) {
+    if (!pageExists(page)) problems.push(`The cleanup report links to an admin page that does not exist: ${page}`);
+  }
+
   const settingKeys = [...catalogKeys, ...SETUP_CATALOG.map(({ key }) => key)];
   for (const guide of HELP_GUIDES) {
     for (const key of guide.settings ?? []) {
       if (!settingKeys.includes(key)) problems.push(`Guide "${guide.slug}" names an unknown setting: ${key}`);
     }
     for (const [, page] of guide.body.matchAll(/\{\{admin\}\}\/([\w/-]+)/g)) {
-      const exists = [page, `(fullscreen)/${page}`].some((folder) =>
-        existsSync(path.join(ADMIN_FOLDER, folder, 'page.tsx'))
-      );
-      if (!exists) problems.push(`Guide "${guide.slug}" links to an admin page that does not exist: ${page}`);
+      if (!pageExists(page)) problems.push(`Guide "${guide.slug}" links to an admin page that does not exist: ${page}`);
     }
   }
   return problems;
