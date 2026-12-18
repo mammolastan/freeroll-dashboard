@@ -108,7 +108,7 @@ export default async function ConnectionsPage() {
           <p className="text-sm">
             The assistant can explain your settings, guide you to the right admin page and change
             your league&apos;s settings, venues, seasons, blind schedules and bonus triggers, and
-            award badges to players, each only after you confirm it in the chat. It can&apos;t see
+            award or remove players&apos; badges, each only after you confirm it in the chat. It can&apos;t see
             your players&apos; contact details or results.
           </p>
           <div className="text-sm">

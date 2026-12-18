@@ -751,7 +751,7 @@ test('badges: propose, then award, logged without the note', async () => {
   assert.match(proposal.summary, /^Award the badge "Charity Champ" to Dana Deuce \("Ducks"\) in Aces League\. It is recorded as earned on March 7, 2026\./);
   assert.match(proposal.summary, /Note that players can read: "Won the spring charity game"/);
   assert.match(proposal.summary, /player's profile and in the season rankings/);
-  assert.match(proposal.summary, /only the platform operator can remove it/);
+  assert.match(proposal.summary, /can be removed here in the chat.*admin pages have no button/);
   assert.ok(!/@/.test(JSON.stringify(proposal)), 'no contact details');
   assert.equal((await awardsOf('u-p1', 'b-charity')).length, 0, 'nothing yet');
 
@@ -878,6 +878,138 @@ test('badges: the admin page answers as before and writes the log', async () => 
   for (const badgeId of ['b-off', QUARTERLY, QUARTERLY]) assert.equal((await assign({ badgeId, playerUid: 'u-admin' })).status, 201);
 });
 
+const remove = (who, player_uid, award_id) => tool(who, 'propose_badge_removal', { player_uid, award_id });
+const giveRow = (player_uid, badge_id, day, more) =>
+  db.playerBadge.create({ data: { player_uid, badge_id, earned_at: new Date(`${day}T00:00:00Z`), ...more } });
+
+test('badge removal: only the chosen award goes, and the log can give it back', async () => {
+  await db.players_v2.create({
+    data: { uid: 'u-p4', league_id: 1, email: 'p4@example.test', first_name: 'Rita', last_name: 'River', nickname: 'Riv' },
+  });
+  await giveRow('u-p4', 'b-charity', '2026-02-01');
+  const march = await giveRow('u-p4', QUARTERLY, '2026-03-31', {
+    description: 'Secret spring note',
+    quarter: 'Q1',
+    year: 2026,
+    game_id: 'g-9',
+    expiration: new Date('2090-01-01T00:00:00Z'),
+  });
+  const june = await giveRow('u-p4', QUARTERLY, '2026-06-30');
+  const total = await db.playerBadge.count();
+
+  // find_players tells the two apart by date
+  const [found] = (await tool(owner, 'find_players', { name: 'Rita' })).items;
+  assert.deepEqual(found.badges.filter((b) => b.name === 'Quarterly Champ'), [
+    { awardId: march.id, name: 'Quarterly Champ', earnedOn: '2026-03-31' },
+    { awardId: june.id, name: 'Quarterly Champ', earnedOn: '2026-06-30' },
+  ]);
+
+  const proposal = await remove(owner, 'u-p4', march.id);
+  assert.deepEqual([proposal.status, proposal.risk], ['waiting_for_owner', 'medium']);
+  assert.match(proposal.summary, /^Remove the badge "Quarterly Champ", earned on March 31, 2026, from Rita River \("Riv"\) in Aces League\. Its note: "Secret spring note"\./);
+  assert.match(proposal.summary, /disappears from the player's profile and the season rankings.*points don't change/);
+  assert.match(proposal.summary, /keeps the other award of this badge, earned on June 30, 2026/);
+  assert.ok(!proposal.summary.includes('@'));
+  assert.equal(await db.playerBadge.count(), total, 'nothing yet');
+
+  assert.equal((await apply(owner, proposal.changeId)).applied, true);
+  assert.equal(await db.playerBadge.count(), total - 1);
+  assert.deepEqual((await awardsOf('u-p4', QUARTERLY)).map((r) => r.id), [june.id]);
+  assert.equal((await awardsOf('u-p4', 'b-charity')).length, 1);
+
+  const [log] = await logRows({ change_id: proposal.changeId });
+  assert.deepEqual(
+    [log.league_id, log.player_uid, log.source, log.client_name, log.kind, log.target, log.after_value],
+    [1, 'u-owner', 'assistant', 'Claude', 'badge_award', String(march.id), null]
+  );
+  assert.deepEqual(json(log.before_value), {
+    playerUid: 'u-p4',
+    badgeId: QUARTERLY,
+    badge: 'Quarterly Champ',
+    earnedOn: '2026-03-31',
+    earnedAt: '2026-03-31T00:00:00.000Z',
+    note: 'Secret spring note',
+    expiresAt: '2090-01-01T00:00:00.000Z',
+    quarter: 'Q1',
+    year: 2026,
+    gameId: 'g-9',
+    createdAt: march.CreatedAt.toISOString(),
+  });
+  const recent = await tool(owner, 'list_recent_changes');
+  const shown = recent.changes.find((c) => c.changeId === proposal.changeId);
+  assert.deepEqual(
+    [shown.label, shown.before, shown.after, shown.where],
+    ['Badge "Quarterly Champ" removed from Rita River', 'Earned on 2026-03-31', '(removed)', 'through Claude']
+  );
+  assert.ok(!JSON.stringify(recent).includes('Secret spring note'));
+});
+
+test('badge removal: refusals change nothing', async () => {
+  const [mine] = await awardsOf('u-p4', 'b-charity');
+  const theirs = await giveRow('u-kings', 'b-charity', '2026-01-01');
+  const pendingBefore = await pendingCount();
+  const refused = async (player_uid, award_id, pattern) => {
+    const text = await toolError(owner, 'propose_badge_removal', { player_uid, award_id });
+    assert.match(text, pattern);
+    assert.ok(!/Kenny|Crown|Kings/.test(text));
+  };
+  await refused('u-kings', theirs.id, /no player with that uid/);
+  await refused('u-p4', theirs.id, /has no badge award with that id/);
+  await refused('u-p1', mine.id, /has no badge award with that id/); // another player's
+  await refused('u-p4', 999_999, /has no badge award with that id/);
+  assert.equal(await pendingCount(), pendingBefore);
+
+  // A connection of its own, so the limit on writes doesn't bite
+  const me = await connect('u-owner', 1);
+  const late = await remove(me, 'u-p4', mine.id);
+  assert.equal((await apply(owner2, late.changeId)).reason, 'not_found');
+  await db.mcpPendingChange.update({ where: { id: late.changeId }, data: { expires_at: new Date(Date.now() - 1000) } });
+  assert.equal((await apply(me, late.changeId)).reason, 'expired');
+  assert.equal((await awardsOf('u-p4', 'b-charity')).length, 1);
+
+  const edited = await remove(me, 'u-p4', mine.id);
+  await db.playerBadge.update({ where: { id: mine.id }, data: { description: 'New note' } });
+  assert.equal((await apply(me, edited.changeId)).reason, 'changed_meanwhile');
+
+  const first = await remove(me, 'u-p4', mine.id);
+  const second = await remove(me, 'u-p4', mine.id);
+  assert.equal((await apply(me, first.changeId)).applied, true);
+  assert.equal((await apply(me, first.changeId)).reason, 'already_applied');
+  assert.equal((await apply(me, second.changeId)).reason, 'changed_meanwhile'); // removed meanwhile
+  assert.equal(await db.mcpChangeLog.count({ where: { target: String(mine.id), after_value: null } }), 1);
+  assert.equal(await db.playerBadge.count({ where: { id: theirs.id } }), 1);
+});
+
+test('badge removal: award, remove and award again in one chat', async () => {
+  const give = async () => {
+    const { changeId } = await award(owner, 'u-p4', 'Aces Hero', { earned_on: '2026-04-04', reason: 'Again' });
+    assert.equal((await apply(owner, changeId)).applied, true);
+    const rows = await awardsOf('u-p4', 'b-aces');
+    assert.equal(rows.length, 1);
+    return rows[0];
+  };
+  const first = await give();
+  assert.equal((await apply(owner, (await remove(owner, 'u-p4', first.id)).changeId)).applied, true);
+  assert.equal((await awardsOf('u-p4', 'b-aces')).length, 0);
+  const again = await give();
+  assert.deepEqual([again.earned_at, again.description], [first.earned_at, 'Again']);
+});
+
+test('badge removal: works for a retired badge and while badges are switched off', async () => {
+  const retired = await giveRow('u-p4', 'b-off', '2025-05-05');
+  const { league_settings } = await db.leagues.findUnique({ where: { id: 1 } });
+  const off = JSON.stringify({ ...JSON.parse(league_settings), badgesEnabled: false });
+  await db.leagues.update({ where: { id: 1 }, data: { league_settings: off } });
+  try {
+    const proposal = await remove(owner, 'u-p4', retired.id);
+    assert.match(proposal.summary, /It has no note\. Badges are switched off.*can no longer be awarded/);
+    assert.equal((await apply(owner, proposal.changeId)).applied, true);
+  } finally {
+    await db.leagues.update({ where: { id: 1 }, data: { league_settings } });
+  }
+  assert.equal((await awardsOf('u-p4', 'b-off')).length, 0);
+});
+
 // ---------------------------------------------------------------- the same refusals for every kind
 
 const KINDS = [
@@ -914,7 +1046,7 @@ test('every kind: another chat, another league, expiry and twice are refused', a
 
 test('every kind: an admin who is not the owner cannot propose, and a lost role stops apply', async () => {
   const adminConnection = await connect('u-admin', 1);
-  for (const [name, args] of KINDS) {
+  for (const [name, args] of [...KINDS, ['propose_badge_removal', { player_uid: 'u-p1', award_id: 1 }]]) {
     assert.equal((await callTool(adminConnection.token, name, args)).status, 401, name);
   }
   const ownerToo = await connect('u-owner', 1);

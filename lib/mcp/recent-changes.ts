@@ -98,18 +98,21 @@ const labels = new Map(
   SETTINGS_CATALOG.map(({ key, meaning }) => [key, meaning.status === 'working' ? meaning.label : key])
 );
 
-/** The player a badge was awarded to. */
-const awardedTo = (change: LoggedChange) =>
-  change.kind === BADGE_AWARD_KIND ? [(change.after as { playerUid: string }).playerUid] : [];
+/** A badge awarded (no value before) or removed (none after). A removed one's note is never shown. */
+const awardIn = ({ before, after }: LoggedChange) =>
+  (after ?? before) as { playerUid: string; badge: string; earnedOn: string };
+const badgePlayer = (change: LoggedChange) => (change.kind === BADGE_AWARD_KIND ? [awardIn(change).playerUid] : []);
 
 function describe(change: LoggedChange, scheduleNames: Map<number, string>, playerName: (uid: string) => string) {
   if (change.kind === BADGE_AWARD_KIND) {
-    const { playerUid, badge, earnedOn } = change.after as { playerUid: string; badge: string; earnedOn: string };
+    const { playerUid, badge, earnedOn } = awardIn(change);
+    const earned = `Earned on ${earnedOn}`;
+    const removed = change.after === null;
     return {
       what: change.kind,
-      label: `Badge "${badge}" awarded to ${playerName(playerUid)}`,
-      before: '(not awarded)',
-      after: `Earned on ${earnedOn}`,
+      label: `Badge "${badge}" ${removed ? 'removed from' : 'awarded to'} ${playerName(playerUid)}`,
+      before: removed ? earned : '(not awarded)',
+      after: removed ? '(removed)' : earned,
     };
   }
   if (change.kind in RECORD_KINDS) {
@@ -136,7 +139,7 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>, play
 export async function listRecentChanges(league: McpLeague, offset: number, limit = RECENT_CHANGES_PAGE) {
   const { changes, total } = await listChanges(league.id, { limit, offset });
 
-  const uids = [...new Set(changes.flatMap((change) => [change.playerUid, ...awardedTo(change)]))];
+  const uids = [...new Set(changes.flatMap((change) => [change.playerUid, ...badgePlayer(change)]))];
   const [people, schedules] = await Promise.all([
     prisma.players_v2.findMany({
       where: { uid: { in: uids } },

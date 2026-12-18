@@ -1,12 +1,15 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { revalidateBadgesCache } from '@/lib/rankings-cache';
 import { ChangeActor, recordChanges } from '@/lib/services/change-log';
 import { ServiceError } from '@/lib/services/errors';
 
 /**
- * Awarding a badge to a player by hand. The admin Badges page and the league
- * assistant both award through here, so both follow the same rules and every
- * award lands in the league change log (kind "badge_award", target the id of
- * the award). There is no way to take a badge back yet.
+ * Awarding a badge to a player by hand, and removing one. The admin Badges page
+ * and the league assistant both award through here, so both follow the same
+ * rules; only the assistant can remove, the admin page has no button for it.
+ * Both land in the league change log (kind "badge_award", target the id of the
+ * award; a removal has no value after).
  */
 
 export const BADGE_AWARD_KIND = 'badge_award';
@@ -49,7 +52,7 @@ export async function awardBadge(
   if (!player) throw new ServiceError('Player not found', 404);
   if (player.league_id !== leagueId) throw new ServiceError('Player does not belong to this league', 403);
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     if (!isStackableBadge(badgeId)) {
       const existing = await tx.playerBadge.findFirst({ where: currentAwards(playerUid, badgeId) });
       if (existing) throw new ServiceError('Player already has this badge', 409);
@@ -78,4 +81,54 @@ export async function awardBadge(
     ]);
     return { playerBadge, changeId };
   });
+  await refreshRankings();
+  return result;
+}
+
+/** The award is saved by now, so a cache problem must not look like a failed save. */
+async function refreshRankings() {
+  try {
+    await revalidateBadgesCache();
+  } catch (error) {
+    console.error('Rankings keep showing the old badges for a while:', error);
+  }
+}
+
+/** One award, if its player belongs to the league. Also when the badge is retired or the award expired. */
+export const findLeagueAward = (leagueId: number, awardId: number, db: Prisma.TransactionClient = prisma) =>
+  db.playerBadge.findFirst({
+    where: { id: awardId, player: { league_id: leagueId } },
+    include: { badge: { select: { short_description: true } } },
+  });
+export type LeagueAward = NonNullable<Awaited<ReturnType<typeof findLeagueAward>>>;
+
+/** Everything needed to give the same award back. The note can be private: never show this as it is. */
+export const awardSnapshot = (award: LeagueAward) => ({
+  playerUid: award.player_uid,
+  badgeId: award.badge_id,
+  badge: award.badge.short_description,
+  earnedOn: award.earned_at.toISOString().slice(0, 10),
+  earnedAt: award.earned_at.toISOString(),
+  note: award.description,
+  expiresAt: award.expiration?.toISOString() ?? null,
+  quarter: award.quarter,
+  year: award.year,
+  gameId: award.game_id,
+  createdAt: award.CreatedAt?.toISOString() ?? null,
+});
+
+/** Removes one award (one player_badges row) and nothing else. */
+export async function removeBadge(leagueId: number, awardId: number, actor: ChangeActor) {
+  const result = await prisma.$transaction(async (tx) => {
+    const award = await findLeagueAward(leagueId, awardId, tx);
+    // Of two removals at the same time, only one deletes the row
+    const { count } = award ? await tx.playerBadge.deleteMany({ where: { id: award.id } }) : { count: 0 };
+    if (!award || count !== 1) throw new ServiceError('This player does not have this badge anymore', 404);
+    const changeId = await recordChanges(tx, leagueId, actor, [
+      { kind: BADGE_AWARD_KIND, target: String(award.id), before: awardSnapshot(award), after: null },
+    ]);
+    return { award, changeId };
+  });
+  await refreshRankings();
+  return result;
 }

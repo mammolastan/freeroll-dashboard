@@ -40,6 +40,15 @@ export async function revalidateRankingsCache(
   }
 }
 
+/** Tag of the cached badges shown in the season rankings. Shared by all leagues. */
+export const BADGES_CACHE_TAG = "badges-batch";
+
+/** Call after a badge is awarded or removed: the rankings keep badges for days otherwise. */
+export async function revalidateBadgesCache(): Promise<void> {
+  const { revalidateTag } = await import("next/cache");
+  revalidateTag(BADGES_CACHE_TAG);
+}
+
 /**
  * Generates cache tags for a rankings query.
  * Returns both a specific tag and an "all" tag so that either granular

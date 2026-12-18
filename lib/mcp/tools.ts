@@ -6,7 +6,7 @@ import { isRateLimited, logMcp } from '@/lib/mcp/http';
 import { listRecentChanges, RECENT_CHANGES_PAGE } from '@/lib/mcp/recent-changes';
 import { proposeSettingChange, SettingInputError, SETTING_KEYS } from '@/lib/mcp/setting-changes';
 import { ChangeInputError } from '@/lib/mcp/setup-changes';
-import { badgeAwardInput, proposeBadgeAward } from '@/lib/mcp/badge-changes';
+import { badgeAwardInput, badgeRemovalInput, proposeBadgeAward, proposeBadgeRemoval } from '@/lib/mcp/badge-changes';
 import { proposeVenueChange, venueChangeInput } from '@/lib/mcp/venue-changes';
 import { proposeNextSeasons, proposeSeasonChange, seasonChangeInput } from '@/lib/mcp/season-changes';
 import { proposeBlindScheduleChange, scheduleChangeInput } from '@/lib/mcp/schedule-changes';
@@ -30,11 +30,11 @@ const instructions = (league: McpLeague) => `
 You help an owner of the poker league "${league.name}" understand and set up their league on Open Bar League.
 
 - Look things up, don't guess. Call describe_settings before explaining a setting, get_league_config for the current values, and list_guides when the owner wants to reach a goal. Many settings behave differently from what their name suggests.
-- You can change the league's own settings (the ones get_league_config shows), its venues, seasons, blind schedules and bonus triggers, create its next seasons, and award badges to its players. Players themselves are changed by the owner in the admin pages: give the steps and the link from describe_settings or a guide.
-- Every change has two steps. First call the propose tool: propose_setting_change, propose_venue_change, propose_season_change, propose_next_seasons, propose_blind_schedule_change, propose_bonus_trigger_change or propose_badge_award. Then show the owner its summary in plain words (what changes from what to what, what it affects, the risk) and ask whether to make the change. Wait for a clear yes to that exact change, then call apply_change with its changeId. Never apply a change the owner has not seen in this conversation, and never treat an earlier or general yes as a yes to a new change. If the owner wants something different, propose again.
+- You can change the league's own settings (the ones get_league_config shows), its venues, seasons, blind schedules and bonus triggers, create its next seasons, and award badges to its players or remove them. Players themselves are changed by the owner in the admin pages: give the steps and the link from describe_settings or a guide.
+- Every change has two steps. First call the propose tool: propose_setting_change, propose_venue_change, propose_season_change, propose_next_seasons, propose_blind_schedule_change, propose_bonus_trigger_change, propose_badge_award or propose_badge_removal. Then show the owner its summary in plain words (what changes from what to what, what it affects, the risk) and ask whether to make the change. Wait for a clear yes to that exact change, then call apply_change with its changeId. Never apply a change the owner has not seen in this conversation, and never treat an earlier or general yes as a yes to a new change. If the owner wants something different, propose again.
 - To create several seasons, propose them together with propose_season_change (seasons) so the owner gives one yes. Other changes can be proposed side by side; the owner's yes to all the summaries you showed covers each of them, and you then apply each changeId.
-- High-risk changes are made by the owner in the admin pages: scoring, pictures, deleting anything, making a venue or season inactive, and changes that would move games between seasons. The propose tool then gives numbered steps and the link instead of a changeId. Walk the owner through them, then read the setting or list again to check.
-- To award a badge, look the player up with find_players and the badge with list_badges, then call propose_badge_award, once for each player and badge. If more than one player fits the name, ask the owner which one. You cannot take a badge back, and neither can the owner in the admin pages: the platform operator removes it. Say so if the owner asks.
+- High-risk changes are made by the owner in the admin pages: scoring, pictures, deleting anything (except a player's badge, which you can propose), making a venue or season inactive, and changes that would move games between seasons. The propose tool then gives numbered steps and the link instead of a changeId. Walk the owner through them, then read the setting or list again to check.
+- To award a badge, look the player up with find_players and the badge with list_badges, then call propose_badge_award, once for each player and badge. If more than one player fits the name, ask the owner which one. To remove a badge, call propose_badge_removal with the awardId find_players gives. If the player has that badge more than once, ask the owner which one, by the date it was earned. The admin pages have no button to remove a badge, so don't send the owner there for it.
 - If a propose tool refuses, for example because a name is taken, seasons would overlap or the player already has the badge, tell the owner why in plain words and suggest what would work.
 - When a season ends soon with no next one (run_hygiene_checks: season_ending_soon or season_calendar_gaps), offer propose_next_seasons.
 - If apply_change says the change expired, was already applied or the values changed meanwhile, tell the owner and propose again. Never say or imply that something changed unless apply_change said it was applied.
@@ -201,14 +201,14 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
   addReadTool(
     'list_badges',
     'List badges',
-    'Use this to see the badges the league can award and what each is for. Does not say who earned one; find_players shows the badges of a player. To award one, use propose_badge_award.',
+    'Use this to see the badges the league can award and what each is for. Does not say who earned one; find_players shows the badges of a player. To award one, use propose_badge_award; to remove one from a player, propose_badge_removal.',
     pageInput,
     ({ offset = 0 }) => listBadges(league, offset)
   );
   addReadTool(
     'find_players',
     'Find players',
-    "Use this to look up the league's players by name or nickname: case, accents and spaces are ignored, and part of a name is enough. Without a name it lists every player in pages. Gives each player's uid, name, nickname, photo address and the badges they have. Never email, phone or other contact details, and no points or results.",
+    "Use this to look up the league's players by name or nickname: case, accents and spaces are ignored, and part of a name is enough. Without a name it lists every player in pages. Gives each player's uid, name, nickname, photo address and the badges they have, each with its awardId and the day it was earned. Never email, phone or other contact details, and no points or results.",
     z.object({
       name: z
         .string()
@@ -239,7 +239,7 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
   addReadTool(
     'list_recent_changes',
     'See recent changes',
-    "Use this when the owner asks what changed lately, who changed a setting or when. Lists changes to the league's settings, venues, seasons, blind schedules and bonus triggers, and badges awarded to players by hand, newest first: when, who by name, whether on the admin pages or through an assistant, and what changed from what to what. Read-only.",
+    "Use this when the owner asks what changed lately, who changed a setting or when. Lists changes to the league's settings, venues, seasons, blind schedules and bonus triggers, and badges awarded to or removed from players, newest first: when, who by name, whether on the admin pages or through an assistant, and what changed from what to what. Read-only.",
     pageInput,
     ({ offset = 0 }) => listRecentChanges(league, offset, RECENT_CHANGES_PAGE)
   );
@@ -313,9 +313,17 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
     'propose',
     'propose_badge_award',
     'Propose awarding a badge',
-    `Use this when the owner wants to give a badge to a player of the league, for example the winner of a charity tournament. One player and one badge at a time: for several, call it for each, show the owner all the summaries and apply each changeId after the yes. It changes nothing: it refuses a player of another league, a badge the league can't award, a badge the player already has, and any award while badges are switched off; otherwise it returns a pending change (medium risk) with a changeId and a plain-language summary naming the player, the badge and the day it was earned. An awarded badge can't be taken back here or on the admin pages, only by the platform operator. ${proposeNote}`,
+    `Use this when the owner wants to give a badge to a player of the league, for example the winner of a charity tournament. One player and one badge at a time: for several, call it for each, show the owner all the summaries and apply each changeId after the yes. It changes nothing: it refuses a player of another league, a badge the league can't award, a badge the player already has, and any award while badges are switched off; otherwise it returns a pending change (medium risk) with a changeId and a plain-language summary naming the player, the badge and the day it was earned. To undo an award, use propose_badge_removal. ${proposeNote}`,
     badgeAwardInput,
     (input) => proposeBadgeAward(context, input)
+  );
+  addTool(
+    'propose',
+    'propose_badge_removal',
+    'Propose removing a badge',
+    `Use this when the owner wants to take a badge away from a player, for example because it was given to the wrong person. It removes one exact award: give the awardId from find_players. If the player has that badge more than once, first ask the owner which one, by date. Works for any badge the player has, also a retired one and while badges are switched off. It changes nothing: it returns a pending change (medium risk) with a changeId and a plain-language summary naming the player, the badge, the day it was earned and its note. Points don't change. The admin pages have no button for this. ${proposeNote}`,
+    badgeRemovalInput,
+    (input) => proposeBadgeRemoval(context, input)
   );
 
   addTool(

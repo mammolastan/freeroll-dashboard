@@ -100,16 +100,16 @@ export default async function AuthorizePage({
             triggers, and create its next seasons
           </li>
           <li>
-            its players&apos; badges: it can award a badge to a player, after you confirm each award.
-            It can&apos;t take a badge back
+            its players&apos; badges: it can award a badge to a player and remove one, after you
+            confirm each one
           </li>
           <li>
             each only after you confirm the change in the chat. It shows you what will change first,
             and nothing changes until you say yes.
           </li>
           <li>
-            not the scoring or the pictures, and it can&apos;t delete anything, make a venue or season
-            inactive, or move games between seasons: for those it gives you the steps to follow in
+            not the scoring or the pictures, and it can&apos;t delete anything else, make a venue or
+            season inactive, or move games between seasons: for those it gives you the steps to follow in
             the admin pages
           </li>
         </ul>
