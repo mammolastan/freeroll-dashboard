@@ -41,7 +41,7 @@ export async function recordChanges(
 ): Promise<string> {
   const changeId = actor.changeId ?? randomUUID();
   if (entries.length === 0) return changeId;
-  await tx.leagueChangeLog.createMany({
+  await tx.mcpChangeLog.createMany({
     data: entries.map((entry) => ({
       league_id: leagueId,
       change_id: changeId,
@@ -75,13 +75,13 @@ export async function listChanges(
   { limit, offset = 0 }: { limit: number; offset?: number }
 ): Promise<{ changes: LoggedChange[]; total: number }> {
   const [rows, total] = await Promise.all([
-    prisma.leagueChangeLog.findMany({
+    prisma.mcpChangeLog.findMany({
       where: { league_id: leagueId },
       orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
       skip: offset,
       take: limit,
     }),
-    prisma.leagueChangeLog.count({ where: { league_id: leagueId } }),
+    prisma.mcpChangeLog.count({ where: { league_id: leagueId } }),
   ]);
   return {
     total,

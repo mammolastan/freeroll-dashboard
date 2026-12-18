@@ -183,7 +183,7 @@ const adminPut = (cookie, page, body) =>
     body: JSON.stringify(body),
   });
 
-const logRows = (where = {}) => db.leagueChangeLog.findMany({ where, orderBy: { id: 'asc' } });
+const logRows = (where = {}) => db.mcpChangeLog.findMany({ where, orderBy: { id: 'asc' } });
 
 // A fresh connection for each test, so the limit on writes only bites where a test wants it
 let owner, owner2;
@@ -414,13 +414,13 @@ test('writes have their own, lower limit', async () => {
 
 test('admin page saves work as before and are logged', async () => {
   const cookie = await login(people.admin);
-  const start = await db.leagueChangeLog.count();
+  const start = await db.mcpChangeLog.count();
 
   // Saving the whole form with nothing changed logs nothing
   const same = await adminPut(cookie, 'config', { gameDefaults: { allowChat: false } });
   assert.equal(same.status, 200);
   assert.equal((await same.json()).config.gameDefaults.allowChat, false);
-  assert.equal(await db.leagueChangeLog.count(), start);
+  assert.equal(await db.mcpChangeLog.count(), start);
 
   const response = await adminPut(cookie, 'config', { badgesEnabled: false, timezone: 'America/Denver' });
   assert.equal(response.status, 200);
@@ -437,7 +437,7 @@ test('admin page saves work as before and are logged', async () => {
   assert.equal(rows[0].change_id, rows[1].change_id, 'one save, one change id');
 
   // The same refusals as before, and nothing logged for them
-  const count = await db.leagueChangeLog.count();
+  const count = await db.mcpChangeLog.count();
   const tooMany = await adminPut(cookie, 'config', { gameDefaults: { defaultStartPoints: 5000 } });
   assert.equal(tooMany.status, 400);
   assert.deepEqual(await tooMany.json(), { error: 'Start points must be a whole number from 0 to 1000' });
@@ -448,7 +448,7 @@ test('admin page saves work as before and are logged', async () => {
   const bad = await adminPut(cookie, 'scoring', { scoringSystem: { rules: [], defaultPoints: 0 } });
   assert.equal(bad.status, 400);
   assert.equal((await bad.json()).error, 'Validation failed');
-  assert.equal(await db.leagueChangeLog.count(), count);
+  assert.equal(await db.mcpChangeLog.count(), count);
 
   const scoring = await adminPut(cookie, 'scoring', {
     scoringSystem: { rules: [{ placement: 2, points: 50 }, { placement: 1, points: 100 }], defaultPoints: 0 },
@@ -466,7 +466,7 @@ test('admin page saves work as before and are logged', async () => {
 
 test('list_recent_changes: newest first, by name and source, one league only', async () => {
   const { changes, total, note } = await tool(owner, 'list_recent_changes');
-  assert.equal(total, await db.leagueChangeLog.count({ where: { league_id: 1 } }));
+  assert.equal(total, await db.mcpChangeLog.count({ where: { league_id: 1 } }));
   assert.ok(changes.length > 5 && changes.length <= 20);
   assert.match(note, /UTC/);
   const times = changes.map((c) => c.when);
