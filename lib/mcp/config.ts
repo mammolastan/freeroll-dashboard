@@ -1,8 +1,14 @@
 import { prisma } from '@/lib/prisma';
 import { getLeagueRole } from '@/lib/league-auth';
 
-/** The only permission that exists: read this league's settings and setup. */
-export const SCOPE = 'league:read';
+/** Read this league's settings and setup. */
+export const READ_SCOPE = 'league:read';
+/** Change this league's settings, each change only after the owner confirms it in the chat. */
+export const WRITE_SCOPE = 'league:write';
+/** Owners only ever approve both together, so every connection gets both. */
+export const SCOPES = [READ_SCOPE, WRITE_SCOPE];
+/** The granted scopes as one space-separated OAuth scope value. */
+export const SCOPE = SCOPES.join(' ');
 
 /**
  * What the consent page listed when the owner pressed Allow, stored with the
@@ -16,8 +22,10 @@ export const SCOPE = 'league:read';
  *                  venue and title, and problems in their seasons and places
  *   league:read/4  also players' names, nicknames, photos and badges (find_players and the
  *                  duplicate players check). Never their email, phone or other contact details
+ *   league:write/5 also change the league's own settings, each change only after the owner
+ *                  confirms it in the chat, and read the league change log
  */
-export const APPROVED_ACCESS = `${SCOPE}/4`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/5`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:read/4') {
+async function connect(player_uid, league_id, scope = 'league:write/5') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -290,7 +290,7 @@ before(async () => {
   tokens.kings = await connect('u-kings', 2);
   tokens.empty = await connect('u-empty', 4);
   tokens.admin = await connect('u-admin', 1);
-  tokens.older = await connect('u-owner', 1, 'league:read/3');
+  tokens.older = await connect('u-owner', 1, 'league:read/4');
   await Promise.all([startServer(ON, 'aces,kings,empty'), startServer(OFF, undefined)]);
 });
 
@@ -347,7 +347,7 @@ test('the report runs every check and says it changes nothing', async () => {
   assert.deepEqual(r.checks.map((c) => c.check), CHECKS);
   assert.equal(r.checkedOn, iso(0));
   assert.equal(r.timezone, TIMEZONE);
-  assert.match(r.howToFix, /cannot change anything/);
+  assert.match(r.howToFix, /cannot make these fixes/);
   assert.equal(r.notChecked, undefined);
   for (const c of r.checks) {
     assert.ok(c.title && c.whatItLooksFor, c.check);

@@ -7,7 +7,7 @@ import path from 'path';
 import sharp from 'sharp';
 import { requireLeagueAdmin } from '@/lib/auth-utils';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
-import { saveLeagueConfig } from '@/lib/league-config';
+import { updateLeagueSettings } from '@/lib/services/league-settings';
 
 const UPLOAD_DIR = path.join(process.cwd(), 'public', 'uploads', 'league-images');
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -81,7 +81,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     await writeFile(path.join(UPLOAD_DIR, filename), processed);
 
     const leagueImageUrl = `/api/uploads/league-images/${filename}?t=${Date.now()}`;
-    await saveLeagueConfig(leagueId, { leagueImageUrl });
+    await updateLeagueSettings(leagueId, { leagueImageUrl }, { playerUid: auth.session.user.uid, source: 'admin' });
 
     return NextResponse.json({ leagueImageUrl });
   } catch (error) {
@@ -101,7 +101,7 @@ export async function DELETE(_request: NextRequest, { params }: RouteParams) {
       return NextResponse.json({ error: 'League not found' }, { status: 404 });
     }
 
-    await saveLeagueConfig(leagueId, { leagueImageUrl: null });
+    await updateLeagueSettings(leagueId, { leagueImageUrl: null }, { playerUid: auth.session.user.uid, source: 'admin' });
     // May not exist, e.g. when the saved image was an external URL
     await unlink(path.join(UPLOAD_DIR, filenameFor(leagueId))).catch(() => {});
 

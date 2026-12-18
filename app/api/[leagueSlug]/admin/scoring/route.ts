@@ -3,9 +3,9 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
 import { getLeagueRole, canAccessAdmin } from '@/lib/league-auth';
-import { getLeagueConfig, saveLeagueConfig } from '@/lib/league-config';
+import { getLeagueConfig } from '@/lib/league-config';
+import { SettingsError, updateScoringSystem } from '@/lib/services/league-settings';
 import { DEFAULT_SCORING_SYSTEM, ScoringSystemConfig } from '@/types/league-config';
-import { validateScoringSystem } from '@/lib/scoring';
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
@@ -60,19 +60,21 @@ export async function PUT(req: NextRequest, { params }: RouteParams) {
 
   const { scoringSystem } = body;
 
-  // Validate
-  const errors = validateScoringSystem(scoringSystem);
-  if (errors.length > 0) {
-    return NextResponse.json({ error: 'Validation failed', details: errors }, { status: 400 });
+  let saved: ScoringSystemConfig;
+  try {
+    const { config } = await updateScoringSystem(leagueId, scoringSystem, {
+      playerUid: session.user.uid,
+      source: 'admin',
+    });
+    saved = config.scoringSystem!;
+  } catch (error) {
+    if (error instanceof SettingsError) {
+      return NextResponse.json({ error: error.message, details: error.details }, { status: 400 });
+    }
+    throw error;
   }
-
-  // Sort rules ascending by placement before saving
-  scoringSystem.rules = [...scoringSystem.rules].sort((a, b) => a.placement - b.placement);
-
-  // Save using the league-config helper
-  await saveLeagueConfig(leagueId, { scoringSystem });
 
   console.log(`[admin/scoring] League ${leagueId} scoring config updated by ${session.user.uid}`);
 
-  return NextResponse.json({ success: true, scoringSystem });
+  return NextResponse.json({ success: true, scoringSystem: saved });
 }

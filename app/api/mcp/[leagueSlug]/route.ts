@@ -1,8 +1,8 @@
 import { createMcpHandler } from '@modelcontextprotocol/server';
-import { getMcpLeague, issuer, McpLeague, resourceMetadataUrl, SCOPE } from '@/lib/mcp/config';
+import { getMcpLeague, issuer, McpLeague, resourceMetadataUrl, SCOPE, SCOPES } from '@/lib/mcp/config';
 import { verifyAccessToken } from '@/lib/mcp/connections';
 import { clientIp, isRateLimited, json, logMcp, notFound, tooManyRequests } from '@/lib/mcp/http';
-import { createLeagueServer } from '@/lib/mcp/tools';
+import { createLeagueServer, McpCaller } from '@/lib/mcp/tools';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +12,8 @@ export const dynamic = 'force-dynamic';
  */
 const handler = createMcpHandler(
   // The league is always set by handle() below
-  ({ authInfo }) => createLeagueServer(authInfo?.extra?.league as McpLeague, authInfo?.clientId),
+  ({ authInfo }) =>
+    createLeagueServer(authInfo?.extra?.league as McpLeague, authInfo?.extra?.caller as McpCaller),
   {
     responseMode: 'json',
     maxSubscriptions: 0, // nothing to subscribe to, so never hold a connection open
@@ -63,9 +64,16 @@ async function handle(
     authInfo: {
       token,
       clientId: access.clientId,
-      scopes: [SCOPE],
+      scopes: SCOPES,
       expiresAt: Math.floor(access.expiresAt.getTime() / 1000),
-      extra: { league: access.league },
+      extra: {
+        league: access.league,
+        caller: {
+          connectionId: access.connectionId,
+          playerUid: access.playerUid,
+          clientName: access.clientName,
+        } satisfies McpCaller,
+      },
     },
   });
   response.headers.set('Cache-Control', 'no-store');

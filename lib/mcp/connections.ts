@@ -11,7 +11,7 @@ import {
   isLeagueOwner,
   McpLeague,
   REFRESH_TOKEN_SECONDS,
-  SCOPE,
+  SCOPES,
 } from '@/lib/mcp/config';
 
 /** Codes and tokens are 256 random bits, so a plain SHA-256 is a safe way to store them. */
@@ -95,6 +95,10 @@ async function getUsableLeague(connection: ConnectionRow): Promise<McpLeague | n
 export interface VerifiedAccess {
   connectionId: string;
   clientId: string;
+  /** The assistant's name as stored at approval, e.g. Claude */
+  clientName: string;
+  /** The owner who approved the connection */
+  playerUid: string;
   league: McpLeague;
   expiresAt: Date;
 }
@@ -120,6 +124,8 @@ export async function verifyAccessToken(
   return {
     connectionId: row.connection_id,
     clientId: row.connection.client_id,
+    clientName: row.connection.client_name,
+    playerUid: row.connection.player_uid,
     league,
     expiresAt: row.expires_at,
   };
@@ -185,7 +191,7 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
           authorizationCode: code,
           expiresAt: connection.code_expires_at,
           redirectUri: connection.redirect_uri,
-          scope: [SCOPE],
+          scope: SCOPES,
           codeChallenge: connection.code_challenge,
           codeChallengeMethod: 'S256',
           client: clientOf(connection.client_id),
@@ -218,7 +224,7 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
         return {
           refreshToken,
           refreshTokenExpiresAt: row.expires_at,
-          scope: [SCOPE],
+          scope: SCOPES,
           client: clientOf(row.connection.client_id),
           user: { connectionId: row.connection_id },
         };

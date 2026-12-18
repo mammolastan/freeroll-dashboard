@@ -92,12 +92,29 @@ export default async function AuthorizePage({
         </ul>
       </div>
       <div>
+        <p className="font-medium text-gray-800">{client.name} will be able to change:</p>
+        <ul className="list-disc pl-5 mt-1">
+          <li>
+            the league&apos;s settings listed above, but only after you confirm each change in the
+            chat. It shows you what will change first, and nothing changes until you say yes.
+          </li>
+          <li>
+            not the scoring or the pictures: for those it gives you the steps to follow in the admin
+            pages
+          </li>
+        </ul>
+        <p className="mt-1">
+          Every change is recorded with your name, the time and the values before and after, and{' '}
+          {client.name} can show you that list.
+        </p>
+      </div>
+      <div>
         <p className="font-medium text-gray-800">It will not be able to:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>change anything</li>
+          <li>change venues, seasons, blind schedules, bonus triggers, badges or players</li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
           <li>see players&apos; points or rankings</li>
-          <li>see any other league</li>
+          <li>see or change any other league</li>
         </ul>
       </div>
       <p className="text-sm">
