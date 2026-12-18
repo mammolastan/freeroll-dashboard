@@ -12,6 +12,7 @@ import {
   Loader2,
   User,
   ChevronDown,
+  HelpCircle,
 } from "lucide-react";
 import styles from "./PlayerActionsModal.module.css";
 import { QuickHitmanSelect } from "./QuickHitmanSelect";
@@ -446,9 +447,12 @@ export function PlayerActionsModal({
   // Render hitman selection sub-view (for new knockout)
   const renderHitmanView = () => (
     <>
-      {/* Header with player name and close button */}
-      <div className={styles.header}>
-        <div className={styles.headerContent}>
+      {/* Header with X buttons on both sides and centered player name */}
+      <div className={styles.headerCentered}>
+        <button onClick={onClose} className={styles.closeButton}>
+          <X size={20} />
+        </button>
+        <div className={styles.headerContentCentered}>
           <span className={styles.playerName}>{player.player_name}</span>
           {player.player_nickname && (
             <span className={styles.playerNickname}>
@@ -461,9 +465,9 @@ export function PlayerActionsModal({
         </button>
       </div>
 
-      {/* Hitman title */}
+      {/* Hitman title - smaller */}
       <div className={styles.subViewHeaderInline}>
-        <span className={styles.subViewTitle}>Select Hitman</span>
+        <span className={styles.subViewTitleSmall}>TAP HITMAN</span>
       </div>
 
       {/* Hitman selection content */}
@@ -473,67 +477,78 @@ export function PlayerActionsModal({
           excludePlayerId={player.id}
           isSubmitting={isSubmitting}
           onSelect={handleKnockout}
+          hideUnknown={true}
         />
       </div>
 
-      {/* Secondary actions footer for still-in players */}
-      <div className={styles.secondaryActionsFooter}>
-        {!showSecondaryActions ? (
-          <button
-            onClick={() => setShowSecondaryActions(true)}
-            className={styles.moreActionsButton}
-          >
-            <ChevronDown size={16} />
-            <span>More actions</span>
-          </button>
-        ) : (
-          <div className={styles.secondaryActionsList}>
-            {/* Bonus Triggers */}
-            {bonusPointsEnabled && (
-              <button
-                onClick={() => setSubView("triggers")}
-                disabled={isSubmitting}
-                className={styles.secondaryActionButton}
-              >
-                <Zap size={16} />
-                <span>Bonus</span>
-              </button>
-            )}
-            {/* Remove from Tournament */}
-            {!confirmingRemove ? (
-              <button
-                onClick={() => setConfirmingRemove(true)}
-                disabled={isSubmitting}
-                className={`${styles.secondaryActionButton} ${styles.removeButton}`}
-              >
-                <Trash2 size={16} />
-                <span>Remove</span>
-              </button>
-            ) : (
-              <div className={styles.confirmRemoveInline}>
-                <span className={styles.confirmTextSmall}>Remove?</span>
+      {/* Footer: Unknown button (left 3/4) and More actions (right 1/4) */}
+      <div className={styles.footerSplit}>
+        {/* Unknown button - left 3/4 */}
+        <button
+          onClick={() => handleKnockout("unknown")}
+          disabled={isSubmitting}
+          className={styles.unknownButtonFooter}
+        >
+          <HelpCircle size={18} />
+          <span>Unknown</span>
+        </button>
+
+        {/* More actions - right 1/4 */}
+        <div className={styles.moreActionsColumn}>
+          {!showSecondaryActions ? (
+            <button
+              onClick={() => setShowSecondaryActions(true)}
+              className={styles.moreActionsButtonCompact}
+            >
+              <ChevronDown size={14} />
+              <span>More</span>
+            </button>
+          ) : (
+            <div className={styles.secondaryActionsColumn}>
+              {/* Bonus Triggers */}
+              {bonusPointsEnabled && (
                 <button
-                  onClick={handleRemove}
+                  onClick={() => setSubView("triggers")}
                   disabled={isSubmitting}
-                  className={`${styles.confirmButtonSmall} ${styles.confirmYes}`}
+                  className={styles.secondaryActionButtonSmall}
                 >
-                  {isSubmitting ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
-                  ) : (
-                    <Check className="w-4 h-4" />
-                  )}
+                  <Zap size={14} />
                 </button>
+              )}
+              {/* Remove from Tournament */}
+              {!confirmingRemove ? (
                 <button
-                  onClick={() => setConfirmingRemove(false)}
+                  onClick={() => setConfirmingRemove(true)}
                   disabled={isSubmitting}
-                  className={`${styles.confirmButtonSmall} ${styles.confirmNo}`}
+                  className={`${styles.secondaryActionButtonSmall} ${styles.removeButton}`}
                 >
-                  <X className="w-4 h-4" />
+                  <Trash2 size={14} />
                 </button>
-              </div>
-            )}
-          </div>
-        )}
+              ) : (
+                <div className={styles.confirmRemoveColumn}>
+                  <button
+                    onClick={handleRemove}
+                    disabled={isSubmitting}
+                    className={`${styles.confirmButtonSmall} ${styles.confirmYes}`}
+                  >
+                    {isSubmitting ? (
+                      <Loader2 className="w-3 h-3 animate-spin" />
+                    ) : (
+                      <Check className="w-3 h-3" />
+                    )}
+                  </button>
+                  <button
+                    onClick={() => setConfirmingRemove(false)}
+                    disabled={isSubmitting}
+                    className={`${styles.confirmButtonSmall} ${styles.confirmNo}`}
+                  >
+                    <X className="w-3 h-3" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
       </div>
     </>
   );

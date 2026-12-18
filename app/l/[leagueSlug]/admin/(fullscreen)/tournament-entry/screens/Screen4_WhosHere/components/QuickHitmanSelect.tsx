@@ -15,6 +15,7 @@ interface QuickHitmanSelectProps {
   excludePlayerId: number;
   isSubmitting: boolean;
   onSelect: (hitmanName: string) => void;
+  hideUnknown?: boolean;
 }
 
 export function QuickHitmanSelect({
@@ -22,6 +23,7 @@ export function QuickHitmanSelect({
   excludePlayerId,
   isSubmitting,
   onSelect,
+  hideUnknown = false,
 }: QuickHitmanSelectProps) {
   // Filter out the player being knocked out and sort alphabetically
   const availableHitmen = players
@@ -48,6 +50,23 @@ export function QuickHitmanSelect({
       )}
     </button>
   );
+
+  // When hideUnknown is true, show all players in a single grid (no split)
+  if (hideUnknown) {
+    return (
+      <div className={styles.hitmanFlowLayout}>
+        {availableHitmen.length > 0 ? (
+          <div className={styles.hitmanFlowGrid}>
+            {availableHitmen.map(renderPlayerButton)}
+          </div>
+        ) : (
+          <div className="text-center py-4 text-gray-500 text-sm">
+            No other players remaining
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={styles.hitmanFlowLayout}>

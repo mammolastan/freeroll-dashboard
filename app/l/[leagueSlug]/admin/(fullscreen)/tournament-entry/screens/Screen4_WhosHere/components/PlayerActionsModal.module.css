@@ -80,6 +80,29 @@
   }
 }
 
+/* Centered header with X buttons on both sides */
+.headerCentered {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+@media (min-width: 768px) {
+  .headerCentered {
+    padding: 20px 28px;
+  }
+}
+
+.headerContentCentered {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  text-align: center;
+}
+
 .headerContent {
   display: flex;
   flex-direction: column;
@@ -293,16 +316,9 @@
 
 /* Inline sub-view header (no back button, just title) */
 .subViewHeaderInline {
-  padding: 10px 20px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  background: rgba(255, 255, 255, 0.03);
+  padding: 0px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
   text-align: center;
-}
-
-@media (min-width: 768px) {
-  .subViewHeaderInline {
-    padding: 14px 28px;
-  }
 }
 
 .backButton {
@@ -336,6 +352,14 @@
   .subViewTitle {
     font-size: 1.25rem;
   }
+}
+
+/* Smaller title for hitman selection */
+.subViewTitleSmall {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: #9ca3af;
+  letter-spacing: 0.05em;
 }
 
 /* Hitman flow layout - Unknown centered with players flowing around */
@@ -687,4 +711,131 @@
   border-radius: 4px;
   cursor: pointer;
   transition: all 0.15s;
+}
+
+/* Footer split layout: Unknown (left 3/4) + More actions (right 1/4) */
+.footerSplit {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(0, 0, 0, 0.2);
+}
+
+/* Unknown button - takes left 3/4 */
+.unknownButtonFooter {
+  flex: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 16px 20px;
+  background: rgba(6, 182, 212, 0.15);
+  border: none;
+  border-right: 1px solid rgba(255, 255, 255, 0.1);
+  color: #67e8f9;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.unknownButtonFooter:hover:not(:disabled) {
+  background: rgba(6, 182, 212, 0.25);
+}
+
+.unknownButtonFooter:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (min-width: 768px) {
+  .unknownButtonFooter {
+    padding: 18px 24px;
+    font-size: 1.125rem;
+  }
+}
+
+/* More actions column - takes right 1/4 */
+.moreActionsColumn {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+}
+
+.moreActionsButtonCompact {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  padding: 8px;
+  background: transparent;
+  border: 1px dashed rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  color: #9ca3af;
+  font-size: 0.6875rem;
+  cursor: pointer;
+  transition: all 0.15s;
+  width: 100%;
+  height: 100%;
+}
+
+.moreActionsButtonCompact:hover {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.25);
+  color: #d1d5db;
+}
+
+/* Secondary actions in column layout */
+.secondaryActionsColumn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+}
+
+.secondaryActionButtonSmall {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: 4px;
+  color: #9ca3af;
+  cursor: pointer;
+  transition: all 0.15s;
+  width: 100%;
+}
+
+.secondaryActionButtonSmall:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+  color: #d1d5db;
+}
+
+.secondaryActionButtonSmall:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.secondaryActionButtonSmall.removeButton:hover:not(:disabled) {
+  background: rgba(239, 68, 68, 0.1);
+  border-color: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+/* Confirm remove in column layout */
+.confirmRemoveColumn {
+  display: flex;
+  gap: 4px;
+  width: 100%;
+}
+
+.confirmRemoveColumn .confirmButtonSmall {
+  flex: 1;
+  padding: 6px;
 }

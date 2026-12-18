@@ -97,14 +97,8 @@
 
 .grid {
   display: grid;
-  gap: 6px;
+  gap: 3px;
   grid-template-columns: repeat(2, 1fr);
-}
-
-@media (min-width: 768px) {
-  .grid {
-    gap: 8px;
-  }
 }
 
 /* Responsive column counts based on data attribute */
@@ -155,13 +149,21 @@
   background: rgba(30, 41, 59, 0.8);
   border: 1px solid rgba(71, 85, 105, 0.4);
   border-radius: 6px;
-  padding: 8px 6px;
+  padding: 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 2px;
+  gap: 1px;
+  /* Fixed height so all cards match - no gaps */
+  min-height: 32px;
+}
+
+@media (min-width: 768px) {
+  .playerCard {
+    min-height: 36px;
+  }
 }
 
 .placementBadge {
@@ -179,12 +181,6 @@
     font-size: 11px;
     top: 5px;
     left: 6px;
-  }
-}
-
-@media (min-width: 768px) {
-  .playerCard {
-    padding: 10px 8px;
   }
 }
 
@@ -254,28 +250,23 @@
 .grid[data-count="large"] .playerCard,
 .grid[data-count="xlarge"] .playerCard {
   font-size: 12px;
-  padding: 8px 4px;
 }
 
 .grid[data-count="xxlarge"] .playerCard {
   font-size: 11px;
-  padding: 6px 4px;
 }
 
 @media (min-width: 768px) {
   .grid[data-count="large"] .playerCard {
     font-size: 14px;
-    padding: 10px 6px;
   }
 
   .grid[data-count="xlarge"] .playerCard {
     font-size: 13px;
-    padding: 8px 6px;
   }
 
   .grid[data-count="xxlarge"] .playerCard {
     font-size: 12px;
-    padding: 8px 4px;
   }
 }
 
