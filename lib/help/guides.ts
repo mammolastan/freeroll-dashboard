@@ -236,15 +236,15 @@ League data drifts over a season: a game misses its season, a tournament is neve
 - **Unfinished tournaments.** Still not finalized two days after their date, so their points are missing. Open them in **[tournament entry]({{admin}}/tournament-entry)** and finalize them, or delete those that never happened.
 - **Incomplete results.** Games from the last 12 months with no players, a player without a place, two players on one place, or places that skip a number. A game finalized in tournament entry can be reopened there with **Revert to Draft**, corrected and finalized again. This recalculates the whole game. Older games often share places on purpose and are not checked.
 
-## Venues and setup
+## Venues, players and setup
 
 - **Venue data.** An unfinished tournament whose venue was typed instead of picked from the list cannot be finalized: pick the venue in tournament entry. On **[Venues]({{admin}}/venues)**, switch **Active** off for places without a game in 60 days, and set **Venue Location** for the TV weather.
+- **Players who may be the same person.** Two players with the same or nearly the same name, such as different capitals, a missing accent or a common nickname (Mike and Michael), who never played in the same game. You see each one's number of games and first and last game. If one of them has no games, you can delete it on **[Members]({{admin}}/members)**. Players with games can't be merged on the site yet: make their names easier to tell apart, or contact Open Bar League support.
 - **Bonus triggers never used.** Only checked while bonus triggers are on. Switch off the ones you don't use on **[Bonus Triggers]({{admin}}/bonus-triggers)**, so directors see fewer buttons.
 
 ## Good to know
 
-- The report never shows players' names, contact details or results.
-- Possible duplicate players are not checked yet, because the assistant cannot see names.
+- The assistant sees players' names, nicknames and photos, never their email addresses or phone numbers.
 `,
   },
   {

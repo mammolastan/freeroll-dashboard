@@ -26,6 +26,7 @@ const CHECKS = [
   'incomplete_results',
   'venue_data',
   'unused_bonus_triggers',
+  'duplicate_players',
 ];
 
 let db, dir;
@@ -54,14 +55,53 @@ async function addData() {
       { id: 4, name: 'Empty League', slug: 'empty', league_settings: settings({ bonusPointsEnabled: true }) },
     ],
   });
-  // Player names, emails and uids must never reach the report
+  // Names, nicknames and photos may be shown. Anything marked SECRET never may.
+  const player = (id, league_id, first_name, last_name = null, extra = {}) => ({
+    id,
+    uid: `u-${id}`,
+    league_id,
+    first_name,
+    last_name,
+    email: `secret${id}@example.test`,
+    phone_number: '555-SECRET',
+    sms_opt_in: true,
+    password_hash: 'SECRET-hash',
+    birthday: '99-99',
+    favorite_hand: 'SECRET hand',
+    ...extra,
+  });
   await db.players_v2.createMany({
     data: [
-      { id: 1, uid: 'u-owner', league_id: 1, first_name: 'PRIVATE', last_name: 'Owner', email: 'owner@example.test' },
-      { id: 2, uid: 'u-admin', league_id: 1, first_name: 'PRIVATE', last_name: 'Admin' },
-      { id: 3, uid: 'u-kings', league_id: 2, first_name: 'PRIVATE', last_name: 'King' },
-      { id: 4, uid: 'u-empty', league_id: 4, first_name: 'PRIVATE', last_name: 'Empty' },
-      ...[5, 6, 7, 8].map((id) => ({ id, uid: `u-p${id}`, league_id: 1, first_name: 'PRIVATE', last_name: `Player${id}`, email: `p${id}@example.test` })),
+      player(1, 1, 'Olive', 'Owner', { uid: 'u-owner' }),
+      player(2, 1, 'Adam', 'Admin', { uid: 'u-admin' }),
+      player(3, 2, 'Kenny', 'Crown', { uid: 'u-kings' }),
+      player(4, 4, 'Emma', 'Empty', { uid: 'u-empty' }),
+      player(5, 1, 'Pat', 'Alpha'), // 5-7 play the games below
+      player(6, 1, 'Quinn', 'Beta'),
+      player(7, 1, 'Ray', 'Gamma'),
+      // Look-alikes the duplicate check must find
+      player(10, 1, 'José', 'García', { photo_url: '/api/uploads/avatars/p10.webp?t=1' }),
+      player(11, 1, 'jose', ' GARCIA ', { photo_url: 'javascript:alert(1)' }), // same name; no games
+      player(12, 1, 'Michael', 'Stone'),
+      player(13, 1, 'Mike', 'Stone', { nickname: 'Mikey' }), // common nickname
+      player(18, 1, 'Daniel', 'Rivers'),
+      player(19, 1, 'Dan', null, { nickname: 'Daniel Rivers' }), // nickname is the other's name
+      player(20, 1, 'Kim'),
+      player(21, 1, 'kim'), // first name only, both
+      player(22, 1, 'Christopher', 'Langford'),
+      player(23, 1, 'Christopher', 'Lanford'), // one letter apart
+      // Similar names of different people: ignored
+      player(14, 1, 'Tom', 'Stone'),
+      player(15, 1, 'Tim', 'Stone'), // too short to call a typo
+      player(16, 1, 'Sam', 'Lee'),
+      player(17, 1, 'Sam', 'Lee'), // same name, but played in the same game
+      // Fillers for paging, with no look-alikes among them
+      ...Array.from({ length: 30 }, (_, i) =>
+        player(100 + i, 1, `Filler${String.fromCharCode(97 + Math.floor(i / 26), 97 + (i % 26))}`)
+      ),
+      // Another league, with the same name as an Aces player
+      player(30, 2, 'Michael', 'Stone'),
+      player(31, 2, 'Zed', 'Otherleague'),
     ],
   });
   await db.league_roles.createMany({
@@ -120,6 +160,7 @@ async function addData() {
       game(7, -2, 7), // at the "bonus" venue with no players: ignored
       game(8, -1), // no players
       game(9, -100, 3), // the quiet venue's last game
+      game(30, -200), // the two Sam Lees played here
       { id: 20, uid: 'g-20', league_id: 2, venue_id: 10, date: d(-2) }, // Kings: missing its month
     ],
   });
@@ -135,6 +176,28 @@ async function addData() {
     data: Object.entries(places).flatMap(([game_id, list]) =>
       list.map((placement, i) => ({ game_id: Number(game_id), player_id: game_id === '20' ? 3 : 5 + i, placement }))
     ),
+  });
+  await db.appearances.createMany({
+    data: [
+      { game_id: 9, player_id: 10, placement: 3 },
+      { game_id: 30, player_id: 16, placement: 1 },
+      { game_id: 30, player_id: 17, placement: 2 },
+    ],
+  });
+  await db.badge.createMany({
+    data: [
+      { badge_id: 'b-aces', league: 1, short_description: 'Aces Badge', criteria: 'x', rarity: 1 },
+      { badge_id: 'b-all', league: 0, short_description: 'Everyone Badge', criteria: 'x', rarity: 1 },
+      { badge_id: 'b-kings', league: 2, short_description: 'Kings Badge', criteria: 'x', rarity: 1 },
+    ],
+  });
+  await db.playerBadge.createMany({
+    data: [
+      { player_uid: 'u-10', badge_id: 'b-aces', earned_at: d(-50), description: 'SECRET award note' },
+      { player_uid: 'u-10', badge_id: 'b-all', earned_at: d(-40) },
+      { player_uid: 'u-10', badge_id: 'b-kings', earned_at: d(-30) }, // another league's badge
+      { player_uid: 'u-30', badge_id: 'b-kings', earned_at: d(-30) },
+    ],
   });
 
   const draft = (id, date, extra) => ({
@@ -167,12 +230,12 @@ async function addData() {
     ],
   });
   await db.game_trigger_awards.create({
-    data: { game_id: 1, player_uid: 'u-p5', trigger_type_id: 2, total_points: 25 },
+    data: { game_id: 1, player_uid: 'u-5', trigger_type_id: 2, total_points: 25 },
   });
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id) {
+async function connect(player_uid, league_id, scope = 'league:read/4') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -182,7 +245,7 @@ async function connect(player_uid, league_id) {
       client_id: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
       client_name: 'Claude',
       redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
-      scope: 'league:read/3',
+      scope,
       code_hash: hash(randomBytes(16).toString('hex')),
       code_challenge: 'x',
       code_expires_at: new Date(),
@@ -227,6 +290,7 @@ before(async () => {
   tokens.kings = await connect('u-kings', 2);
   tokens.empty = await connect('u-empty', 4);
   tokens.admin = await connect('u-admin', 1);
+  tokens.older = await connect('u-owner', 1, 'league:read/3');
   await Promise.all([startServer(ON, 'aces,kings,empty'), startServer(OFF, undefined)]);
 });
 
@@ -238,7 +302,7 @@ after(async () => {
 
 // ---------------------------------------------------------------- helpers
 
-const call = (slug, token, args = {}, origin = ON) =>
+const call = (slug, token, args = {}, origin = ON, name = 'run_hygiene_checks') =>
   fetch(`${origin}/api/mcp/${slug}`, {
     method: 'POST',
     headers: {
@@ -251,19 +315,28 @@ const call = (slug, token, args = {}, origin = ON) =>
       jsonrpc: '2.0',
       id: 1,
       method: 'tools/call',
-      params: { name: 'run_hygiene_checks', arguments: args },
+      params: { name, arguments: args },
     }),
   });
 
 const answer = async (response) => JSON.parse((await response.text()).replace(/^[^{]*/, ''));
 
-async function report(slug = 'aces', args = {}) {
-  const response = await call(slug, tokens[slug], args);
+async function report(slug = 'aces', args = {}, name = 'run_hygiene_checks') {
+  const response = await call(slug, tokens[slug], args, ON, name);
   assert.equal(response.status, 200);
   const { result } = await answer(response);
   assert.ok(!result.isError, JSON.stringify(result));
   return result.structuredContent;
 }
+
+const players = (slug, args) => report(slug, args, 'find_players');
+
+/** Every field that must never reach an assistant. */
+const SECRETS = ['SECRET', '@', '555', '99-99', 'sms', 'email', 'phone', 'password', 'birthday'];
+const assertNoSecrets = (value, label) => {
+  const text = JSON.stringify(value);
+  for (const secret of SECRETS) assert.ok(!text.toLowerCase().includes(secret.toLowerCase()), `${label} contains ${secret}`);
+};
 
 const byCheck = (r) => Object.fromEntries(r.checks.map((c) => [c.check, c]));
 
@@ -275,7 +348,7 @@ test('the report runs every check and says it changes nothing', async () => {
   assert.equal(r.checkedOn, iso(0));
   assert.equal(r.timezone, TIMEZONE);
   assert.match(r.howToFix, /cannot change anything/);
-  assert.deepEqual(r.notChecked.map((n) => n.check), ['duplicate players']);
+  assert.equal(r.notChecked, undefined);
   for (const c of r.checks) {
     assert.ok(c.title && c.whatItLooksFor, c.check);
     if (c.status === 'found') {
@@ -395,6 +468,85 @@ test('bonus triggers never used, only while bonus triggers are on', async () => 
   assert.match(kings.note, /switched off/);
 });
 
+test('players who may be the same person', async () => {
+  const c = byCheck(await report()).duplicate_players;
+  assert.equal(c.severity, 'low');
+  assert.equal(c.adminPage.name, 'Members');
+  const pairs = c.examples.map((e) => e.players.map((p) => p.uid));
+  // Strongest reason first; Tom/Tim Stone, the two Sam Lees and the other league's Michael Stone are not here
+  assert.deepEqual(pairs, [
+    ['u-10', 'u-11'],
+    ['u-18', 'u-19'],
+    ['u-12', 'u-13'],
+    ['u-22', 'u-23'],
+    ['u-20', 'u-21'],
+  ]);
+  assert.equal(c.count, 5);
+  assert.match(c.examples[0].reason, /capitals, spaces, accents/);
+  assert.match(c.examples[2].reason, /common nickname/);
+  assert.deepEqual(c.examples[0].players, [
+    {
+      uid: 'u-10',
+      name: 'José García',
+      nickname: null,
+      photoUrl: `${ON}/api/uploads/avatars/p10.webp?t=1`,
+      games: 1,
+      firstGame: iso(-100),
+      lastGame: iso(-100),
+    },
+    { uid: 'u-11', name: 'jose GARCIA', nickname: null, photoUrl: null, games: 0, firstGame: null, lastGame: null },
+  ]);
+});
+
+test('find_players: names, nicknames, photos and badges, nothing private', async () => {
+  const found = await players('aces', { name: 'JOSE' });
+  assert.deepEqual(found.items.map((p) => p.uid), ['u-10', 'u-11']); // accents and case ignored
+  assert.deepEqual(found.items[0], {
+    uid: 'u-10',
+    name: 'José García',
+    nickname: null,
+    photoUrl: `${ON}/api/uploads/avatars/p10.webp?t=1`,
+    badges: [
+      { name: 'Aces Badge', earnedOn: iso(-50) },
+      { name: 'Everyone Badge', earnedOn: iso(-40) },
+    ],
+  });
+  assert.equal(found.items[1].photoUrl, null); // not a site photo: left out
+  assert.deepEqual((await players('aces', { name: 'mikey' })).items.map((p) => p.uid), ['u-13']);
+  assert.deepEqual((await players('aces', { name: 'garc' })).items.map((p) => p.uid), ['u-10', 'u-11']);
+  assert.deepEqual((await players('aces', { name: 'daniel rivers' })).items.map((p) => p.uid).sort(), ['u-18', 'u-19']);
+  assert.deepEqual((await players('aces', { name: 'stone' })).items.map((p) => p.uid).sort(), ['u-12', 'u-13', 'u-14', 'u-15']);
+  assert.deepEqual(await players('aces', { name: 'Otherleague' }), { search: 'Otherleague', total: 0, items: [] });
+});
+
+test('find_players: everyone in pages, and only this league', async () => {
+  const first = await players('aces', {});
+  assert.equal(first.total, 49);
+  assert.equal(first.items.length, 25);
+  assert.equal(first.nextOffset, 25);
+  const second = await players('aces', { offset: 25 });
+  assert.equal(second.items.length, 24);
+  assert.equal(second.nextOffset, undefined);
+  const uids = [...first.items, ...second.items].map((p) => p.uid);
+  assert.equal(new Set(uids).size, 49);
+  assert.ok(!uids.includes('u-30') && !uids.includes('u-kings'));
+  for (const page of [first, second]) {
+    assertNoSecrets(page, 'find_players');
+    assert.ok(!/Kings Badge|Otherleague|Crown/.test(JSON.stringify(page)));
+  }
+  const kings = await players('kings', {});
+  assert.deepEqual(kings.items.map((p) => p.uid).sort(), ['u-30', 'u-31', 'u-kings']);
+  assert.deepEqual(kings.items.find((p) => p.uid === 'u-30').badges.map((b) => b.name), ['Kings Badge']);
+  assert.deepEqual((await players('empty', {})).items.map((p) => p.name), ['Emma Empty']);
+});
+
+test('find_players: bad input is refused', async () => {
+  for (const args of [{ name: '' }, { name: '   ' }, { name: 'x'.repeat(101) }, { offset: -1 }, { name: 5 }]) {
+    const { result, error } = await answer(await call('aces', tokens.aces, args, ON, 'find_players'));
+    assert.ok(error || result.isError, JSON.stringify(args));
+  }
+});
+
 // ---------------------------------------------------------------- boundaries
 
 test('one league never sees another', async () => {
@@ -403,21 +555,21 @@ test('one league never sees another', async () => {
   assert.deepEqual(found, ['missing_season_tags']);
   assert.deepEqual(byCheck(kings).missing_season_tags.examples.map((e) => e.gameId), [20]);
   assert.ok(!/\baces\b/i.test(JSON.stringify(kings)));
-  assert.ok(!/\bkings\b/i.test(JSON.stringify(await report('aces'))));
+  const aces = JSON.stringify(await report('aces'));
+  assert.ok(!/\bkings\b|Otherleague|Crown|u-30\b/i.test(aces));
 });
 
-test('no player data in the report', async () => {
+test('no contact details or other private fields in the report', async () => {
   for (const slug of ['aces', 'kings', 'empty']) {
-    const text = JSON.stringify(await report(slug));
-    assert.ok(text.length < 20_000, `${slug}: ${text.length}`);
-    for (const hidden of ['PRIVATE', '@', 'u-owner', 'u-p5', 'Tavern Owner'])
-      assert.ok(!text.includes(hidden), `${slug} contains ${hidden}`);
+    const r = await report(slug);
+    assert.ok(JSON.stringify(r).length < 20_000, slug);
+    assertNoSecrets(r, slug);
   }
 });
 
 test('an empty league', async () => {
   const r = await report('empty');
-  assert.deepEqual(r.summary, { checksRun: 8, withFindings: 0, medium: 0, low: 0 });
+  assert.deepEqual(r.summary, { checksRun: 9, withFindings: 0, medium: 0, low: 0 });
   for (const c of r.checks) assert.deepEqual([c.status, c.count], ['ok', 0], c.check);
 });
 
@@ -425,7 +577,7 @@ test('some checks only, and unknown names refused', async () => {
   const r = await report('aces', { checks: ['venue_data', 'season_ending_soon'] });
   assert.deepEqual(r.checks.map((c) => c.check), ['season_ending_soon', 'venue_data']);
 
-  for (const args of [{ checks: ['duplicate_players'] }, { checks: [] }, { checks: 'venue_data' }, { checks: ['__proto__'] }]) {
+  for (const args of [{ checks: ['badges_never_awarded'] }, { checks: [] }, { checks: 'venue_data' }, { checks: ['__proto__'] }]) {
     const { result, error } = await answer(await call('aces', tokens.aces, args));
     assert.ok(error || result.isError, JSON.stringify(args));
     assert.match(error?.message ?? result.content[0].text, /checks/);
@@ -436,6 +588,11 @@ test('admins who are not owners, and other leagues, are refused', async () => {
   assert.equal((await call('aces', tokens.admin)).status, 401);
   assert.equal((await call('aces', tokens.kings)).status, 401);
   assert.equal((await call('aces')).status, 401);
+});
+
+test('a connection approved before players were shared must be approved again', async () => {
+  assert.equal((await call('aces', tokens.older)).status, 401);
+  assert.equal((await call('aces', tokens.older, {}, ON, 'find_players')).status, 401);
 });
 
 test('switched off: a 404', async () => {

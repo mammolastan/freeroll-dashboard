@@ -2,6 +2,7 @@ import { mergeBonusTriggers } from '@/lib/bonus-triggers';
 import { getLeagueConfig } from '@/lib/league-config';
 import type { McpLeague } from '@/lib/mcp/config';
 import { adminBase } from '@/lib/mcp/knowledge';
+import { DUPLICATE_REASONS, findDuplicatePlayers } from '@/lib/mcp/players';
 import { prisma } from '@/lib/prisma';
 
 /**
@@ -20,6 +21,7 @@ export const CHECK_NAMES = [
   'incomplete_results',
   'venue_data',
   'unused_bonus_triggers',
+  'duplicate_players',
 ] as const;
 export type CheckName = (typeof CHECK_NAMES)[number];
 
@@ -54,6 +56,7 @@ const PAGES = {
   seasons: 'Seasons',
   venues: 'Venues',
   'bonus-triggers': 'Bonus Triggers',
+  members: 'Members',
 } as const;
 /** Pages the report links to; tests/settings/check-catalog.mts checks they exist. */
 export const HYGIENE_PAGES = Object.keys(PAGES) as (keyof typeof PAGES)[];
@@ -505,6 +508,23 @@ const CHECKS: Record<CheckName, Check> = {
     },
   },
 
+  duplicate_players: {
+    title: 'Players who may be the same person',
+    whatItLooksFor: `Pairs of this league's players with the same or nearly the same name: ${Object.values(
+      DUPLICATE_REASONS
+    )
+      .map((reason) => reason.toLowerCase())
+      .join('; ')}. Players who ever played in the same game are different people and are left out. Each player comes with their number of games and first and last game, so the owner can judge.`,
+    suggestedFix:
+      'Ask the owner whether each pair is one person. If one of the two has no games, the owner can delete that one on the Members page. If both have games, the site cannot merge players yet: the owner can make the names easier to tell apart on the Members page, or contact Open Bar League support.',
+    page: 'members',
+    async run({ league }) {
+      const { count, pairs } = await findDuplicatePlayers(league, LIMITS.examples);
+      if (count === 0) return null;
+      return { severity: 'low', count, examples: pairs };
+    },
+  },
+
   unused_bonus_triggers: {
     title: 'Bonus triggers never used',
     whatItLooksFor: `Active bonus triggers that have never been given in a game of this league, although games were played after they were added. Triggers younger than ${LIMITS.newTriggerDays} days are skipped. Only checked when Enable Bonus Triggers is on.`,
@@ -653,12 +673,6 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
       low: found.filter((c) => c.severity === 'low').length,
     },
     checks,
-    notChecked: [
-      {
-        check: 'duplicate players',
-        reason: 'Needs player names, which the assistant cannot see. Planned for later.',
-      },
-    ],
     howToFix:
       'You cannot change anything. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change.',
   };
