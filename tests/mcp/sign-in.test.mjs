@@ -639,6 +639,31 @@ test('only owners, and only where it is switched on, see the link and the addres
 
 // --------------------------------------------------------- sign-in details
 
+test('browsers check for a new version of every page, but may keep files', async () => {
+  const kept = async (path, cookie) => {
+    const response = await request(`${ON}${path}`, cookie && { headers: { cookie } });
+    await response.arrayBuffer();
+    return [response.status, response.headers.get('cache-control')];
+  };
+  const PAGE = 'private, no-cache, must-revalidate';
+  const owner = await login(people.owner);
+  // The same address is a redirect when signed out and a page when signed in: neither may be kept
+  for (const page of ['/l/aces/admin/', '/l/aces/admin/settings/']) {
+    assert.deepEqual(await kept(page), [307, PAGE], page);
+    assert.deepEqual(await kept(page, owner), [200, PAGE], page);
+  }
+  assert.deepEqual(await kept('/l/aces/login/'), [200, PAGE]);
+  assert.deepEqual(await kept('/aces/'), [301, PAGE], 'an old league address');
+  assert.match((await kept('/api/auth/session/'))[1], /no-store/);
+  assert.match((await kept('/sw.js'))[1], /no-store/);
+
+  const html = await (await request(`${ON}/l/aces/login/`)).text();
+  const css = html.match(/\/_next\/static\/[^"\\]+\.css/)[0];
+  assert.deepEqual(await kept(css), [200, 'public, max-age=31536000, immutable']);
+  for (const file of ['/favicon.ico', '/globe.svg', '/images/sad-bubble.png'])
+    assert.deepEqual(await kept(file), [200, 'public, max-age=86400, must-revalidate'], file);
+});
+
 test('advertised addresses answer directly, agree with each other and are never cached', async () => {
   const challenge = (await callTool(ACES)).headers.get('www-authenticate');
   const metadataUrl = /resource_metadata="([^"]+)"/.exec(challenge)[1];
