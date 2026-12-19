@@ -313,7 +313,7 @@ const LISTS = [
   'list_bonus_triggers',
   'list_badges',
 ];
-const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks', 'list_recent_changes'];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks', 'list_recent_changes', 'get_onboarding_status'];
 /** Tested in tests/mcp/changes.test.mjs and tests/mcp/setup-changes.test.mjs */
 const WRITE_TOOLS = [
   'propose_setting_change',
@@ -327,6 +327,7 @@ const WRITE_TOOLS = [
   'propose_badge_removal',
   'propose_player_merge',
   'propose_merge_undo',
+  'save_onboarding_answer',
   'apply_change',
 ];
 const names = ({ items }) => items.map((item) => item.name);
@@ -597,7 +598,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm the change', 'create its next seasons', 'award a badge to a player and remove one, after you', 'delete anything else', 'merge two players who are the same person', 'undo it for 30 days', 'whether', 'they have a login', 'Every change is recorded'])
+  for (const word of ['scoring', 'the scoring only until your first game is', 'steps of the first setup', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm the change', 'create its next seasons', 'award a badge to a player and remove one, after you', 'anything else, make a venue', 'merge two players who are the same person', 'undo it for 30 days', 'whether', 'they have a login', 'Every change is recorded'])
     assert.ok(html.includes(word), word);
 });
 

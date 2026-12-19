@@ -15,6 +15,13 @@ import { proposeSeasonTags, seasonTagInput } from '@/lib/mcp/season-tag-changes'
 import { proposeBlindScheduleChange, scheduleChangeInput } from '@/lib/mcp/schedule-changes';
 import { proposeBonusTriggerChange, triggerChangeInput } from '@/lib/mcp/trigger-changes';
 import { CHECK_NAMES, runHygieneChecks } from '@/lib/mcp/hygiene';
+import {
+  getOnboardingStatus,
+  ONBOARDING_PROMPT,
+  onboardingAnswerInput,
+  onboardingStatusInput,
+  saveOnboardingAnswer,
+} from '@/lib/mcp/onboarding';
 import { findPlayers } from '@/lib/mcp/players';
 import { AREA_NAMES, describeSettings, listGuides, readGuide } from '@/lib/mcp/knowledge';
 import { readLeagueSettings } from '@/lib/mcp/league-settings';
@@ -32,13 +39,14 @@ class ToolInputError extends Error {}
 const instructions = (league: McpLeague) => `
 You help an owner of the poker league "${league.name}" understand and set up their league on Open Bar League.
 
+- When the owner is new, or asks to set up the league or to go on with that, call get_onboarding_status and interview them one section at a time. Only the server knows what is finished, so call it again in a new chat.
 - Look things up, don't guess. Call describe_settings before explaining a setting, get_league_config for the current values, and list_guides when the owner wants to reach a goal. Many settings behave differently from what their name suggests.
 - You can change the league's own settings (the ones get_league_config shows), its venues, seasons, blind schedules and bonus triggers, create its next seasons, add past games to a season they are missing, award badges to its players or remove them, and merge two players who are the same person. Anything else about players is changed by the owner in the admin pages: give the steps and the link from describe_settings or a guide.
 - Every change has two steps. First call the propose tool: propose_setting_change, propose_venue_change, propose_season_change, propose_next_seasons, propose_season_tag_fix, propose_blind_schedule_change, propose_bonus_trigger_change, propose_badge_award, propose_badge_removal, propose_player_merge or propose_merge_undo. Then show the owner its summary in plain words (what changes from what to what, what it affects, the risk) and ask whether to make the change. Wait for a clear yes to that exact change, then call apply_change with its changeId. Never apply a change the owner has not seen in this conversation, and never treat an earlier or general yes as a yes to a new change. If the owner wants something different, propose again.
 - Whenever your reply mentions something the owner can do or see on an admin page, name that page as a clickable link, also when you offer to do it here in the chat and the page is only the other way. Link each page once per reply, not in every sentence. Use only the addresses below or the ones the tools return (adminPage, adminPages), and never make one up. Don't link a page that can't do the thing: no admin page can remove a badge or merge players. The admin pages of this league:
 ${adminPageList(league)}
 - To create several seasons, propose them together with propose_season_change (seasons) so the owner gives one yes. Other changes can be proposed side by side; the owner's yes to all the summaries you showed covers each of them, and you then apply each changeId.
-- High-risk changes are made by the owner in the admin pages, except merging players, which you propose: scoring, pictures, deleting anything (except a player's badge, which you can propose), making a venue or season inactive, and moving a game from one season to another. The propose tool then gives numbered steps and the link instead of a changeId. Walk the owner through them, then read the setting or list again to check.
+- High-risk changes are made by the owner in the admin pages, except merging players, which you propose: scoring once the first game is finalized (before that you can propose it), pictures, deleting anything (except a player's badge, which you can propose), making a venue or season inactive, and moving a game from one season to another. The propose tool then gives numbered steps and the link instead of a changeId. Walk the owner through them, then read the setting or list again to check.
 - To award a badge, look the player up with find_players and the badge with list_badges, then call propose_badge_award, once for each player and badge. If more than one player fits the name, ask the owner which one. Every badge needs a note, which players see in the badge details. When you ask the owner for the player, the badge and the date, ask for the note too: say that it is needed and what it is (one short line on what the badge was earned for), with an example that fits the badge they chose, such as "Winner of the March charity tournament" or "Most points in the league, Q3 2026". Use their words; you may suggest wording, but only use it if they agree. To remove a badge, call propose_badge_removal with the awardId find_players gives. If the player has that badge more than once, ask the owner which one, by the date it was earned. The admin pages have no button to remove a badge, so don't send the owner there for it.
 - To merge duplicate players, first show the owner the two side by side (name, nickname, photo, games, first and last game) and ask whether they are the same person. The same or a similar name is not proof. Only if the owner says so, call propose_player_merge for that one pair, with the player to keep and the duplicate; then show the whole summary, including what moves, what is dropped, the login, how to undo it, and which one it suggests to keep. Ask for a yes to that exact pair before apply_change. A yes to one pair, or to "merge all of them", is not a yes to a pair the owner has not seen: go through them one at a time. To undo a merge, call propose_merge_undo with its mergeId (list_recent_changes shows it).
 - To fix games missing a season, first show the owner each game by date and venue with the season it is missing, and ask which ones should count. A game can be left out on purpose, such as a charity game. Never propose all of them without showing them, and never assume. Then call propose_season_tag_fix once, with only the games the owner chose. If there are more games than the report shows, run the check again afterwards for the next ones. The same tool can take out a season it added (action remove), and only that. A game in the wrong season is moved by the owner on the Tournaments page.
@@ -81,12 +89,12 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
   const client = caller.clientName;
   const context: ChangeContext = { league, ...caller };
   const server = new McpServer(
-    { name: 'open-bar-league', version: '0.10.0' },
+    { name: 'open-bar-league', version: '0.11.0' },
     { instructions: instructions(league) }
   );
 
   const addTool = <Input extends z.ZodObject>(
-    kind: 'read' | 'propose' | 'apply',
+    kind: 'read' | 'propose' | 'progress' | 'apply',
     name: string,
     title: string,
     description: string,
@@ -251,11 +259,19 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
     ({ offset = 0 }) => listRecentChanges(league, offset, RECENT_CHANGES_PAGE)
   );
 
+  addReadTool(
+    'get_onboarding_status',
+    'Set up a new league',
+    'Use this when the owner wants to set up a new league, asks what is left to set up, or wants to go on where they stopped. Gives the eight sections of the setup interview and the state of each (not_started, started, done, defaults or skipped), the questions for the next open section with its current settings and the tools to use, and what the first game still needs. Ask one section at a time, not all questions at once. Read-only.',
+    onboardingStatusInput,
+    ({ section }) => getOnboardingStatus(league, section)
+  );
+
   addTool(
     'propose',
     'propose_setting_change',
     'Propose a settings change',
-    `Use this when the owner wants to change one or more of the league's settings (the ones get_league_config shows). It changes nothing: it checks the values and returns either (a) a pending change with a changeId, a plain-language summary, each setting before and after, what it affects and the risk, or (b) for high-risk settings such as scoring, and for pictures, numbered steps and the admin page link, because the owner makes those changes there. Always show the owner the summary and wait for a clear yes to this exact change before calling apply_change. A pending change expires after ${PENDING_MINUTES} minutes.`,
+    `Use this when the owner wants to change one or more of the league's settings (the ones get_league_config shows). It changes nothing: it checks the values and returns either (a) a pending change with a changeId, a plain-language summary, each setting before and after, what it affects and the risk, or (b) for high-risk settings such as scoring once the league has finalized a game, and for pictures, numbered steps and the admin page link, because the owner makes those changes there. Always show the owner the summary and wait for a clear yes to this exact change before calling apply_change. A pending change expires after ${PENDING_MINUTES} minutes.`,
     z.object({
       changes: z
         .array(
@@ -359,6 +375,14 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
   );
 
   addTool(
+    'progress',
+    'save_onboarding_answer',
+    'Save setup progress',
+    "Use this only after the owner answered a section of the setup interview: its changes are applied (done), they want the standard settings (defaults), or they want to leave it for later (skipped). Never decide that for them. It only remembers the progress, so the interview can go on in another chat; it changes no setting, so use the propose tools and apply_change for the answers first. Returns the next section with its questions.",
+    onboardingAnswerInput,
+    (input) => saveOnboardingAnswer(context, input)
+  );
+  addTool(
     'apply',
     'apply_change',
     'Apply a confirmed change',
@@ -367,6 +391,12 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
       changeId: z.string().trim().min(1).max(100).describe('The changeId returned by a propose tool.'),
     }),
     ({ changeId }) => applyPendingChange(context, changeId)
+  );
+
+  server.registerPrompt(
+    'onboard_my_league',
+    { title: 'Set up my league', description: 'An interview that sets up a new league, one section at a time.' },
+    () => ({ messages: [{ role: 'user', content: { type: 'text', text: ONBOARDING_PROMPT } }] })
   );
   return server;
 }

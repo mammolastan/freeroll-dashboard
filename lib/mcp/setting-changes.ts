@@ -38,6 +38,15 @@ export const SETTING_KEYS = WORKING_SETTINGS.map(({ key }) => key) as [string, .
 /** Pictures are uploaded on the admin page, which also makes the files; a typed address is not enough. */
 const UPLOADED = new Set(['leagueImageUrl', 'pwa.logoUrl']);
 
+/** Scoring only counts for games finalized later, so before the first one it changes nothing yet. */
+const SCORING = 'scoringSystem.';
+export const hasFinalizedGames = async (leagueId: number) =>
+  (await prisma.games.findFirst({ where: { league_id: leagueId }, select: { id: true } })) !== null;
+
+/** The risk in this league: scoring is high once a game has been finalized, and medium before. */
+const riskOf = ({ key, meaning }: WorkingSetting, hasGames: boolean): Risk =>
+  key.startsWith(SCORING) && !hasGames ? 'medium' : meaning.risk;
+
 const RISK_ORDER: Risk[] = ['low', 'medium', 'high'];
 const highest = (risks: Risk[]) => RISK_ORDER[Math.max(0, ...risks.map((r) => RISK_ORDER.indexOf(r)))];
 
@@ -111,6 +120,7 @@ const SAVE_BUTTON: Partial<Record<string, string>> = { scoring: 'Save scoring sy
 
 interface Described {
   entry: WorkingSetting;
+  risk: Risk;
   setting: string;
   label: string;
   before: unknown;
@@ -180,12 +190,14 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
   const config = await readSettings(league.id);
   const view = currentView(config);
   const schedules = await scheduleNames(league.id);
+  const hasGames = await hasFinalizedGames(league.id);
 
   const describe = ({ setting, value }: Payload['changes'][number]): Described => {
     const entry = byKey.get(setting)!;
     const before = settingValue(view, setting) ?? null;
     return {
       entry,
+      risk: riskOf(entry, hasGames),
       setting,
       label: entry.meaning.label,
       before,
@@ -203,14 +215,14 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
   }
 
   const forAdminPage = changing.filter(
-    (item) => item.entry.meaning.risk === 'high' || UPLOADED.has(item.setting)
+    (item) => item.risk === 'high' || UPLOADED.has(item.setting)
   );
   if (forAdminPage.length) {
     const others = changing.filter((item) => !forAdminPage.includes(item));
     return {
       status: 'owner_does_it_in_admin_pages' as const,
       pendingChange: null,
-      why: forAdminPage.some((item) => item.entry.meaning.risk === 'high')
+      why: forAdminPage.some((item) => item.risk === 'high')
         ? 'High-risk settings are changed by the owner on the admin page, not in the chat. Nothing has changed.'
         : 'Pictures are uploaded by the owner on the admin page. Nothing has changed.',
       settings: forAdminPage.map((item) => ({
@@ -218,7 +230,7 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
         label: item.label,
         before: item.beforeText,
         after: item.afterText,
-        risk: item.entry.meaning.risk,
+        risk: item.risk,
         expectedEffect: item.entry.meaning.affects,
       })),
       adminPage: adminPageLink(league, forAdminPage[0].entry.meaning.adminPage),
@@ -242,7 +254,7 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
     throw error;
   }
 
-  const risk = highest(changing.map((item) => item.entry.meaning.risk));
+  const risk = highest(changing.map((item) => item.risk));
   const summary = [
     `Change ${plural(changing.length, 'setting')} of ${league.name}:`,
     changing.map((item) => `${item.label} from ${item.beforeText} to ${item.afterText}`).join('; ') + '.',
@@ -258,7 +270,7 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
       before: item.beforeText,
       after: item.afterText,
       affects: item.entry.meaning.affects,
-      risk: item.entry.meaning.risk,
+      risk: item.risk,
       adminPage: adminPageLink(league, item.entry.meaning.adminPage),
     })),
     ...(alreadySet.length && { alreadySet }),
@@ -275,10 +287,11 @@ registerChangeKind<Payload>(SETTINGS_KIND, {
   },
 
   async apply({ league, playerUid, clientName }, { changes }, changeId) {
-    // Checked again: the rules may have stopped allowing it, e.g. a blind schedule was deleted
+    // Checked again: the rules may have stopped allowing it, e.g. a first game was finalized
+    const hasGames = await hasFinalizedGames(league.id);
     for (const { setting, value } of changes) {
       const entry = byKey.get(setting);
-      if (!entry || entry.meaning.risk === 'high' || UPLOADED.has(setting) || !entry.schema.safeParse(value).success) {
+      if (!entry || riskOf(entry, hasGames) === 'high' || UPLOADED.has(setting) || !entry.schema.safeParse(value).success) {
         throw new ChangeRefusedError(`${setting} can no longer be changed this way.`);
       }
     }
