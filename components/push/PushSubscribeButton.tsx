@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Bell, BellOff } from 'lucide-react';
 
 interface Props {
@@ -52,8 +52,17 @@ async function getServiceWorkerRegistration(timeoutMs = 10000): Promise<ServiceW
     reg.waiting.postMessage({ type: 'SKIP_WAITING' });
   }
 
+  // If we already have an active worker, use the registration directly. Push works
+  // with it even while an update installs (and on iOS, serviceWorker.ready can be
+  // problematic)
+  if (reg.active) {
+    console.log('[push] SW already active, using existing registration');
+    return reg;
+  }
+
   // If there's an installing worker, wait for it to finish
-  if (reg.installing) {
+  const installing = reg.installing;
+  if (installing) {
     console.log('[push] SW installing, waiting for activation');
     await new Promise<void>((resolve, reject) => {
       const timeout = setTimeout(() => {
@@ -61,21 +70,18 @@ async function getServiceWorkerRegistration(timeoutMs = 10000): Promise<ServiceW
         resolve();
       }, 5000);
 
-      reg!.installing!.addEventListener('statechange', function handler() {
-        if (this.state === 'activated' || this.state === 'redundant') {
-          clearTimeout(timeout);
-          this.removeEventListener('statechange', handler);
+      installing.addEventListener('statechange', function handler() {
+        if (this.state !== 'activated' && this.state !== 'redundant') return;
+        clearTimeout(timeout);
+        this.removeEventListener('statechange', handler);
+        if (this.state === 'activated') {
           resolve();
+        } else {
+          // The install failed, so this worker will never become ready
+          reject(new Error('Service worker failed to install'));
         }
       });
     });
-  }
-
-  // On iOS, navigator.serviceWorker.ready can be problematic
-  // If we already have an active worker, use the registration directly
-  if (reg.active) {
-    console.log('[push] SW already active, using existing registration');
-    return reg;
   }
 
   // Wait for the SW to be controlling the page
@@ -92,7 +98,9 @@ export default function PushSubscribeButton({ leagueId }: Props) {
   const [swReady, setSwReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const initialize = useCallback(() => {
+    setLoading(true);
+
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
       console.log('[push] Push notifications not supported in this browser');
       setPermStatus('unsupported');
@@ -127,7 +135,7 @@ export default function PushSubscribeButton({ leagueId }: Props) {
         const reg = await getServiceWorkerRegistration(timeout);
         console.log('[push] Service worker ready:', reg.scope, 'active:', !!reg.active);
         setSwReady(true);
-        await checkCurrentSubscription();
+        await checkCurrentSubscription(reg);
       } catch (err) {
         console.error(`[push] SW init attempt ${attempts + 1} failed:`, err);
 
@@ -171,13 +179,16 @@ export default function PushSubscribeButton({ leagueId }: Props) {
     initServiceWorker().finally(() => setLoading(false));
   }, []);
 
-  async function checkCurrentSubscription() {
+  useEffect(() => {
+    initialize();
+  }, [initialize]);
+
+  async function checkCurrentSubscription(reg: ServiceWorkerRegistration) {
     try {
-      const reg = await getServiceWorkerRegistration();
       const sub = await reg.pushManager.getSubscription();
       setIsSubscribed(!!sub);
     } catch {
-      // Service worker not ready or timed out
+      // Could not read the subscription; leave it shown as off
     }
   }
 
@@ -318,9 +329,17 @@ export default function PushSubscribeButton({ leagueId }: Props) {
 
   if (!swReady) {
     return (
-      <div className="flex items-center gap-2 px-4 py-2 text-sm text-white/30">
-        <Bell size={16} className="animate-pulse" />
-        Initializing...
+      <div className="flex flex-col items-start gap-1">
+        <span className="flex items-center gap-2 text-sm text-red-400/70">
+          <BellOff size={16} />
+          Couldn&apos;t set up notifications on this device
+        </span>
+        <button
+          onClick={initialize}
+          className="px-4 py-2 rounded-lg text-sm font-medium bg-cyan-600 text-white hover:bg-cyan-500 transition-colors"
+        >
+          Try again
+        </button>
       </div>
     );
   }

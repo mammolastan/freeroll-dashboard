@@ -5,7 +5,10 @@ const withPWA = require("next-pwa")({
   register: false, // We register manually in ServiceWorkerRegister.tsx
   skipWaiting: true,
   // Disable precaching - SW activates instantly, assets cached on-demand via runtimeCaching
-  buildExcludes: [/.*/], // Exclude everything from precache
+  buildExcludes: [/.*/], // Exclude all build files from precache
+  // Exclude all of public/ too: one file that fails to download would stop the
+  // service worker from installing, and notifications with it
+  publicExcludes: ["!**/*"],
   // Runtime caching still works - assets get cached as they're fetched
   runtimeCaching: [
     {
@@ -81,22 +84,23 @@ const nextConfig = {
   async headers() {
     return [
       {
-        // Service worker should not be cached
-        source: "/sw.js",
-        headers: [
-          {
-            key: "Cache-Control",
-            value: "no-cache, no-store, must-revalidate",
-          },
-        ],
-      },
-      {
         // Cache HTML pages for 1 day, but revalidate
         source: "/:path*",
         headers: [
           {
             key: "Cache-Control",
             value: "public, max-age=86400, must-revalidate",
+          },
+        ],
+      },
+      {
+        // Service worker should not be cached
+        // (must come after the /:path* rule above, which would otherwise win)
+        source: "/sw.js",
+        headers: [
+          {
+            key: "Cache-Control",
+            value: "no-cache, no-store, must-revalidate",
           },
         ],
       },
