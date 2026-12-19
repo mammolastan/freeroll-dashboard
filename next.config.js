@@ -84,14 +84,26 @@ const nextConfig = {
   async headers() {
     return [
       {
-        // Cache HTML pages for 1 day, but revalidate
+        // Pages and redirects: ask the server every time. They depend on who is
+        // signed in and change with every deploy, so a kept copy shows old pages
+        // or an old redirect. "private": never kept by a shared cache either.
+        // Later rules win, so the exceptions are below.
         source: "/:path*",
         headers: [
           {
             key: "Cache-Control",
-            value: "public, max-age=86400, must-revalidate",
+            value: "private, no-cache, must-revalidate",
           },
         ],
+      },
+      {
+        // Files in public/: the same for everyone, so they may be kept for a day
+        source: "/:folder(audio|help|images)/:path*",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, must-revalidate" }],
+      },
+      {
+        source: "/:file(favicon\\.ico|[\\w-]+\\.svg)",
+        headers: [{ key: "Cache-Control", value: "public, max-age=86400, must-revalidate" }],
       },
       {
         // Service worker should not be cached
