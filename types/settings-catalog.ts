@@ -29,11 +29,15 @@ export const SETTING_AREAS = {
   homepage: 'Which pages appear on the homepage and in the menu',
   tv_screen: 'The big screen shown during a game',
   sms: 'Text messages to players',
+  housekeeping: 'The weekly check for league data that needs cleaning up',
 } as const;
 
 export type SettingArea = keyof typeof SETTING_AREAS;
 
-/** Admin pages, by their folder under app/l/[leagueSlug]/admin, with their menu name. */
+/**
+ * Admin pages the owner is sent to, by their folder under app/l/[leagueSlug]/admin,
+ * with the name at the top of the page. `npm run check:settings` checks they exist.
+ */
 export const ADMIN_PAGES = {
   settings: 'Identity',
   branding: 'Branding',
@@ -47,6 +51,11 @@ export const ADMIN_PAGES = {
   navigation: 'Navigation',
   featured: 'Featured',
   sms: 'SMS',
+  tournaments: 'Tournaments',
+  'tournament-entry': 'Tournament Entry',
+  members: 'Members',
+  trends: 'Trends',
+  help: 'Help & Training',
 } as const;
 
 export type AdminPage = keyof typeof ADMIN_PAGES;
@@ -299,6 +308,17 @@ export const leagueConfigSchema = z.object({
     risk: 'medium',
     adminPage: 'sms',
   }),
+  weeklyCleanupEmail: working(z.boolean(), {
+    area: 'housekeeping',
+    label: 'Weekly cleanup email',
+    whatItDoes:
+      "Emails the league's owners on Monday, from 9:00 in the league's time zone, when the weekly check found something that needs attention, such as games missing a season or a tournament that was never finalized. It gives counts and links, never player names. Nothing to report means no email.",
+    whenToUseIt: 'When an owner wants a reminder without opening the admin pages.',
+    affects:
+      'Only the owners who have an email address on their account; admins and players get nothing. It starts on the next Monday. The weekly check itself runs either way, and the admin dashboard shows what it found. An owner can send themselves one test email a week from the Identity page.',
+    risk: 'low',
+    adminPage: 'settings',
+  }),
   homepageTiles: z.object({
     recentGames: tile('Recent Games', 'Shows the link to finished games and their results.', 'Nearly always on.'),
     activeGames: tile(
@@ -457,8 +477,8 @@ export const SETUP_CATALOG: SetupEntry[] = [
     adminPage: 'seasons',
     goodToKnow: [
       'Rankings start at zero in a new season, because only its own games count. Nothing from earlier seasons is deleted.',
-      'Monthly seasons are the exception: the Monthly Rankings page counts every game between the two dates, and shows the top 4 at each venue.',
-      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season.',
+      'Monthly seasons work the same way: the Monthly Rankings page counts the games that belong to the month, and shows the top 4 at each venue.',
+      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season. The connected AI assistant can add games that miss a season, after the owner confirms.',
       'Making a season inactive hides it from the rankings and stops new games from joining it. The games keep their link to it.',
       'A change can take up to an hour to show on the rankings page.',
     ],

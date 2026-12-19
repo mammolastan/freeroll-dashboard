@@ -28,6 +28,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
     pwaThemeColor:      initialConfig.pwa.themeColor ?? '#06b6d4',
     pwaBackgroundColor: initialConfig.pwa.backgroundColor ?? '#0f172a',
     pwaLogoUrl:         initialConfig.pwa.logoUrl ?? '',
+    weeklyCleanupEmail: initialConfig.weeklyCleanupEmail === true,
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -43,7 +44,11 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
   const [leagueImageError, setLeagueImageError] = useState<string | null>(null);
   const leagueImageInputRef = useRef<HTMLInputElement>(null);
 
-  function handleChange(field: keyof typeof form, value: string) {
+  const [savedCleanupEmail, setSavedCleanupEmail] = useState(form.weeklyCleanupEmail);
+  const [testBusy, setTestBusy] = useState(false);
+  const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
+
+  function handleChange(field: keyof typeof form, value: string | boolean) {
     setForm(prev => ({ ...prev, [field]: value }));
     setSaved(false);
   }
@@ -55,6 +60,8 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
       const patch: Partial<LeagueConfig> = {
         leagueName:     form.leagueName,
         timezone:       form.timezone,
+        // Only if changed here: the assistant can change it too, and this page may be an old copy
+        ...(form.weeklyCleanupEmail !== savedCleanupEmail && { weeklyCleanupEmail: form.weeklyCleanupEmail }),
         pwa: {
           shortName:       form.pwaShortName || '',
           themeColor:      form.pwaThemeColor || '#06b6d4',
@@ -70,11 +77,30 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
       });
 
       if (!res.ok) throw new Error('Save failed');
+      setSavedCleanupEmail(form.weeklyCleanupEmail);
       setSaved(true);
     } catch (e) {
       setError('Failed to save. Please try again.');
     } finally {
       setSaving(false);
+    }
+  }
+
+  async function handleSendTest() {
+    setTestBusy(true);
+    setTestResult(null);
+    try {
+      const res = await fetch(`/api/${leagueSlug}/admin/cleanup/test-email/`, { method: 'POST' });
+      const data = await res.json().catch(() => null);
+      setTestResult(
+        res.ok
+          ? { ok: true, text: 'Sent to the email address of your account.' }
+          : { ok: false, text: data?.error || 'Something went wrong. Please try again.' }
+      );
+    } catch {
+      setTestResult({ ok: false, text: 'Something went wrong. Please try again.' });
+    } finally {
+      setTestBusy(false);
     }
   }
 
@@ -272,6 +298,49 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
             </option>
           ))}
         </select>
+      </div>
+
+      {/* Weekly cleanup email */}
+      <div className="pt-4 border-t border-white/10">
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p id="weekly-cleanup-label" className="text-sm text-white/60">Weekly cleanup email</p>
+            <p className="text-xs text-white/30 mt-1">
+              On Monday mornings, emails the league&apos;s owners what needs cleaning up, such as games
+              missing a season. No email when nothing needs attention. The dashboard shows the same either way.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.weeklyCleanupEmail}
+            aria-labelledby="weekly-cleanup-label"
+            onClick={() => handleChange('weeklyCleanupEmail', !form.weeklyCleanupEmail)}
+            className={`relative shrink-0 w-10 h-6 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+              form.weeklyCleanupEmail ? 'bg-cyan-600' : 'bg-white/20'
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                form.weeklyCleanupEmail ? 'translate-x-4' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+        <div className="flex flex-wrap items-center gap-3 mt-3">
+          <button
+            type="button"
+            onClick={handleSendTest}
+            disabled={testBusy}
+            className="px-4 py-2 bg-white/10 hover:bg-white/20 disabled:opacity-50
+                       text-white rounded-lg text-sm transition-colors"
+          >
+            {testBusy ? 'Sending...' : 'Send me a test'}
+          </button>
+          <p role="status" className={`text-xs ${testResult ? (testResult.ok ? 'text-cyan-400' : 'text-red-400') : 'text-white/30'}`}>
+            {testResult?.text ?? 'Goes only to you. Owners can do this once a week.'}
+          </p>
+        </div>
       </div>
 
       {/* PWA Settings */}

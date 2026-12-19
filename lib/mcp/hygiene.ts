@@ -1,9 +1,10 @@
 import { mergeBonusTriggers } from '@/lib/bonus-triggers';
 import { getLeagueConfig } from '@/lib/league-config';
+import { adminPageLink } from '@/lib/mcp/admin-pages';
 import type { McpLeague } from '@/lib/mcp/config';
-import { adminBase } from '@/lib/mcp/knowledge';
 import { DUPLICATE_REASONS, findDuplicatePlayers } from '@/lib/mcp/players';
 import { prisma } from '@/lib/prisma';
+import type { AdminPage } from '@/types/settings-catalog';
 
 /**
  * The cleanup report: checks that find league data that has drifted, such as a
@@ -50,17 +51,6 @@ const BONUS_VENUE = 'bonus';
 /** How urgent a finding is. Where the fix is made is a separate matter. */
 type Severity = 'medium' | 'low';
 
-const PAGES = {
-  tournaments: 'Tournaments',
-  'tournament-entry': 'Tournament Entry',
-  seasons: 'Seasons',
-  venues: 'Venues',
-  'bonus-triggers': 'Bonus Triggers',
-  members: 'Members',
-} as const;
-/** Pages the report links to; tests/settings/check-catalog.mts checks they exist. */
-export const HYGIENE_PAGES = Object.keys(PAGES) as (keyof typeof PAGES)[];
-
 interface Context {
   league: McpLeague;
   /** Today in the league's time zone, as a UTC midnight like the stored dates. */
@@ -78,19 +68,17 @@ interface Season {
   is_active: boolean;
 }
 
-interface Found {
+export interface Found {
   severity: Severity;
   count: number;
   examples: object[];
-  /** Replaces the check's usual fix text when it depends on what was found. */
-  suggestedFix?: string;
 }
 
 interface Check {
   title: string;
   whatItLooksFor: string;
   suggestedFix: string;
-  page: keyof typeof PAGES;
+  page: AdminPage;
   run: (context: Context) => Promise<Found | null>;
 }
 
@@ -111,9 +99,6 @@ export function todayIn(timezone: string): Date {
   }
   return new Date(`${text}T00:00:00Z`);
 }
-
-/** Monthly rankings count games by their date, so a monthly tag changes no ranking. */
-const affectsRankings = (season: Pick<Season, 'period_type'>) => season.period_type !== 'monthly';
 
 const seasonRef = (season: Season) => ({
   id: season.id,
@@ -159,9 +144,9 @@ const CHECKS: Record<CheckName, Check> = {
   missing_season_tags: {
     title: 'Games missing a season',
     whatItLooksFor:
-      'Games dated inside an active season that do not belong to it. Quarterly and other seasons only count games that belong to them, so these games are left out of those rankings. Monthly rankings count games by date, so a missing monthly season only changes where the game is listed.',
+      'Games dated inside an active season that do not belong to it. Every ranking, monthly ones too, only counts games that belong to its season, so these games are left out of it. A game can be left out on purpose, such as a charity game.',
     suggestedFix:
-      "On the Tournaments page, search for each game's date, open the game, tick the missing season under Competition Periods and save.",
+      "Show the owner the games by date and venue, with the season each is missing, and ask which ones should count: one may be left out on purpose. Then call propose_season_tag_fix for the chosen games only. The owner can also do it on the Tournaments page: search for the game's date, open the game, tick the missing season under Competition Periods and click Save Changes.",
     page: 'tournaments',
     async run({ league, seasons }) {
       const active = seasons.filter((season) => season.is_active);
@@ -189,7 +174,7 @@ const CHECKS: Record<CheckName, Check> = {
       const gameIds = [...missing.keys()];
       const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
       return {
-        severity: rows.some((row) => affectsRankings(byId.get(Number(row.period_id))!)) ? 'medium' : 'low',
+        severity: 'medium',
         count: gameIds.length,
         examples: games.map((game) => ({
           ...game,
@@ -208,7 +193,7 @@ const CHECKS: Record<CheckName, Check> = {
     whatItLooksFor:
       "Games that belong to a season whose dates don't include the game's date, usually because the game's date was changed later. Such a game counts in that season's rankings although it was played outside it.",
     suggestedFix:
-      "On the Tournaments page, search for each game's date and open the game. If the date is right, untick the wrong season under Competition Periods and tick the right one. If the date is wrong, correct the date instead.",
+      "On the Tournaments page, search for each game's date and open the game. If the date is right, untick the wrong season under Competition Periods and tick the right one. If the date is wrong, correct the date instead. Then click Save Changes. Only the owner can do this, on that page.",
     page: 'tournaments',
     async run({ league, seasons }) {
       const rows = await prisma.$queryRaw<{ game_id: number; period_id: number }[]>`
@@ -230,10 +215,7 @@ const CHECKS: Record<CheckName, Check> = {
       const gameIds = [...wrong.keys()];
       const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
       return {
-        // A season of another league (undefined here) is always worth fixing
-        severity: [...wrong.values()].flat().some((season) => !season || affectsRankings(season))
-          ? 'medium'
-          : 'low',
+        severity: 'medium',
         count: gameIds.length,
         examples: games.map((game) => ({
           ...game,
@@ -439,7 +421,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Venue data',
     whatItLooksFor: `Unfinished tournaments whose venue was typed but is not one of the league's venues (they cannot be finalized), active venues without a game in ${LIMITS.quietVenueDays} days, and active venues without a location (their TV screen shows no weather).`,
     suggestedFix:
-      'For a typed venue, open the tournament in Tournament Entry and pick the venue from the list. On the Venues page, switch Active off for venues you no longer play at (past results stay), and set the Venue Location of the others.',
+      'For a typed venue, open the tournament in Tournament Entry and pick the venue from the list. On the Venues page, switch Active off for venues you no longer play at (past results stay), and set the Venue Location of the others. The assistant can also propose a location (propose_venue_change) for the owner to confirm.',
     page: 'venues',
     async run({ league, today }) {
       const quietSince = addDays(today, -LIMITS.quietVenueDays);
@@ -529,7 +511,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Bonus triggers never used',
     whatItLooksFor: `Active bonus triggers that have never been given in a game of this league, although games were played after they were added. Triggers younger than ${LIMITS.newTriggerDays} days are skipped. Only checked when Enable Bonus Triggers is on.`,
     suggestedFix:
-      'Ask the owner whether to keep each one. On the Bonus Triggers page, switch off the ones the league does not use, so directors see fewer buttons.',
+      'Ask the owner whether to keep each one. The assistant can propose switching off the ones the league does not use (propose_bonus_trigger_change) for the owner to confirm, or the owner does it on the Bonus Triggers page. Directors then see fewer buttons.',
     page: 'bonus-triggers',
     async run({ league, today, bonusPointsEnabled }) {
       if (!bonusPointsEnabled) return null;
@@ -621,7 +603,20 @@ async function describeDrafts(league: McpLeague, draftIds: number[]) {
 
 // ------------------------------------------------------------- the report
 
-export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
+/** The admin page where the owner acts on a check's findings. */
+export const checkPage = (name: CheckName): AdminPage => CHECKS[name].page;
+
+export type CheckFindings = Awaited<ReturnType<typeof findProblemsIn>>;
+
+/**
+ * Runs the checks for a league and returns what each one found. Used by the
+ * assistant's report below and by the weekly check (lib/services/cleanup-digest.ts),
+ * also for leagues that can't connect an assistant.
+ */
+export async function findProblemsIn(
+  league: McpLeague,
+  { only, oneAtATime = false }: { only?: CheckName[]; /** Slower, but light on the database. */ oneAtATime?: boolean } = {}
+) {
   const wanted = only?.length ? CHECK_NAMES.filter((name) => only.includes(name)) : [...CHECK_NAMES];
   const [config, seasons] = await Promise.all([
     getLeagueConfig(league.id),
@@ -636,36 +631,42 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     bonusPointsEnabled: config.bonusPointsEnabled,
     seasons,
   };
-  const base = adminBase(league);
+  const run = async (check: CheckName) => ({ check, found: await CHECKS[check].run(context) });
+  let results: { check: CheckName; found: Found | null }[] = [];
+  if (oneAtATime) for (const name of wanted) results.push(await run(name));
+  else results = await Promise.all(wanted.map(run));
+  return { today: context.today, timezone: config.timezone, bonusPointsEnabled: context.bonusPointsEnabled, results };
+}
 
-  const checks = await Promise.all(
-    wanted.map(async (name) => {
-      const check = CHECKS[name];
-      const found = await check.run(context);
-      return {
-        check: name,
-        title: check.title,
-        whatItLooksFor: check.whatItLooksFor,
-        ...(found
-          ? {
-              status: 'found' as const,
-              severity: found.severity,
-              count: found.count,
-              examples: found.examples,
-              suggestedFix: found.suggestedFix ?? check.suggestedFix,
-              adminPage: { name: PAGES[check.page], url: `${base}/${check.page}/` },
-            }
-          : { status: 'ok' as const, count: 0 }),
-        ...(name === 'unused_bonus_triggers' &&
-          !context.bonusPointsEnabled && { note: 'Bonus triggers are switched off, so this was not checked.' }),
-      };
-    })
-  );
+/** The report the assistant gets (run_hygiene_checks). */
+export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
+  const { today, timezone, bonusPointsEnabled, results } = await findProblemsIn(league, { only });
+
+  const checks = results.map(({ check: name, found }) => {
+    const check = CHECKS[name];
+    return {
+      check: name,
+      title: check.title,
+      whatItLooksFor: check.whatItLooksFor,
+      ...(found
+        ? {
+            status: 'found' as const,
+            severity: found.severity,
+            count: found.count,
+            examples: found.examples,
+            suggestedFix: check.suggestedFix,
+            adminPage: adminPageLink(league, check.page),
+          }
+        : { status: 'ok' as const, count: 0 }),
+      ...(name === 'unused_bonus_triggers' &&
+        !bonusPointsEnabled && { note: 'Bonus triggers are switched off, so this was not checked.' }),
+    };
+  });
 
   const found = checks.filter((check) => check.status === 'found');
   return {
-    checkedOn: day(context.today),
-    timezone: config.timezone,
+    checkedOn: day(today),
+    timezone,
     summary: {
       checksRun: checks.length,
       withFindings: found.length,
@@ -674,6 +675,6 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     },
     checks,
     howToFix:
-      'You cannot make these fixes from here: this report only reads. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change. Exceptions, each only after the owner confirms it: seasons (propose_next_seasons, propose_season_change), venues (propose_venue_change) and duplicate players (propose_player_merge).',
+      'This report only reads. You can propose these fixes, each only after the owner confirms it: games missing a season (propose_season_tag_fix, for the games the owner chooses), seasons (propose_next_seasons, propose_season_change), a venue location (propose_venue_change), unused bonus triggers (propose_bonus_trigger_change) and duplicate players (propose_player_merge). Everything else, such as games in the wrong season, unfinished tournaments, incomplete results and making a venue inactive, is done by the owner on the admin page: give the suggested fix and the link.',
   };
 }

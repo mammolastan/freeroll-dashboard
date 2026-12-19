@@ -7,6 +7,7 @@ import { getLeagueConfig } from "@/lib/league-config";
 import { getLeagueRole } from "@/lib/league-auth";
 import { prisma } from "@/lib/prisma";
 import { LeagueAdminsSection } from "./LeagueAdminsSection";
+import CleanupPanel from "@/components/admin/CleanupPanel";
 import PushBroadcastPanel from "@/components/admin/PushBroadcastPanel";
 import Link from "next/link";
 
@@ -71,6 +72,8 @@ export default async function AdminDashboardPage({ params }: PageProps) {
       <p className="text-white/40 text-sm mb-8">
         You are logged in as <span className="text-cyan-400">{role}</span>
       </p>
+
+      <CleanupPanel leagueSlug={leagueSlug} />
 
       {/* Tournaments Section */}
       <div className="mb-8">

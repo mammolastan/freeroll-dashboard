@@ -17,7 +17,7 @@ import { createTestDatabase } from './database.mjs';
 
 const ON = 'http://localhost:3113';
 const root = path.resolve(import.meta.dirname, '../..');
-const APPROVED = 'league:write/8';
+const APPROVED = 'league:write/9';
 
 let db, dir, password;
 let serverLog = '';
@@ -193,6 +193,20 @@ beforeEach(async () => {
 });
 
 // ---------------------------------------------------------------- propose, then apply
+
+test('the weekly cleanup email can be turned on and off, after a yes', async () => {
+  const saved = async () => JSON.parse((await db.leagues.findUnique({ where: { id: 1 } })).league_settings).weeklyCleanupEmail;
+  for (const value of [true, false]) {
+    const { changeId, summary } = await propose(owner, [{ setting: 'weeklyCleanupEmail', value }]);
+    assert.match(summary, value ? /Weekly cleanup email from Off to On/i : /from On to Off/);
+    assert.notEqual(await saved(), value);
+    await apply(owner, changeId);
+    assert.equal(await saved(), value);
+  }
+  assert.match(await toolError(owner, 'propose_setting_change', { changes: [{ setting: 'weeklyCleanupEmail', value: 'yes' }] }), /./);
+  await db.leagues.update({ where: { id: 1 }, data: { league_settings: JSON.stringify(SETTINGS) } });
+  await db.mcpChangeLog.deleteMany({ where: { target: 'weeklyCleanupEmail' } });
+});
 
 test('propose changes nothing; apply makes the change and logs it', async () => {
   const proposal = await propose(owner, [

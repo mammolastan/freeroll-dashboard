@@ -220,7 +220,7 @@ registerChangeKind<Payload>(VENUE_CHANGE_KIND, {
         nextStep: 'Tell the owner the venue was added. The change is in the league change log (list_recent_changes).',
       };
     }
-    if (fields.isActive === false) throw new ChangeRefusedError('Making a venue inactive is done on the admin page.');
+    if (fields.isActive === false) throw new ChangeRefusedError('Making a venue inactive is done on the Venues page.');
     const { venue } = await refusedIfRulesSayNo(() => updateVenue(context.league.id, venueId!, fields, actor));
     return {
       changed: { id: venue.id, name: venue.name, active: venue.is_active },

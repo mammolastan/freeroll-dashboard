@@ -29,8 +29,10 @@ export const SCOPE = SCOPES.join(' ');
  *   league:write/7 also award badges to players and remove them, the same way
  *   league:write/8 also merge two players who are one person and undo that, the same way, and
  *                  see for such a pair how many games each has and whether they have a login
+ *   league:write/9 also add past games to a season they miss, which changes rankings that
+ *                  already count, and take out again the ones it added, the same way
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/8`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/9`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

@@ -11,7 +11,7 @@
     "start": "next start",
     "lint": "next lint",
     "check:settings": "tsx tests/settings/check-catalog.mts",
-    "test:mcp": "tsx --test tests/settings/catalog.test.mts tests/settings/behaviour.test.mjs tests/bonus-triggers.test.mjs tests/mcp/safe-callback.test.mts tests/mcp/sign-in.test.mjs tests/mcp/hygiene.test.mjs tests/mcp/changes.test.mjs tests/mcp/next-season.test.mts tests/mcp/setup-changes.test.mjs tests/mcp/player-merge.test.mts"
+    "test:mcp": "tsx --test tests/settings/catalog.test.mts tests/settings/behaviour.test.mjs tests/bonus-triggers.test.mjs tests/mcp/safe-callback.test.mts tests/mcp/sign-in.test.mjs tests/mcp/hygiene.test.mjs tests/mcp/changes.test.mjs tests/mcp/next-season.test.mts tests/mcp/setup-changes.test.mjs tests/mcp/player-merge.test.mts tests/mcp/season-tags.test.mjs tests/mcp/cleanup-digest.test.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",

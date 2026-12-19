@@ -23,6 +23,7 @@ export const DEFAULT_LEAGUE_CONFIG = {
     logoUrl: "",
   },
   smsEnabled: false,
+  weeklyCleanupEmail: false,
   homepageTiles: {
     recentGames: true,
     activeGames: true,

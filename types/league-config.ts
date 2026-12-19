@@ -104,6 +104,9 @@ export interface LeagueConfig {
   // SMS
   smsEnabled: boolean;
 
+  // Weekly email to the owners about what needs cleaning up (lib/services/cleanup-digest.ts)
+  weeklyCleanupEmail: boolean;
+
   // Homepage & Navigation
   homepageTiles: HomepageTilesConfig;
 
@@ -139,6 +142,7 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
     defaultTDMessage: '',
   },
   smsEnabled: false,
+  weeklyCleanupEmail: false,
   homepageTiles: {
     recentGames: true,
     activeGames: true,

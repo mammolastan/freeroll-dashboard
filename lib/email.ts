@@ -19,7 +19,39 @@ interface SendEmailOptions {
   html: string;
 }
 
+/** tests/mcp/preload.mjs puts a fake here, so tests never reach the real mail server. */
+const senderForTests = () =>
+  (globalThis as { sendEmailForTests?: (email: SendEmailOptions) => Promise<void> }).sendEmailForTests;
+
+/**
+ * Whether the server may send email nobody is waiting for. Only the live site: a
+ * copy on a developer's computer can have the live database and mail password.
+ */
+export function canSendAutomaticEmail(): boolean {
+  if (senderForTests()) return true;
+  try {
+    const { protocol, hostname } = new URL(process.env.NEXTAUTH_URL ?? "");
+    return process.env.NODE_ENV === "production" && protocol === "https:" && hostname !== "localhost";
+  } catch {
+    return false;
+  }
+}
+
+/** True only for errors from before the message was handed over, so sending again can't send it twice. */
+export function wasSurelyNotSent(error: unknown): boolean {
+  const { code, syscall, message } = (error ?? {}) as { code?: string; syscall?: string; message?: string };
+  return (
+    code === "EAUTH" ||
+    code === "EDNS" ||
+    syscall === "connect" ||
+    ["Email service not configured", "Connection timeout", "Greeting never received"].includes(message ?? "")
+  );
+}
+
 export async function sendEmail({ to, subject, text, html }: SendEmailOptions) {
+  const fake = senderForTests();
+  if (fake) return fake({ to, subject, text, html });
+
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
 
   if (!process.env.SMTP_USER || !process.env.SMTP_PASSWORD) {

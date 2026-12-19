@@ -6,7 +6,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 import { HELP_GUIDES } from '../../lib/help/guides';
-import { HYGIENE_PAGES } from '../../lib/mcp/hygiene';
 import { ADMIN_PAGES, SETTINGS_CATALOG, SETUP_CATALOG } from '../../types/settings-catalog';
 
 const root = path.resolve(import.meta.dirname, '../..');
@@ -58,14 +57,10 @@ export function findProblems(configKeys = leagueConfigKeys()): string[] {
     }
   }
 
-  for (const page of Object.keys(ADMIN_PAGES)) {
-    if (!existsSync(path.join(ADMIN_FOLDER, page, 'page.tsx'))) problems.push(`Admin page "${page}" does not exist`);
-  }
-
   const pageExists = (page: string) =>
     [page, `(fullscreen)/${page}`].some((folder) => existsSync(path.join(ADMIN_FOLDER, folder, 'page.tsx')));
-  for (const page of HYGIENE_PAGES) {
-    if (!pageExists(page)) problems.push(`The cleanup report links to an admin page that does not exist: ${page}`);
+  for (const page of Object.keys(ADMIN_PAGES)) {
+    if (!pageExists(page)) problems.push(`Admin page "${page}" does not exist`);
   }
 
   const settingKeys = [...catalogKeys, ...SETUP_CATALOG.map(({ key }) => key)];
