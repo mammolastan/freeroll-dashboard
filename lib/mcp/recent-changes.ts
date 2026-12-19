@@ -4,6 +4,7 @@ import type { McpLeague } from '@/lib/mcp/config';
 import { valueText } from '@/lib/mcp/setting-changes';
 import { BADGE_AWARD_KIND } from '@/lib/services/badges';
 import { listChanges, LoggedChange } from '@/lib/services/change-log';
+import { LoggedMerge, PLAYER_MERGE_KIND } from '@/lib/services/player-merge';
 import { SETTINGS_CATALOG } from '@/types/settings-catalog';
 
 export const RECENT_CHANGES_PAGE = 20;
@@ -104,6 +105,19 @@ const awardIn = ({ before, after }: LoggedChange) =>
 const badgePlayer = (change: LoggedChange) => (change.kind === BADGE_AWARD_KIND ? [awardIn(change).playerUid] : []);
 
 function describe(change: LoggedChange, scheduleNames: Map<number, string>, playerName: (uid: string) => string) {
+  if (change.kind === PLAYER_MERGE_KIND) {
+    const { kept, merged } = (change.after ?? change.before) as LoggedMerge;
+    const undone = change.after === null;
+    const [two, one] = ['two players', `one player, ${kept.name}`];
+    return {
+      what: change.kind,
+      label: undone
+        ? `Merge undone: ${merged.name} is separate from ${kept.name} again`
+        : `${merged.name} merged into ${kept.name}`,
+      before: undone ? one : two,
+      after: undone ? two : one,
+    };
+  }
   if (change.kind === BADGE_AWARD_KIND) {
     const { playerUid, badge, earnedOn } = awardIn(change);
     const earned = `Earned on ${earnedOn}`;
@@ -150,6 +164,33 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
   const names = new Map(
     people.map((p) => [p.uid, [p.first_name, p.last_name].filter(Boolean).join(' ') || 'a player without a name'])
   );
+  // Players who were merged into another one since: their row is gone, their name is in the merge
+  const gone = uids.filter((uid) => !names.has(uid));
+  const mergeIds = changes.filter((c) => c.kind === PLAYER_MERGE_KIND && c.after !== null).map((c) => c.target);
+  const merges = await prisma.mcpPlayerMerge.findMany({
+    where: { league_id: league.id, OR: [{ merged_uid: { in: gone } }, { id: { in: mergeIds } }] },
+    // Never restore_record, which is private
+    select: { id: true, merged_uid: true, merged_name: true, kept_name: true, undone_at: true, undo_until: true },
+    orderBy: { created_at: 'asc' },
+  });
+  for (const merge of merges) {
+    if (merge.undone_at === null && gone.includes(merge.merged_uid)) {
+      names.set(merge.merged_uid, `${merge.merged_name} (since merged into ${merge.kept_name})`);
+    }
+  }
+  const mergeById = new Map(merges.map((merge) => [merge.id, merge]));
+  const undoOf = (change: LoggedChange) => {
+    const merge = change.kind === PLAYER_MERGE_KIND && change.after !== null && mergeById.get(change.target);
+    if (!merge) return {};
+    return {
+      mergeId: merge.id,
+      undo: merge.undone_at
+        ? 'already undone'
+        : merge.undo_until > new Date()
+          ? `possible until ${merge.undo_until.toISOString().slice(0, 10)} (propose_merge_undo)`
+          : 'no longer possible',
+    };
+  };
   const playerName = (uid: string) => names.get(uid) ?? 'a former player';
   const scheduleNames = new Map(schedules.map((s) => [s.id, s.name]));
 
@@ -161,6 +202,7 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
       who: playerName(change.playerUid),
       where: change.source === 'assistant' ? `through ${change.clientName ?? 'an assistant'}` : 'on the admin pages',
       ...describe(change, scheduleNames, playerName),
+      ...undoOf(change),
     })),
     ...(offset + changes.length < total && { nextOffset: offset + changes.length }),
     note: 'Changes made since the change log started. Rows with the same changeId were saved together. Times are UTC.',

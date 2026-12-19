@@ -1,6 +1,7 @@
 // lib/rankings-cache.ts
 // Cache invalidation for rankings and games pages
 // Data is cached indefinitely and invalidated when tournaments are finalized or edited
+import { refreshTag } from "@/lib/refresh-tag";
 
 /**
  * Invalidates rankings and games cache for a league.
@@ -17,16 +18,14 @@ export async function revalidateRankingsCache(
   leagueId: number,
   periodTypes?: string[]
 ): Promise<void> {
-  const { revalidateTag } = await import("next/cache");
-
   // Always invalidate games cache (not period-specific)
   const gamesTag = `games-${leagueId}`;
-  revalidateTag(gamesTag);
+  await refreshTag(gamesTag);
   console.log(`🔄 Games cache invalidated: ${gamesTag}`);
 
   // Always invalidate the "all" tag (used by leaderboard and other cross-period views)
   const allTag = `rankings-all-${leagueId}`;
-  revalidateTag(allTag);
+  await refreshTag(allTag);
   console.log(`🔄 Rankings cache invalidated (all): ${allTag}`);
 
   // Also invalidate specific period types if provided
@@ -34,7 +33,7 @@ export async function revalidateRankingsCache(
     const uniqueTypes = Array.from(new Set(periodTypes));
     for (const periodType of uniqueTypes) {
       const tag = `rankings-${periodType}-${leagueId}`;
-      revalidateTag(tag);
+      await refreshTag(tag);
       console.log(`🔄 Rankings cache invalidated: ${tag}`);
     }
   }
@@ -45,8 +44,7 @@ export const BADGES_CACHE_TAG = "badges-batch";
 
 /** Call after a badge is awarded or removed: the rankings keep badges for days otherwise. */
 export async function revalidateBadgesCache(): Promise<void> {
-  const { revalidateTag } = await import("next/cache");
-  revalidateTag(BADGES_CACHE_TAG);
+  await refreshTag(BADGES_CACHE_TAG);
 }
 
 /**

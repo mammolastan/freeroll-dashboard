@@ -27,8 +27,10 @@ export const SCOPE = SCOPES.join(' ');
  *   league:write/6 also change venues (including an address the owner gives), seasons,
  *                  blind schedules and bonus triggers, and create next seasons, the same way
  *   league:write/7 also award badges to players and remove them, the same way
+ *   league:write/8 also merge two players who are one person and undo that, the same way, and
+ *                  see for such a pair how many games each has and whether they have a login
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/7`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/8`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

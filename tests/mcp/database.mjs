@@ -8,14 +8,17 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const require = createRequire(import.meta.url);
 
-/** Generates a SQLite client and an empty database; returns the folder holding both. */
-export async function createTestDatabase() {
+/**
+ * Generates a SQLite client and an empty database; returns the folder holding both.
+ * `change` can alter the schema first, for example to match the live database.
+ */
+export async function createTestDatabase(change = (schema) => schema) {
   // Inside node_modules so the generated client can find @prisma/client
   const cache = path.join(root, 'node_modules/.cache');
   mkdirSync(cache, { recursive: true });
   const dir = mkdtempSync(path.join(cache, 'mcp-test-'));
 
-  const schema = readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8')
+  const schema = change(readFileSync(path.join(root, 'prisma/schema.prisma'), 'utf8'))
     .replace('provider = "prisma-client-js"', `provider = "prisma-client-js"\n  output = "./client"`)
     .replace('provider = "mysql"', 'provider = "sqlite"')
     .replace('env("DATABASE_URL")', `"file:${path.join(dir, 'test.db')}"`)

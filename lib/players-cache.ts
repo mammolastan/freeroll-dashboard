@@ -1,6 +1,7 @@
 // lib/players-cache.ts
 import { unstable_cache } from "next/cache";
 import { prisma } from "@/lib/prisma";
+import { refreshTag } from "@/lib/refresh-tag";
 import { getDisplayName } from "@/lib/playerUtils";
 
 export interface Player {
@@ -72,7 +73,6 @@ export function formatPlayerName(
 
 // Server action to force refresh the cache (when you add new players)
 export async function revalidatePlayersCache() {
-  const { revalidateTag } = await import("next/cache");
-  revalidateTag("players");
+  await refreshTag("players");
   console.log("🔄 Players cache invalidated - will refresh on next request");
 }

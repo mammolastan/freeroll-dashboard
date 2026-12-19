@@ -714,3 +714,27 @@ model McpChangeLog {
   @@index([change_id], map: "idx_mcp_change_log_change")
   @@map("mcp_change_log")
 }
+
+/// One merge of two duplicate players: the duplicate's row is deleted and its
+/// history moved to the kept player. restore_record holds what an undo needs,
+/// including PRIVATE data (the duplicate's email, phone and password hash): only
+/// lib/services/player-merge.ts may read it. It is cleared when the merge is
+/// undone, and after undo_until. Created by prisma/sql/2026-12-18-player-merges.sql.
+model McpPlayerMerge {
+  id             String    @id @db.VarChar(36)
+  league_id      Int
+  kept_uid       String    @db.VarChar(50)
+  merged_uid     String    @db.VarChar(50)
+  /// Names at the time of the merge, for the change log
+  kept_name      String    @db.VarChar(255)
+  merged_name    String    @db.VarChar(255)
+  restore_record String?   @db.LongText
+  undo_until     DateTime  @db.DateTime(0)
+  undone_at      DateTime? @db.DateTime(0)
+  created_at     DateTime  @default(now()) @db.DateTime(0)
+
+  @@index([league_id, created_at], map: "idx_mcp_player_merges_league")
+  @@index([merged_uid], map: "idx_mcp_player_merges_merged")
+  @@index([undo_until], map: "idx_mcp_player_merges_undo_until")
+  @@map("mcp_player_merges")
+}

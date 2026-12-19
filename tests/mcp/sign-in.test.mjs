@@ -324,6 +324,8 @@ const WRITE_TOOLS = [
   'propose_bonus_trigger_change',
   'propose_badge_award',
   'propose_badge_removal',
+  'propose_player_merge',
+  'propose_merge_undo',
   'apply_change',
 ];
 const names = ({ items }) => items.map((item) => item.name);
@@ -592,7 +594,7 @@ test('the consent page names everything that is shared', async () => {
   const cookie = await login(people.owner);
   const page = await request(authorizeUrl(newPkce().challenge), { headers: { cookie } });
   const html = await page.text();
-  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm the change', 'create its next seasons', 'award a badge to a player and remove one, after you', 'delete anything else', 'Every change is recorded'])
+  for (const word of ['scoring', 'venues', 'seasons', 'blind schedules', 'bonus triggers', 'badges', 'cleanup report', 'names, nicknames and profile photos', 'only after you confirm the change', 'create its next seasons', 'award a badge to a player and remove one, after you', 'delete anything else', 'merge two players who are the same person', 'undo it for 30 days', 'whether', 'they have a login', 'Every change is recorded'])
     assert.ok(html.includes(word), word);
 });
 

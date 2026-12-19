@@ -98,7 +98,9 @@ export async function POST(request: NextRequest) {
 
     if (player?.photo_url) {
       const oldFilename = player.photo_url.split("/").pop()?.split("?")[0];
-      if (oldFilename && oldFilename !== filename) {
+      // Only this player's own file: after a merge the photo can be the other player's,
+      // which undoing the merge needs
+      if (oldFilename && oldFilename !== filename && oldFilename.startsWith(`${session.user.uid}.`)) {
         const oldFilepath = path.join(UPLOAD_DIR, oldFilename);
         try {
           await unlink(oldFilepath);
@@ -217,7 +219,8 @@ export async function DELETE() {
     if (player?.photo_url) {
       // Delete file (strip query string from filename)
       const filename = player.photo_url.split("/").pop()?.split("?")[0];
-      if (filename) {
+      // Only this player's own file, see POST
+      if (filename?.startsWith(`${session.user.uid}.`)) {
         const filepath = path.join(UPLOAD_DIR, filename);
         try {
           await unlink(filepath);
