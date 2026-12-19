@@ -30,19 +30,23 @@ import {
  * change log keeps what was removed.
  *
  * Awarding is stricter than the admin page: the badge must be switched on, and so must
- * Display Badges, because otherwise nobody would see the award.
+ * Display Badges, because otherwise nobody would see the award. It also needs a
+ * note, which is optional on the admin page.
  */
+
+const NOTE_NEEDED =
+  'Every badge needs a short note that says what it was earned for; players see it in the badge details. Ask the owner for one and give an example that fits the badge, such as "Winner of the March charity tournament". Do not make one up.';
 
 export const badgeAwardInput = z.object({
   player_uid: z.string().trim().min(1).max(50).describe("The player's uid from find_players."),
   badge: z.string().trim().min(1).max(100).describe('The name or id of the badge, from list_badges.'),
   reason: z
-    .string()
+    .string({ error: NOTE_NEEDED })
     .trim()
+    .min(1, { error: NOTE_NEEDED })
     .max(300)
-    .optional()
     .describe(
-      'A short note in the owner\'s words, for example "Winner of the March charity tournament". Players see it in the badge details. Leave out if the owner gave none.'
+      'Required: a short note saying what the badge was earned for, for example "Winner of the March charity tournament". Players see it in the badge details. Use the owner\'s words, or wording they agreed to; if they gave none, ask for it and never fill one in yourself.'
     ),
   earned_on: z.iso
     .date()
@@ -51,7 +55,7 @@ export const badgeAwardInput = z.object({
 });
 export type BadgeAwardToolInput = z.infer<typeof badgeAwardInput>;
 
-type Payload = { playerUid: string; badgeId: string; earnedOn: string; reason: string | null };
+type Payload = { playerUid: string; badgeId: string; earnedOn: string; reason: string };
 
 /** Today in the league's own time zone. */
 const leagueToday = (timeZone: string) => new Intl.DateTimeFormat('en-CA', { timeZone }).format(new Date());
@@ -129,7 +133,7 @@ export async function proposeBadgeAward(context: ChangeContext, input: BadgeAwar
     );
   }
 
-  const reason = input.reason || null;
+  const { reason } = input;
   const onTv = config.tvScreenSettings.featuredModules.recentBadges;
   const affects = [
     `It shows on the player's profile and in the season rankings${
@@ -143,7 +147,7 @@ export async function proposeBadgeAward(context: ChangeContext, input: BadgeAwar
     summary: [
       `Award the badge "${badge.short_description}" to ${who} in ${league.name}.`,
       `It is recorded as earned on ${longDate(earnedOn)}.`,
-      reason ? `Note that players can read: ${quoted(reason)}.` : 'No note.',
+      `Note that players can read: ${quoted(reason)}.`,
       affects,
       RISK_TEXT.medium,
     ].join(' '),

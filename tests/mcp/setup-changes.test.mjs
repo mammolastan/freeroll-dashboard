@@ -741,7 +741,7 @@ test('bonus triggers: the admin page saves as before and is logged', async () =>
 
 // ---------------------------------------------------------------- badges
 
-const award = (who, player_uid, badge, more) => tool(who, 'propose_badge_award', { player_uid, badge, ...more });
+const award = (who, player_uid, badge, more) => tool(who, 'propose_badge_award', { player_uid, badge, reason: 'Spring note', ...more });
 const awardsOf = (player_uid, badge_id) => db.playerBadge.findMany({ where: { player_uid, badge_id }, orderBy: { id: 'asc' } });
 const assign = (body) => admin('POST', '/api/aces/badges/assign/', body);
 
@@ -791,7 +791,7 @@ test('badges: several awards in one chat all apply', async () => {
   assert.equal((await awardsOf('u-p1', QUARTERLY)).length, 2);
   const [today] = await awardsOf('u-p2', 'b-charity');
   assert.equal(today.earned_at.toISOString(), `${proposals[0].earnedOn}T00:00:00.000Z`);
-  assert.equal(today.description, null);
+  assert.equal(today.description, 'Spring note');
 
   // The same award proposed twice is given once
   const twice = [
@@ -806,7 +806,7 @@ test('badges: several awards in one chat all apply', async () => {
 test('badges: refusals say why and store nothing', async () => {
   const count = await pendingCount();
   const refused = (player_uid, badge, pattern, more) =>
-    toolError(owner, 'propose_badge_award', { player_uid, badge, ...more }).then((text) => {
+    toolError(owner, 'propose_badge_award', { player_uid, badge, reason: 'Spring note', ...more }).then((text) => {
       assert.match(text, pattern);
       return text;
     });
@@ -818,6 +818,9 @@ test('badges: refusals say why and store nothing', async () => {
   await refused('u-p1', 'Charity Champ', /Dana Deuce \("Ducks"\) already has the badge "Charity Champ", earned on March 7, 2026/);
   await refused('u-p1', 'Quarterly Champ', /not twice for the same day/, { earned_on: '2026-03-31' });
   await refused('u-p3', 'Aces Hero', /cannot be in the future/, { earned_on: `${Y + 1}-12-31` });
+  // A note is required, and the answer tells the assistant what to ask for
+  for (const reason of [undefined, '', '   '])
+    await refused('u-p3', 'Aces Hero', /needs a short note.*Ask the owner.*Winner of the March charity tournament/, { reason });
   assert.equal(await pendingCount(), count);
 
   // An expired award does not count
@@ -831,7 +834,7 @@ test('badges: switched off, before proposing or before applying', async () => {
   const off = JSON.stringify({ ...JSON.parse(league_settings), badgesEnabled: false });
   await db.leagues.update({ where: { id: 1 }, data: { league_settings: off } });
   try {
-    assert.match(await toolError(owner, 'propose_badge_award', { player_uid: 'u-p3', badge: 'b-twin1' }), /switched off.*Display Badges/);
+    assert.match(await toolError(owner, 'propose_badge_award', { player_uid: 'u-p3', badge: 'b-twin1', reason: 'Spring note' }), /switched off.*Display Badges/);
     assert.equal((await apply(owner, pending.changeId)).reason, 'changed_meanwhile');
   } finally {
     await db.leagues.update({ where: { id: 1 }, data: { league_settings } });
@@ -1017,7 +1020,7 @@ const KINDS = [
   ['propose_season_change', { action: 'edit', seasonId: ids.cup, name: 'Cup Renamed' }],
   ['propose_blind_schedule_change', { action: 'edit', scheduleId: 2, description: 'Changed again' }],
   ['propose_bonus_trigger_change', { action: 'create', name: 'Lucky Seven', points: 7 }],
-  ['propose_badge_award', { player_uid: 'u-p3', badge: 'Rule Keeper' }],
+  ['propose_badge_award', { player_uid: 'u-p3', badge: 'Rule Keeper', reason: 'Spring note' }],
 ];
 
 test('every kind: another chat, another league, expiry and twice are refused', async () => {
@@ -1061,7 +1064,7 @@ test('every kind: an admin who is not the owner cannot propose, and a lost role 
   // Approvals given before these changes were possible must be given again
   for (const [scope, name, args] of [
     ['league:write/5', 'propose_next_seasons', {}],
-    ['league:write/6', 'propose_badge_award', { player_uid: 'u-p1', badge: 'Charity Champ' }],
+    ['league:write/6', 'propose_badge_award', { player_uid: 'u-p1', badge: 'Charity Champ', reason: 'Spring note' }],
     ['league:write/6', 'get_league_config', {}],
   ]) {
     const old = await connect('u-owner', 1, scope);
