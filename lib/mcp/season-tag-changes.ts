@@ -1,6 +1,6 @@
 import { z } from 'zod';
+import { adminPageLink } from '@/lib/mcp/admin-pages';
 import { ChangeContext, registerChangeKind } from '@/lib/mcp/changes';
-import { adminBase } from '@/lib/mcp/knowledge';
 import {
   assistantActor,
   ChangeInputError,
@@ -47,7 +47,7 @@ export async function proposeSeasonTags(context: ChangeContext, { action, games:
   const problems = tagProblems(action, tags, found);
   if (problems.length) {
     throw new ChangeInputError(
-      `Not proposed. ${problems.join(' ')} The owner can change any game's seasons on the Tournaments page: ${adminBase(league)}/tournaments/ (search for the game's date, open the game, tick or untick the season under Competition Periods and click Save Changes).`
+      `Not proposed. ${problems.join(' ')} The owner can change any game's seasons on the Tournaments page: ${adminPageLink(league, 'tournaments').url} (search for the game's date, open the game, tick or untick the season under Competition Periods and click Save Changes).`
     );
   }
 

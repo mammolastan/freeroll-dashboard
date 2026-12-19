@@ -34,7 +34,10 @@ export const SETTING_AREAS = {
 
 export type SettingArea = keyof typeof SETTING_AREAS;
 
-/** Admin pages, by their folder under app/l/[leagueSlug]/admin, with their menu name. */
+/**
+ * Admin pages the owner is sent to, by their folder under app/l/[leagueSlug]/admin,
+ * with the name at the top of the page. `npm run check:settings` checks they exist.
+ */
 export const ADMIN_PAGES = {
   settings: 'Identity',
   branding: 'Branding',
@@ -48,6 +51,11 @@ export const ADMIN_PAGES = {
   navigation: 'Navigation',
   featured: 'Featured',
   sms: 'SMS',
+  tournaments: 'Tournaments',
+  'tournament-entry': 'Tournament Entry',
+  members: 'Members',
+  trends: 'Trends',
+  help: 'Help & Training',
 } as const;
 
 export type AdminPage = keyof typeof ADMIN_PAGES;

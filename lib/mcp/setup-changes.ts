@@ -1,9 +1,9 @@
+import { adminPageLink } from '@/lib/mcp/admin-pages';
 import { ChangeContext, ChangeRefusedError, storePendingChange } from '@/lib/mcp/changes';
 import type { McpLeague } from '@/lib/mcp/config';
-import { adminBase } from '@/lib/mcp/knowledge';
 import type { ChangeActor } from '@/lib/services/change-log';
 import { ServiceError } from '@/lib/services/errors';
-import { ADMIN_PAGES, AdminPage, Risk } from '@/types/settings-catalog';
+import type { AdminPage, Risk } from '@/types/settings-catalog';
 
 /**
  * What the propose tools for venues, seasons, blind schedules and bonus triggers
@@ -13,11 +13,6 @@ import { ADMIN_PAGES, AdminPage, Risk } from '@/types/settings-catalog';
 
 /** A problem with what the assistant asked for. Its text is shown to the assistant; nothing is stored. */
 export class ChangeInputError extends Error {}
-
-export const adminPageLink = (league: McpLeague, page: AdminPage) => ({
-  name: ADMIN_PAGES[page],
-  url: `${adminBase(league)}/${page}/`,
-});
 
 const numbered = (steps: string[]) => steps.map((step, i) => `${i + 1}. ${step}`);
 

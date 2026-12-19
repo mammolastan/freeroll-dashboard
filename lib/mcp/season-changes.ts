@@ -386,7 +386,7 @@ registerChangeKind<SeasonPayload>(SEASON_CHANGE_KIND, {
     }
     const { fields } = payload;
     if ((fields as { active?: boolean }).active === false) {
-      throw new ChangeRefusedError('Making a season inactive is done on the admin page.');
+      throw new ChangeRefusedError('Making a season inactive is done on the Seasons page.');
     }
     const { season } = await refusedIfRulesSayNo(() =>
       updateSeason(

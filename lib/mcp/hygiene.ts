@@ -1,9 +1,10 @@
 import { mergeBonusTriggers } from '@/lib/bonus-triggers';
 import { getLeagueConfig } from '@/lib/league-config';
+import { adminPageLink } from '@/lib/mcp/admin-pages';
 import type { McpLeague } from '@/lib/mcp/config';
-import { adminBase } from '@/lib/mcp/knowledge';
 import { DUPLICATE_REASONS, findDuplicatePlayers } from '@/lib/mcp/players';
 import { prisma } from '@/lib/prisma';
+import type { AdminPage } from '@/types/settings-catalog';
 
 /**
  * The cleanup report: checks that find league data that has drifted, such as a
@@ -50,17 +51,6 @@ const BONUS_VENUE = 'bonus';
 /** How urgent a finding is. Where the fix is made is a separate matter. */
 type Severity = 'medium' | 'low';
 
-const PAGES = {
-  tournaments: 'Tournaments',
-  'tournament-entry': 'Tournament Entry',
-  seasons: 'Seasons',
-  venues: 'Venues',
-  'bonus-triggers': 'Bonus Triggers',
-  members: 'Members',
-} as const;
-/** Pages the report links to; tests/settings/check-catalog.mts checks they exist. */
-export const HYGIENE_PAGES = Object.keys(PAGES) as (keyof typeof PAGES)[];
-
 interface Context {
   league: McpLeague;
   /** Today in the league's time zone, as a UTC midnight like the stored dates. */
@@ -88,7 +78,7 @@ interface Check {
   title: string;
   whatItLooksFor: string;
   suggestedFix: string;
-  page: keyof typeof PAGES;
+  page: AdminPage;
   run: (context: Context) => Promise<Found | null>;
 }
 
@@ -614,7 +604,7 @@ async function describeDrafts(league: McpLeague, draftIds: number[]) {
 // ------------------------------------------------------------- the report
 
 /** The admin page where the owner acts on a check's findings. */
-export const checkPage = (name: CheckName) => ({ name: PAGES[CHECKS[name].page], path: CHECKS[name].page as string });
+export const checkPage = (name: CheckName): AdminPage => CHECKS[name].page;
 
 export type CheckFindings = Awaited<ReturnType<typeof findProblemsIn>>;
 
@@ -651,7 +641,6 @@ export async function findProblemsIn(
 /** The report the assistant gets (run_hygiene_checks). */
 export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
   const { today, timezone, bonusPointsEnabled, results } = await findProblemsIn(league, { only });
-  const base = adminBase(league);
 
   const checks = results.map(({ check: name, found }) => {
     const check = CHECKS[name];
@@ -666,7 +655,7 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
             count: found.count,
             examples: found.examples,
             suggestedFix: check.suggestedFix,
-            adminPage: { name: PAGES[check.page], url: `${base}/${check.page}/` },
+            adminPage: adminPageLink(league, check.page),
           }
         : { status: 'ok' as const, count: 0 }),
       ...(name === 'unused_bonus_triggers' &&

@@ -8,6 +8,7 @@ import { getLeagueConfig } from '@/lib/league-config';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
 import { checkPage } from '@/lib/mcp/hygiene';
 import { latestCleanup } from '@/lib/services/cleanup-digest';
+import { ADMIN_PAGES } from '@/types/settings-catalog';
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
@@ -47,7 +48,7 @@ export async function GET(_req: Request, { params }: RouteParams) {
         whatToDo: FINDING_TEXT[check].whatToDo,
         examples,
         more: Math.max(0, examples.length && count - examples.length),
-        page: checkPage(check),
+        page: { name: ADMIN_PAGES[checkPage(check)], path: checkPage(check) },
       })),
   });
 }

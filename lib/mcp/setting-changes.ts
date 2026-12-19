@@ -2,13 +2,14 @@ import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { prisma } from '@/lib/prisma';
 import { availableToLeague } from '@/lib/blind-schedules';
+import { adminPageLink } from '@/lib/mcp/admin-pages';
 import {
   ChangeContext,
   ChangeRefusedError,
   registerChangeKind,
   storePendingChange,
 } from '@/lib/mcp/changes';
-import { issuer, McpLeague } from '@/lib/mcp/config';
+import type { McpLeague } from '@/lib/mcp/config';
 import {
   checkSettingsRules,
   effectiveSettings,
@@ -18,7 +19,7 @@ import {
   updateLeagueSettings,
 } from '@/lib/services/league-settings';
 import { LeagueConfig, ScoringRule } from '@/types/league-config';
-import { ADMIN_PAGES, Risk, settingValue, WorkingSetting, WORKING_SETTINGS } from '@/types/settings-catalog';
+import { Risk, settingValue, WorkingSetting, WORKING_SETTINGS } from '@/types/settings-catalog';
 
 /**
  * Changing the league's own settings (LeagueConfig) through the assistant.
@@ -104,11 +105,6 @@ export function valueText(key: string, value: unknown, schedules: Map<number, st
   return JSON.stringify(value);
 }
 
-const adminPageOf = (league: McpLeague, entry: WorkingSetting) => ({
-  name: ADMIN_PAGES[entry.meaning.adminPage],
-  url: `${issuer()}/l/${league.slug}/admin/${entry.meaning.adminPage}/`,
-});
-
 const SAVE_BUTTON: Partial<Record<string, string>> = { scoring: 'Save scoring system' };
 
 // ---------------------------------------------------------------- propose
@@ -129,7 +125,7 @@ function adminSteps(league: McpLeague, items: Described[]) {
   const pages = [...new Set(items.map((item) => item.entry.meaning.adminPage))];
   for (const page of pages) {
     const onPage = items.filter((item) => item.entry.meaning.adminPage === page);
-    const { name, url } = adminPageOf(league, onPage[0].entry);
+    const { name, url } = adminPageLink(league, page);
     steps.push(`Open the ${name} page in the admin area: ${url}`);
     for (const item of onPage) {
       if (UPLOADED.has(item.setting)) {
@@ -225,7 +221,7 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
         risk: item.entry.meaning.risk,
         expectedEffect: item.entry.meaning.affects,
       })),
-      adminPage: adminPageOf(league, forAdminPage[0].entry),
+      adminPage: adminPageLink(league, forAdminPage[0].entry.meaning.adminPage),
       steps: adminSteps(league, forAdminPage),
       ...(others.length && {
         otherSettings: `Not proposed either: ${others.map((item) => item.label).join(', ')}. Propose those on their own with propose_setting_change.`,
@@ -263,6 +259,7 @@ export async function proposeSettingChange(context: ChangeContext, requested: Re
       after: item.afterText,
       affects: item.entry.meaning.affects,
       risk: item.entry.meaning.risk,
+      adminPage: adminPageLink(league, item.entry.meaning.adminPage),
     })),
     ...(alreadySet.length && { alreadySet }),
     ...(await storePendingChange(context, SETTINGS_KIND, payload, risk)),

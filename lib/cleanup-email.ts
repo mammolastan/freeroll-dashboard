@@ -2,13 +2,19 @@ import { FINDING_TEXT, StoredFinding } from '@/lib/cleanup-findings';
 
 /** The weekly cleanup email. Pure text work: nothing is read or sent here. */
 
+interface PageLink {
+  name: string;
+  url: string;
+}
+
 export interface CleanupEmail {
   leagueName: string;
   findings: StoredFinding[];
-  /** Address of the league's admin pages, without a slash at the end. */
-  adminUrl: string;
-  /** The admin page of a check, such as "tournaments". */
-  pageOf: (check: StoredFinding['check']) => { name: string; path: string };
+  dashboardUrl: string;
+  /** The admin page where the email is switched on and off. */
+  settingsPage: PageLink;
+  /** The admin page where the owner acts on a check's findings. */
+  pageOf: (check: StoredFinding['check']) => PageLink;
   /** Whether the league can connect an AI assistant. */
   hasAssistant: boolean;
   /** The one an owner asked to see, rather than the weekly one. */
@@ -27,7 +33,7 @@ const escapeHtml = (text: string) =>
 // eslint-disable-next-line no-control-regex
 const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
 
-export function renderCleanupEmail({ findings, adminUrl, pageOf, hasAssistant, isTest, ...rest }: CleanupEmail) {
+export function renderCleanupEmail({ findings, dashboardUrl, settingsPage, pageOf, hasAssistant, isTest, ...rest }: CleanupEmail) {
   const league = oneLine(rest.leagueName);
   const count = findings.length;
   const things = `${count} ${count === 1 ? 'thing' : 'things'} to clean up`;
@@ -39,7 +45,7 @@ export function renderCleanupEmail({ findings, adminUrl, pageOf, hasAssistant, i
   ].filter((group) => group.items.length > 0);
   const line = ({ check, count }: StoredFinding) => {
     const page = pageOf(check);
-    return { text: FINDING_TEXT[check].says(count), page: page.name, url: `${adminUrl}/${page.path}/` };
+    return { text: FINDING_TEXT[check].says(count), page: page.name, url: page.url };
   };
 
   const intro = count
@@ -52,11 +58,9 @@ export function renderCleanupEmail({ findings, adminUrl, pageOf, hasAssistant, i
   const ask = hasAssistant && count
     ? 'Easiest way: ask your connected AI assistant "What needs cleaning up?" and it goes through this with you.'
     : null;
-  const dashboard = `${adminUrl}/`;
-  const settings = `${adminUrl}/settings/`;
   const why = isTest
-    ? 'To get this email on Mondays when something needs attention, turn on "Weekly cleanup email" on the Identity page:'
-    : `You get this email because you are an owner of ${league} and "Weekly cleanup email" is on. It comes on Mondays, only when something needs attention. To stop it, turn that off on the Identity page:`;
+    ? 'To get this email on Mondays when something needs attention, turn on "Weekly cleanup email" on the'
+    : `You get this email because you are an owner of ${league} and "Weekly cleanup email" is on. It comes on Mondays, only when something needs attention. To stop it, turn that off on the`;
 
   const text = [
     testNote,
@@ -66,8 +70,8 @@ export function renderCleanupEmail({ findings, adminUrl, pageOf, hasAssistant, i
     ),
     ask,
     onPurpose,
-    count ? `See the details on your dashboard: ${dashboard}` : null,
-    `--\n${why}\n${settings}`,
+    count ? `See the details on your dashboard: ${dashboardUrl}` : null,
+    `--\n${why} ${settingsPage.name} page:\n${settingsPage.url}`,
   ]
     .filter((part) => part !== null)
     .join('\n\n');
@@ -104,10 +108,10 @@ export function renderCleanupEmail({ findings, adminUrl, pageOf, hasAssistant, i
     </table>`
       )
       .join('\n    ')}
-    ${count ? `<p style="margin: 24px 0;"><a href="${e(dashboard)}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 8px; font-weight: 600;">See the details</a></p>` : ''}
+    ${count ? `<p style="margin: 24px 0;"><a href="${e(dashboardUrl)}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 8px; font-weight: 600;">See the details</a></p>` : ''}
     ${p(ask)}
     ${p(onPurpose)}
-    <p style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 13px;">${e(why.replace(/Identity page:$/, ''))}<a href="${e(settings)}" style="color: #2563eb;">Identity page</a>.</p>
+    <p style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 13px;">${e(why)} <a href="${e(settingsPage.url)}" style="color: #2563eb;">${e(settingsPage.name)} page</a>.</p>
   </div>
 </body>
 </html>

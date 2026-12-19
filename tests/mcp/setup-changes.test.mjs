@@ -9,7 +9,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
-import { rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { after, before, beforeEach, test } from 'node:test';
 import bcrypt from 'bcryptjs';
@@ -309,6 +309,104 @@ let owner, owner2;
 beforeEach(async () => {
   owner = await connect('u-owner', 1);
   owner2 = await connect('u-owner', 1);
+});
+
+// ---------------------------------------------------------------- links to the admin pages
+
+const link = (page, slug = 'aces') => `${ON}/l/${slug}/admin/${page ? `${page}/` : ''}`;
+const adminLinks = (text) => [...text.matchAll(/https?:\/\/[^\s"')\]\\]*\/admin\/[^\s"')\]\\]*/g)].map(([url]) => url);
+
+async function instructionsFor(who, slug) {
+  const response = await fetch(`${ON}/api/mcp/${slug}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'cf-connecting-ip': randomIp(),
+      authorization: `Bearer ${who.token}`,
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } },
+    }),
+  });
+  return (await answer(response)).result.instructions;
+}
+
+test('admin links: the instructions list every page of this league only, and each one opens', async () => {
+  const kings = await connect('u-kings', 2);
+  const cookie = await login(people.owner);
+  for (const [who, slug, other] of [[owner, 'aces', 'kings'], [kings, 'kings', 'aces']]) {
+    const text = await instructionsFor(who, slug);
+    assert.match(text, /name that page as a clickable link/);
+    assert.match(text, /no admin page can remove a badge or merge players/);
+    const urls = adminLinks(text);
+    assert.ok(urls.length >= 18);
+    assert.equal(new Set(urls).size, urls.length, 'each page once');
+    assert.ok(urls.every((url) => url.startsWith(link('', slug))));
+    assert.ok(!text.includes(`/l/${other}/`));
+    assert.ok(text.includes(`[Members](${link('members', slug)})`));
+    const { adminPages } = await tool(who, 'describe_settings', {}, slug);
+    assert.deepEqual(adminPages.map((p) => p.url).sort(), urls.filter((url) => url !== link('', slug)).sort());
+    if (slug === 'aces') {
+      for (const url of urls) {
+        const page = url.slice(link('').length).replace(/\/$/, '');
+        const folder = path.join(root, 'app/l/[leagueSlug]/admin');
+        assert.ok([page, `(fullscreen)/${page}`].some((f) => existsSync(path.join(folder, f, 'page.tsx'))), url);
+        if (page === 'trends') continue; // its query only runs on MySQL
+        const response = await fetch(url, { redirect: 'manual', headers: { cookie, 'cf-connecting-ip': randomIp() } });
+        assert.equal(response.status, 200, url);
+      }
+    }
+  }
+});
+
+test('admin links: lists, proposals and refusals carry the page where the owner can do it', async () => {
+  for (const [name, page] of [
+    ['list_venues', 'venues'],
+    ['list_seasons', 'seasons'],
+    ['list_blind_schedules', 'blind-schedules'],
+    ['list_bonus_triggers', 'bonus-triggers'],
+    ['list_badges', 'badges'],
+    ['list_guides', 'help'],
+    ['find_players', 'members'],
+  ]) {
+    const result = await tool(owner, name);
+    assert.equal(result.adminPage.url, link(page), name);
+    assert.ok(adminLinks(JSON.stringify(result)).every((url) => url.startsWith(link(''))), name);
+  }
+  const kings = await connect('u-kings', 2);
+  assert.equal((await tool(kings, 'list_venues', {}, 'kings')).adminPage.url, link('venues', 'kings'));
+
+  const venue = await tool(owner, 'propose_venue_change', { action: 'create', name: 'Link Test Hall' });
+  assert.deepEqual(venue.adminPage, { name: 'Venues', url: link('venues') });
+  const setting = await tool(owner, 'propose_setting_change', { changes: [{ setting: 'gameDefaults.allowChat', value: false }] });
+  assert.deepEqual(setting.changes[0].adminPage, { name: 'Game Defaults', url: link('game-defaults') });
+  const award = await tool(owner, 'propose_badge_award', { player_uid: 'u-p3', badge: 'b-charity', reason: 'Link test' });
+  assert.equal(award.adminPage.url, link('badges'));
+
+  // Merging: the page shows both players, and says it can't merge. Removing a badge: no page at all
+  const merge = await tool(owner, 'propose_player_merge', { keep_uid: 'u-p1', merge_uid: 'u-p2' });
+  assert.equal(merge.adminPage.url, link('members'));
+  assert.match(merge.adminPage.note, /cannot merge/);
+  const { id } = await db.playerBadge.create({ data: { player_uid: 'u-p3', badge_id: 'b-rules', earned_at: new Date() } });
+  const removal = await tool(owner, 'propose_badge_removal', { player_uid: 'u-p3', award_id: id });
+  assert.deepEqual(adminLinks(JSON.stringify(removal)), []);
+  await db.playerBadge.delete({ where: { id } });
+
+  // A refusal that names a page links it, once; one that names none stays as it was
+  const refusal = await toolError(owner, 'propose_season_change', { action: 'edit', seasonId: ids.cup, type: 'other' });
+  assert.match(refusal, /on the Seasons page/);
+  assert.deepEqual(adminLinks(refusal), [link('seasons')]);
+  assert.deepEqual(adminLinks(await toolError(owner, 'propose_venue_change', { action: 'create' })), []);
+  const draft = await db.tournamentDraft.findFirst({ where: { league_id: 1 } });
+  const entry = await db.tournamentDraftPlayer.create({ data: { tournament_draft_id: draft.id, player_uid: 'u-p1', player_name: 'Dana Deuce', is_new_player: false, t_assign: 0 } });
+  const open = await toolError(owner, 'propose_player_merge', { keep_uid: 'u-p1', merge_uid: 'u-p2' });
+  assert.match(open, /In Tournament Entry, finalize it/);
+  assert.deepEqual(adminLinks(open), [link('tournament-entry')]);
+  await db.tournamentDraftPlayer.delete({ where: { id: entry.id } });
 });
 
 // ---------------------------------------------------------------- venues

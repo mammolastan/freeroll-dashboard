@@ -3,9 +3,9 @@ import { renderCleanupEmail } from '@/lib/cleanup-email';
 import { StoredFinding, toStoredFindings } from '@/lib/cleanup-findings';
 import { canSendAutomaticEmail, sendEmail, wasSurelyNotSent } from '@/lib/email';
 import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
+import { adminBase, adminPageLink } from '@/lib/mcp/admin-pages';
 import { getMcpLeague } from '@/lib/mcp/config';
 import { checkPage, findProblemsIn } from '@/lib/mcp/hygiene';
-import { adminBase } from '@/lib/mcp/knowledge';
 import { prisma } from '@/lib/prisma';
 import { isUniqueViolation, ServiceError } from '@/lib/services/errors';
 
@@ -232,8 +232,9 @@ async function renderFor(league: League, findings: StoredFinding[], isTest = fal
   return renderCleanupEmail({
     leagueName: league.name,
     findings,
-    adminUrl: adminBase(league),
-    pageOf: checkPage,
+    dashboardUrl: `${adminBase(league)}/`,
+    settingsPage: adminPageLink(league, 'settings'),
+    pageOf: (check) => adminPageLink(league, checkPage(check)),
     hasAssistant: (await getMcpLeague({ id: league.id })) !== null,
     isTest,
   });

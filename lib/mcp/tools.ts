@@ -1,5 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { adminPageList, withAdminLinks, withAdminPages } from '@/lib/mcp/admin-pages';
 import { applyPendingChange, ChangeContext, PENDING_MINUTES } from '@/lib/mcp/changes';
 import { McpLeague, READ_SCOPE, WRITE_SCOPE } from '@/lib/mcp/config';
 import { isRateLimited, logMcp } from '@/lib/mcp/http';
@@ -34,6 +35,8 @@ You help an owner of the poker league "${league.name}" understand and set up the
 - Look things up, don't guess. Call describe_settings before explaining a setting, get_league_config for the current values, and list_guides when the owner wants to reach a goal. Many settings behave differently from what their name suggests.
 - You can change the league's own settings (the ones get_league_config shows), its venues, seasons, blind schedules and bonus triggers, create its next seasons, add past games to a season they are missing, award badges to its players or remove them, and merge two players who are the same person. Anything else about players is changed by the owner in the admin pages: give the steps and the link from describe_settings or a guide.
 - Every change has two steps. First call the propose tool: propose_setting_change, propose_venue_change, propose_season_change, propose_next_seasons, propose_season_tag_fix, propose_blind_schedule_change, propose_bonus_trigger_change, propose_badge_award, propose_badge_removal, propose_player_merge or propose_merge_undo. Then show the owner its summary in plain words (what changes from what to what, what it affects, the risk) and ask whether to make the change. Wait for a clear yes to that exact change, then call apply_change with its changeId. Never apply a change the owner has not seen in this conversation, and never treat an earlier or general yes as a yes to a new change. If the owner wants something different, propose again.
+- Whenever your reply mentions something the owner can do or see on an admin page, name that page as a clickable link, also when you offer to do it here in the chat and the page is only the other way. Link each page once per reply, not in every sentence. Use only the addresses below or the ones the tools return (adminPage, adminPages), and never make one up. Don't link a page that can't do the thing: no admin page can remove a badge or merge players. The admin pages of this league:
+${adminPageList(league)}
 - To create several seasons, propose them together with propose_season_change (seasons) so the owner gives one yes. Other changes can be proposed side by side; the owner's yes to all the summaries you showed covers each of them, and you then apply each changeId.
 - High-risk changes are made by the owner in the admin pages, except merging players, which you propose: scoring, pictures, deleting anything (except a player's badge, which you can propose), making a venue or season inactive, and moving a game from one season to another. The propose tool then gives numbered steps and the link instead of a changeId. Walk the owner through them, then read the setting or list again to check.
 - To award a badge, look the player up with find_players and the badge with list_badges, then call propose_badge_award, once for each player and badge. If more than one player fits the name, ask the owner which one. Every badge needs a note, which players see in the badge details. When you ask the owner for the player, the badge and the date, ask for the note too: say that it is needed and what it is (one short line on what the badge was earned for), with an example that fits the badge they chose, such as "Winner of the March charity tournament" or "Most points in the league, Q3 2026". Use their words; you may suggest wording, but only use it if they agree. To remove a badge, call propose_badge_removal with the awardId find_players gives. If the player has that badge more than once, ask the owner which one, by the date it was earned. The admin pages have no button to remove a badge, so don't send the owner there for it.
@@ -78,7 +81,7 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
   const client = caller.clientName;
   const context: ChangeContext = { league, ...caller };
   const server = new McpServer(
-    { name: 'open-bar-league', version: '0.9.0' },
+    { name: 'open-bar-league', version: '0.10.0' },
     { instructions: instructions(league) }
   );
 
@@ -96,7 +99,7 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
         if (isWrite && isRateLimited(`write:${caller.connectionId}`, WRITES_PER_MINUTE)) {
           throw new ToolInputError('Too many changes in a short time. Wait a minute and try again. Nothing was changed.');
         }
-        const result = await run(input);
+        const result = withAdminPages(league, name, await run(input));
         logMcp(name, { league: league.slug, client });
         return {
           content: [{ type: 'text' as const, text: JSON.stringify(result) }],
@@ -107,7 +110,7 @@ export function createLeagueServer(league: McpLeague, caller: McpCaller): McpSer
           error instanceof ToolInputError || error instanceof SettingInputError || error instanceof ChangeInputError;
         if (!isInputError) console.error(`[mcp] ${name} failed:`, error);
         const text = isInputError
-          ? error.message
+          ? withAdminLinks(league, error.message)
           : isWrite
             ? 'Something went wrong. Call list_recent_changes to see whether anything changed before trying again.'
             : 'This could not be read. Try again.';

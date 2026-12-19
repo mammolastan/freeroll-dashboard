@@ -290,14 +290,14 @@ async function planMerge(db: Db, leagueId: number, keepUid: string, mergeUid: st
     const open = tournamentsOf(p).find((e) => e.tournament_draft.status !== 'integrated')?.tournament_draft;
     if (open) {
       throw new ServiceError(
-        `${playerName(p)} is in the tournament of ${day(open.tournament_date)}${open.venue ? ` at ${open.venue}` : ''}, which is not finalized yet. Finalize it, or take the player out or delete it if it never happened, and then merge.`,
+        `${playerName(p)} is in the tournament of ${day(open.tournament_date)}${open.venue ? ` at ${open.venue}` : ''}, which is not finalized yet. In Tournament Entry, finalize it, or take the player out or delete it if it never happened, and then merge.`,
         409
       );
     }
   }
   if (directing) {
     throw new ServiceError(
-      `${mergeName} is the director of the tournament of ${day(directing.tournament_date)}, which is not finalized yet. Finalize it first.`,
+      `${mergeName} is the director of the tournament of ${day(directing.tournament_date)}, which is not finalized yet. Finalize it in Tournament Entry first.`,
       409
     );
   }

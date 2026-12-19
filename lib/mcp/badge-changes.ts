@@ -108,7 +108,7 @@ export async function proposeBadgeAward(context: ChangeContext, input: BadgeAwar
   const config = await getLeagueConfig(league.id);
   if (!config.badgesEnabled) {
     throw new ChangeInputError(
-      `Not proposed. Badges are switched off for ${league.name} ("Display Badges"), so nobody would see the award. If the owner wants badges, propose switching on badgesEnabled with propose_setting_change first.`
+      `Not proposed. Badges are switched off for ${league.name} ("Display Badges"), so nobody would see the award. If the owner wants badges, propose switching on badgesEnabled with propose_setting_change first, or the owner does it on the Badges page.`
     );
   }
 

@@ -553,8 +553,10 @@ test('no tool gives player data or private notes', async () => {
 test('a league without any setup', async () => {
   const url = `${ON}/api/mcp/empty`;
   const { access_token } = await connect(people.emptyOwner, { resource: url }, 'empty');
-  for (const name of ['list_venues', 'list_seasons'])
-    assert.deepEqual(await read(access_token, name, {}, url), { total: 0, items: [] });
+  for (const [name, page] of [['list_venues', 'Venues'], ['list_seasons', 'Seasons']]) {
+    const adminPage = { name: page, url: `${ON}/l/empty/admin/${page.toLowerCase()}/` };
+    assert.deepEqual(await read(access_token, name, {}, url), { total: 0, items: [], adminPage });
+  }
   assert.deepEqual(names(await read(access_token, 'list_blind_schedules', {}, url)), ['Standard']);
   assert.deepEqual(names(await read(access_token, 'list_badges', {}, url)), ['Everyone Badge']);
   assert.deepEqual(names(await read(access_token, 'list_bonus_triggers', {}, url)), ['Bounty Chip']);

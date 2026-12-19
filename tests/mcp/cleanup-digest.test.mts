@@ -199,7 +199,7 @@ test('the email: medium first, counts and links, escaped, and no player names', 
   assert.ok(stored.includes('duplicate_players') && !/oppel|Ganger|Boss|PRIVATE/.test(stored));
 
   const odd = render({
-    leagueName: 'A\r\nBcc: x@y.test\u0007 "><script>', findings: [], adminUrl: 'https://s.test/a', pageOf: () => ({ name: '', path: '' }), hasAssistant: false, isTest: true,
+    leagueName: 'A\r\nBcc: x@y.test\u0007 "><script>', findings: [], dashboardUrl: 'https://s.test/a/', settingsPage: { name: 'Identity', url: 'https://s.test/a/settings/' }, pageOf: () => ({ name: '', url: '' }), hasAssistant: false, isTest: true,
   });
   assert.equal(odd.subject, 'Test: A Bcc: x@y.test "><script>: nothing to clean up');
   assert.ok(!odd.html.includes('<script') && !odd.text.includes('\nBcc'));

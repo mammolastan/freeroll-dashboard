@@ -519,7 +519,12 @@ test('find_players: names, nicknames, photos and badges, nothing private', async
   assert.deepEqual((await players('aces', { name: 'garc' })).items.map((p) => p.uid), ['u-10', 'u-11']);
   assert.deepEqual((await players('aces', { name: 'daniel rivers' })).items.map((p) => p.uid).sort(), ['u-18', 'u-19']);
   assert.deepEqual((await players('aces', { name: 'stone' })).items.map((p) => p.uid).sort(), ['u-12', 'u-13', 'u-14', 'u-15']);
-  assert.deepEqual(await players('aces', { name: 'Otherleague' }), { search: 'Otherleague', total: 0, items: [] });
+  assert.deepEqual(await players('aces', { name: 'Otherleague' }), {
+    search: 'Otherleague',
+    total: 0,
+    items: [],
+    adminPage: { name: 'Members', url: `${ON}/l/aces/admin/members/` },
+  });
 });
 
 test('find_players: everyone in pages, and only this league', async () => {

@@ -1,9 +1,8 @@
 import { z } from 'zod';
 import { HELP_GUIDES, getHelpGuide, renderGuideBody } from '@/lib/help/guides';
-import { issuer, McpLeague } from '@/lib/mcp/config';
+import { adminBase, adminPageLink, allAdminPages } from '@/lib/mcp/admin-pages';
+import type { McpLeague } from '@/lib/mcp/config';
 import {
-  ADMIN_PAGES,
-  AdminPage,
   LEAGUE_FACTS,
   SETTING_AREAS,
   SettingArea,
@@ -15,13 +14,6 @@ import {
 /** What the assistant knows about the product. The same for every league, apart from links. */
 
 export const AREA_NAMES = Object.keys(SETTING_AREAS) as [SettingArea, ...SettingArea[]];
-
-export const adminBase = (league: McpLeague) => `${issuer()}/l/${league.slug}/admin`;
-
-const adminPage = (league: McpLeague, page: AdminPage) => ({
-  name: ADMIN_PAGES[page],
-  url: `${adminBase(league)}/${page}/`,
-});
 
 /** The allowed values, as JSON Schema without the noise zod adds to whole numbers. */
 function allowedValues(schema: z.ZodType) {
@@ -54,6 +46,8 @@ export function describeSettings(league: McpLeague, area?: SettingArea) {
           listTool: entry.listTool,
         })),
       })),
+      // Also in the instructions, but some assistants cut those short
+      adminPages: allAdminPages(league),
       next: 'Before advising on a setting, call this again with its area: that adds what it affects, its risk, its allowed values and its admin page.',
     };
   }
@@ -67,7 +61,7 @@ export function describeSettings(league: McpLeague, area?: SettingArea) {
     whenToUseIt: meaning.whenToUseIt,
     affects: meaning.affects,
     risk: meaning.risk,
-    adminPage: adminPage(league, meaning.adminPage),
+    adminPage: adminPageLink(league, meaning.adminPage),
   });
   return {
     area,
@@ -83,7 +77,7 @@ export function describeSettings(league: McpLeague, area?: SettingArea) {
       affects: entry.affects,
       risk: entry.risk,
       goodToKnow: entry.goodToKnow,
-      adminPage: adminPage(league, entry.adminPage),
+      adminPage: adminPageLink(league, entry.adminPage),
     })),
   };
 }
