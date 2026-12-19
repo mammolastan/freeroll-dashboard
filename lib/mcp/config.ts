@@ -31,8 +31,10 @@ export const SCOPE = SCOPES.join(' ');
  *                  see for such a pair how many games each has and whether they have a login
  *   league:write/9 also add past games to a season they miss, which changes rankings that
  *                  already count, and take out again the ones it added, the same way
+ *   league:write/10 also set the scoring until the league's first game is finalized, and keep
+ *                  track of which parts of the first setup the owner finished
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/9`;
+export const APPROVED_ACCESS = `${WRITE_SCOPE}/10`;
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;

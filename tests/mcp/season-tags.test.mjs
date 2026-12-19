@@ -33,7 +33,7 @@ async function connect(player_uid, league_id) {
       client_id: 'https://claude.ai/oauth/mcp-oauth-client-metadata',
       client_name: 'Claude',
       redirect_uri: 'https://claude.ai/api/mcp/auth_callback',
-      scope: 'league:write/9',
+      scope: 'league:write/10',
       code_hash: hash(randomBytes(16).toString('hex')),
       code_challenge: 'x',
       code_expires_at: new Date(),

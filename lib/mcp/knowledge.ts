@@ -67,6 +67,10 @@ export function describeSettings(league: McpLeague, area?: SettingArea) {
     area,
     about: SETTING_AREAS[area],
     facts: LEAGUE_FACTS,
+    ...(area === 'scoring' && {
+      whoChangesIt:
+        'Until the first game of the league is finalized, you can propose the scoring with propose_setting_change (medium risk). After that the owner changes it on the Scoring page.',
+    }),
     settings: WORKING_SETTINGS.filter(({ meaning }) => inArea(area, meaning)).map(describe),
     setup: SETUP_CATALOG.filter((entry) => inArea(area, entry)).map((entry) => ({
       key: entry.key,

@@ -80,7 +80,7 @@ export default async function ConnectionsPage() {
               </p>
               {connection.scope !== APPROVED_ACCESS && (
                 <p className="text-sm text-amber-700">
-                  Needs your approval again, because assistants can now read more. Reconnect it in{' '}
+                  Needs your approval again, because assistants can now do more. Reconnect it in{' '}
                   {connection.client_name}.
                 </p>
               )}
@@ -106,7 +106,7 @@ export default async function ConnectionsPage() {
         <section className="border-t border-gray-200 pt-4 space-y-3">
           <h2 className="font-bold text-gray-800">Connect an assistant to {league.name}</h2>
           <p className="text-sm">
-            The assistant can explain your settings, guide you to the right admin page and change
+            The assistant can help you set up a new league, explain your settings, guide you to the right admin page and change
             your league&apos;s settings, venues, seasons, blind schedules and bonus triggers,
             award or remove players&apos; badges and merge duplicate players, each only after you confirm
             it in the chat. It can&apos;t see
