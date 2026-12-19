@@ -320,6 +320,7 @@ const WRITE_TOOLS = [
   'propose_venue_change',
   'propose_season_change',
   'propose_next_seasons',
+  'propose_season_tag_fix',
   'propose_blind_schedule_change',
   'propose_bonus_trigger_change',
   'propose_badge_award',

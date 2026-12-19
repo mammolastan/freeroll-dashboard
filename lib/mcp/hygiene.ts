@@ -112,9 +112,6 @@ export function todayIn(timezone: string): Date {
   return new Date(`${text}T00:00:00Z`);
 }
 
-/** Monthly rankings count games by their date, so a monthly tag changes no ranking. */
-const affectsRankings = (season: Pick<Season, 'period_type'>) => season.period_type !== 'monthly';
-
 const seasonRef = (season: Season) => ({
   id: season.id,
   name: season.name,
@@ -159,9 +156,9 @@ const CHECKS: Record<CheckName, Check> = {
   missing_season_tags: {
     title: 'Games missing a season',
     whatItLooksFor:
-      'Games dated inside an active season that do not belong to it. Quarterly and other seasons only count games that belong to them, so these games are left out of those rankings. Monthly rankings count games by date, so a missing monthly season only changes where the game is listed.',
+      'Games dated inside an active season that do not belong to it. Every ranking, monthly ones too, only counts games that belong to its season, so these games are left out of it. A game can be left out on purpose, such as a charity game.',
     suggestedFix:
-      "On the Tournaments page, search for each game's date, open the game, tick the missing season under Competition Periods and save.",
+      "Show the owner the games by date and venue, with the season each is missing, and ask which ones should count: one may be left out on purpose. Then call propose_season_tag_fix for the chosen games only. The owner can also do it on the Tournaments page: search for the game's date, open the game, tick the missing season under Competition Periods and click Save Changes.",
     page: 'tournaments',
     async run({ league, seasons }) {
       const active = seasons.filter((season) => season.is_active);
@@ -189,7 +186,7 @@ const CHECKS: Record<CheckName, Check> = {
       const gameIds = [...missing.keys()];
       const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
       return {
-        severity: rows.some((row) => affectsRankings(byId.get(Number(row.period_id))!)) ? 'medium' : 'low',
+        severity: 'medium',
         count: gameIds.length,
         examples: games.map((game) => ({
           ...game,
@@ -208,7 +205,7 @@ const CHECKS: Record<CheckName, Check> = {
     whatItLooksFor:
       "Games that belong to a season whose dates don't include the game's date, usually because the game's date was changed later. Such a game counts in that season's rankings although it was played outside it.",
     suggestedFix:
-      "On the Tournaments page, search for each game's date and open the game. If the date is right, untick the wrong season under Competition Periods and tick the right one. If the date is wrong, correct the date instead.",
+      "On the Tournaments page, search for each game's date and open the game. If the date is right, untick the wrong season under Competition Periods and tick the right one. If the date is wrong, correct the date instead. Then click Save Changes. Only the owner can do this, on that page.",
     page: 'tournaments',
     async run({ league, seasons }) {
       const rows = await prisma.$queryRaw<{ game_id: number; period_id: number }[]>`
@@ -230,10 +227,7 @@ const CHECKS: Record<CheckName, Check> = {
       const gameIds = [...wrong.keys()];
       const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
       return {
-        // A season of another league (undefined here) is always worth fixing
-        severity: [...wrong.values()].flat().some((season) => !season || affectsRankings(season))
-          ? 'medium'
-          : 'low',
+        severity: 'medium',
         count: gameIds.length,
         examples: games.map((game) => ({
           ...game,
@@ -439,7 +433,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Venue data',
     whatItLooksFor: `Unfinished tournaments whose venue was typed but is not one of the league's venues (they cannot be finalized), active venues without a game in ${LIMITS.quietVenueDays} days, and active venues without a location (their TV screen shows no weather).`,
     suggestedFix:
-      'For a typed venue, open the tournament in Tournament Entry and pick the venue from the list. On the Venues page, switch Active off for venues you no longer play at (past results stay), and set the Venue Location of the others.',
+      'For a typed venue, open the tournament in Tournament Entry and pick the venue from the list. On the Venues page, switch Active off for venues you no longer play at (past results stay), and set the Venue Location of the others. The assistant can also propose a location (propose_venue_change) for the owner to confirm.',
     page: 'venues',
     async run({ league, today }) {
       const quietSince = addDays(today, -LIMITS.quietVenueDays);
@@ -529,7 +523,7 @@ const CHECKS: Record<CheckName, Check> = {
     title: 'Bonus triggers never used',
     whatItLooksFor: `Active bonus triggers that have never been given in a game of this league, although games were played after they were added. Triggers younger than ${LIMITS.newTriggerDays} days are skipped. Only checked when Enable Bonus Triggers is on.`,
     suggestedFix:
-      'Ask the owner whether to keep each one. On the Bonus Triggers page, switch off the ones the league does not use, so directors see fewer buttons.',
+      'Ask the owner whether to keep each one. The assistant can propose switching off the ones the league does not use (propose_bonus_trigger_change) for the owner to confirm, or the owner does it on the Bonus Triggers page. Directors then see fewer buttons.',
     page: 'bonus-triggers',
     async run({ league, today, bonusPointsEnabled }) {
       if (!bonusPointsEnabled) return null;
@@ -674,6 +668,6 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     },
     checks,
     howToFix:
-      'You cannot make these fixes from here: this report only reads. Explain each finding and give the owner the suggested fix and the link to the admin page; the owner makes the change. Exceptions, each only after the owner confirms it: seasons (propose_next_seasons, propose_season_change), venues (propose_venue_change) and duplicate players (propose_player_merge).',
+      'This report only reads. You can propose these fixes, each only after the owner confirms it: games missing a season (propose_season_tag_fix, for the games the owner chooses), seasons (propose_next_seasons, propose_season_change), a venue location (propose_venue_change), unused bonus triggers (propose_bonus_trigger_change) and duplicate players (propose_player_merge). Everything else, such as games in the wrong season, unfinished tournaments, incomplete results and making a venue inactive, is done by the owner on the admin page: give the suggested fix and the link.',
   };
 }

@@ -4,6 +4,7 @@ import type { McpLeague } from '@/lib/mcp/config';
 import { valueText } from '@/lib/mcp/setting-changes';
 import { BADGE_AWARD_KIND } from '@/lib/services/badges';
 import { listChanges, LoggedChange } from '@/lib/services/change-log';
+import { GAME_SEASONS_KIND } from '@/lib/services/game-seasons';
 import { LoggedMerge, PLAYER_MERGE_KIND } from '@/lib/services/player-merge';
 import { SETTINGS_CATALOG } from '@/types/settings-catalog';
 
@@ -131,6 +132,17 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>, play
   }
   if (change.kind in RECORD_KINDS) {
     return { what: change.kind, ...describeRecordChange(change.kind, change.before as Record_, change.after as Record_) };
+  }
+  if (change.kind === GAME_SEASONS_KIND) {
+    type Game = { date: string; venue: string; seasons: string[] };
+    const [before, after] = [change.before as Game, change.after as Game];
+    const seasons = (game: Game) => game.seasons.map((name) => `"${name}"`).join(', ') || 'no season';
+    return {
+      what: change.kind,
+      label: `Seasons of the game of ${after.date} at ${after.venue}`,
+      before: seasons(before),
+      after: seasons(after),
+    };
   }
   if (change.kind === 'season_order') {
     const order = (value: unknown) => (Array.isArray(value) ? value.map((name) => `"${name}"`).join(', ') : 'none');

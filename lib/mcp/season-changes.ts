@@ -204,7 +204,7 @@ async function proposeSeveralSeasons(context: ChangeContext, candidates: Candida
     inactive.length > 0 &&
       `${inactive.map((c) => `"${c.name}"`).join(', ')} ${inactive.length === 1 ? 'is' : 'are'} inactive, so not shown on the rankings pages or offered for new games.`,
     withGames.length > 0 &&
-      `Games already played are not added to them (${withGames.map((c) => `"${c.name}": ${plural(played[candidates.indexOf(c)], 'game')}`).join(', ')}); that is done per game on the Tournaments page.`,
+      `Games already played are not added to them (${withGames.map((c) => `"${c.name}": ${plural(played[candidates.indexOf(c)], 'game')}`).join(', ')}); propose_season_tag_fix can add the ones the owner chooses afterwards.`,
     newTypes.length > 0 && `New season types for the rankings pages: ${newTypes.join(', ')}.`,
   ].filter(Boolean) as string[];
 
@@ -253,7 +253,7 @@ export async function proposeSeasonChange(context: ChangeContext, input: SeasonC
     const notes = [
       candidate.active ? JOINING : 'It is inactive, so it is not shown on the rankings pages or offered for new games.',
       played > 0 &&
-        `${plural(played, 'game')} already played in these dates will not be added to it; that is done per game on the Tournaments page.`,
+        `${plural(played, 'game')} already played in these dates will not be added to it; propose_season_tag_fix can add the ones the owner chooses afterwards.`,
       newType &&
         `There is no ${type} season yet: the rankings pages will show it as a new group. The types in use are: ${[...new Set(all.map((s) => s.type))].join(', ') || 'none'}.`,
     ].filter(Boolean) as string[];
@@ -324,7 +324,7 @@ export async function proposeSeasonChange(context: ChangeContext, input: SeasonC
     datesChange && `Changing the dates moves no game in or out of the season: the ${plural(tagged.count, 'game')} in it stay${tagged.count === 1 ? 's' : ''}. ${JOINING}`,
     fields.active && `It shows on the rankings pages again and is offered for new games.`,
     untagged > 0 &&
-      `${plural(untagged, 'game')} played in its dates ${untagged === 1 ? 'is' : 'are'} not in it and will not be added; that is done per game on the Tournaments page.`,
+      `${plural(untagged, 'game')} played in its dates ${untagged === 1 ? 'is' : 'are'} not in it and will not be added; propose_season_tag_fix can add the ones the owner chooses.`,
   ].filter(Boolean) as string[];
 
   return waitForOwner(context, SEASON_CHANGE_KIND, { action: 'edit', seasonId: season.id, fields } satisfies SeasonPayload, 'medium', {
@@ -477,7 +477,7 @@ export async function proposeNextSeasons(context: ChangeContext, type?: string) 
     `Each follows on from ${proposed.map((s) => `"${s.previous}"`).join(', ')}, and is active.`,
     JOINING,
     startsInPast.length > 0 &&
-      `${startsInPast.map((s) => `"${s.name}"`).join(', ')} started before today: games already played are not added; that is done per game on the Tournaments page.`,
+      `${startsInPast.map((s) => `"${s.name}"`).join(', ')} started before today: games already played are not added; propose_season_tag_fix can add the ones the owner chooses.`,
   ].filter(Boolean) as string[];
 
   const payload: NextPayload = {

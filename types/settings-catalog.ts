@@ -457,8 +457,8 @@ export const SETUP_CATALOG: SetupEntry[] = [
     adminPage: 'seasons',
     goodToKnow: [
       'Rankings start at zero in a new season, because only its own games count. Nothing from earlier seasons is deleted.',
-      'Monthly seasons are the exception: the Monthly Rankings page counts every game between the two dates, and shows the top 4 at each venue.',
-      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season.',
+      'Monthly seasons work the same way: the Monthly Rankings page counts the games that belong to the month, and shows the top 4 at each venue.',
+      'A past game can be added to or taken out of any active season on the Tournaments page, whatever the type of season. The connected AI assistant can add games that miss a season, after the owner confirms.',
       'Making a season inactive hides it from the rankings and stops new games from joining it. The games keep their link to it.',
       'A change can take up to an hour to show on the rankings page.',
     ],

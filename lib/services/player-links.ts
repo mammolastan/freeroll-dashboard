@@ -80,7 +80,7 @@ export const NOT_PLAYER_LINKS: Record<string, string> = {
   'players_v2.uid': 'the player itself',
   'games.uid': 'id of the game',
   'games.director': 'name as text, kept as history',
-  'game_periods.assigned_by': 'a word (auto, integration, admin), never a player',
+  'game_periods.assigned_by': 'a word (auto, integration, admin, assistant), never a player',
   'tournament_drafts.director_name': 'name as text, kept as history',
   'tournament_drafts.game_uid': 'id of the game',
   'tournament_draft_action_log.game_uid': 'id of the game',

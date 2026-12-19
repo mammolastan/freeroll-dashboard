@@ -104,6 +104,10 @@ export default async function AuthorizePage({
             triggers, and create its next seasons
           </li>
           <li>
+            which season past games count in: it can add games you choose to a season they are
+            missing, which changes that season&apos;s rankings, and take out again the ones it added
+          </li>
+          <li>
             its players&apos; badges: it can award a badge to a player and remove one, after you
             confirm each one
           </li>
@@ -117,7 +121,7 @@ export default async function AuthorizePage({
           </li>
           <li>
             not the scoring or the pictures, and it can&apos;t delete anything else, make a venue or
-            season inactive, or move games between seasons: for those it gives you the steps to follow in
+            season inactive, or move games from one season to another: for those it gives you the steps to follow in
             the admin pages
           </li>
         </ul>

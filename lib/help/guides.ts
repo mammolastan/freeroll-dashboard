@@ -208,7 +208,7 @@ A game joins a season **when the game is created**. So create the season first, 
 ## Good to know
 
 - Games you already created for dates in the new season are **not** added to it. You can fix this in each game: use **Periods** in tournament entry, or **[Tournaments]({{admin}}/tournaments)** once the game is finalized.
-- Seasons of type monthly are different: Monthly Rankings counts every game between the two dates, whenever it was created.
+- Seasons of type monthly work the same way: Monthly Rankings counts the games that belong to the month.
 - You can leave the old season active, so players can still look at it. Switching it off hides it from the rankings.
 - Two active seasons may overlap. A new game then counts in both.
 - The rankings page can take up to an hour to show a new season.
@@ -222,14 +222,14 @@ A game joins a season **when the game is created**. So create the season first, 
     updated: "2026-12-18",
     settings: ["seasons", "venues", "bonusTriggers"],
     body: `
-League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. The report only reads: you make each fix yourself, on the page below, or ask the assistant where it says so. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
+League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. The report only reads. Some fixes you can ask the assistant for: it shows you the change first and waits for your yes. The others you make yourself, on the page below. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
 
 ## Seasons
 
-- **Games missing a season.** A game dated inside an active season that does not belong to it. Quarterly and other seasons only count the games that belong to them. Fix it on **[Tournaments]({{admin}}/tournaments)**: search for the game's date, open it and tick the season under Competition Periods. Monthly rankings count games by date, so a missing monthly season only changes where the game is listed.
-- **Games in the wrong season.** The game's date is outside the season's dates, usually because the date was changed later. On **[Tournaments]({{admin}}/tournaments)**, correct the date or move the game to the right season.
-- **Gaps and overlaps.** In the next four weeks, days that no active season covers, or two active seasons of one type that overlap. Fix the dates or add the season on **[Seasons]({{admin}}/seasons)**.
-- **Seasons ending soon.** An active season ends within 14 days and there is no next one. Create it on **[Seasons]({{admin}}/seasons)** before its first game.
+- **Games missing a season.** A game dated inside an active season that does not belong to it. Rankings only count the games that belong to the season, so these are left out. Tell the assistant which of the games should count: it adds only those, after your yes, and can take them out again. Or do it on **[Tournaments]({{admin}}/tournaments)**: search for the game's date, open it, tick the season under Competition Periods and save.
+- **Games in the wrong season.** The game's date is outside the season's dates, usually because the date was changed later. The assistant can't move it. On **[Tournaments]({{admin}}/tournaments)**, correct the date or move the game to the right season.
+- **Gaps and overlaps.** In the next four weeks, days that no active season covers, or two active seasons of one type that overlap. Ask the assistant to propose the season or the new dates, or do it on **[Seasons]({{admin}}/seasons)**.
+- **Seasons ending soon.** An active season ends within 14 days and there is no next one. Ask the assistant to create the next season, or add it on **[Seasons]({{admin}}/seasons)**, before its first game.
 
 ## Games
 
@@ -238,9 +238,9 @@ League data drifts over a season: a game misses its season, a tournament is neve
 
 ## Venues, players and setup
 
-- **Venue data.** An unfinished tournament whose venue was typed instead of picked from the list cannot be finalized: pick the venue in tournament entry. On **[Venues]({{admin}}/venues)**, switch **Active** off for places without a game in 60 days, and set **Venue Location** for the TV weather.
+- **Venue data.** An unfinished tournament whose venue was typed instead of picked from the list cannot be finalized: pick the venue in tournament entry. On **[Venues]({{admin}}/venues)**, switch **Active** off for places without a game in 60 days, and set **Venue Location** for the TV weather. The assistant can propose a location too, but not switch a venue off.
 - **Players who may be the same person.** Two players with the same or nearly the same name, such as different capitals, a missing accent or a common nickname (Mike and Michael), who never played in the same game. You see each one's number of games and first and last game. If they are one person, ask the assistant to merge them: it shows both side by side, says what moves and waits for your yes to that pair. Everything the duplicate has, such as games, knockouts and badges, moves to the player you keep, and their points are added together. It can't merge players who were in the same game, who are in a tournament that isn't finalized yet, or a duplicate who is an owner or admin. You can undo a merge for 30 days. If they are two people, make their names easier to tell apart on **[Members]({{admin}}/members)**.
-- **Bonus triggers never used.** Only checked while bonus triggers are on. Switch off the ones you don't use on **[Bonus Triggers]({{admin}}/bonus-triggers)**, so directors see fewer buttons.
+- **Bonus triggers never used.** Only checked while bonus triggers are on. Switch off the ones you don't use on **[Bonus Triggers]({{admin}}/bonus-triggers)**, or ask the assistant to, so directors see fewer buttons.
 
 ## Good to know
 

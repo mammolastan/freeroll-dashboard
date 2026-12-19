@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:write/8') {
+async function connect(player_uid, league_id, scope = 'league:write/9') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -347,7 +347,7 @@ test('the report runs every check and says it changes nothing', async () => {
   assert.deepEqual(r.checks.map((c) => c.check), CHECKS);
   assert.equal(r.checkedOn, iso(0));
   assert.equal(r.timezone, TIMEZONE);
-  assert.match(r.howToFix, /cannot make these fixes/);
+  assert.match(r.howToFix, /only reads.*only after the owner confirms/);
   assert.equal(r.notChecked, undefined);
   for (const c of r.checks) {
     assert.ok(c.title && c.whatItLooksFor, c.check);
@@ -363,7 +363,7 @@ test('the report runs every check and says it changes nothing', async () => {
 
 test('games missing a season', async () => {
   const c = byCheck(await report()).missing_season_tags;
-  assert.equal(c.severity, 'medium'); // game 3 misses non-monthly seasons
+  assert.equal(c.severity, 'medium'); // every ranking, also the monthly one, counts by season
   assert.deepEqual(c.examples.map((e) => e.gameId), [2, 3]);
   const [two, three] = c.examples;
   assert.deepEqual(two.missingSeasons.map((s) => s.name), ['Aces Month']);

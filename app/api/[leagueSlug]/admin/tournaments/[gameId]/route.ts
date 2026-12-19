@@ -6,6 +6,7 @@ import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { getLeagueRole } from "@/lib/league-auth";
 import { prisma } from "@/lib/prisma";
 import { revalidateRankingsCache } from "@/lib/rankings-cache";
+import { setGameSeasons } from "@/lib/services/game-seasons";
 
 interface RouteContext {
   params: Promise<{ leagueSlug: string; gameId: string }>;
@@ -97,32 +98,10 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
 
     // Update competition periods if provided
     if (periodIds !== undefined && Array.isArray(periodIds)) {
-      // Verify all periods exist and belong to this league
-      const validPeriods = await tx.competition_periods.findMany({
-        where: {
-          id: { in: periodIds },
-          league_id: leagueId,
-        },
-        select: { id: true },
+      await setGameSeasons(tx, leagueId, gameIdNum, periodIds, {
+        playerUid: session.user.uid,
+        source: "admin",
       });
-
-      const validPeriodIds = validPeriods.map((p) => p.id);
-
-      // Delete existing game_periods for this game
-      await tx.game_periods.deleteMany({
-        where: { game_id: gameIdNum },
-      });
-
-      // Create new game_periods
-      if (validPeriodIds.length > 0) {
-        await tx.game_periods.createMany({
-          data: validPeriodIds.map((periodId) => ({
-            game_id: gameIdNum,
-            period_id: periodId,
-            assigned_by: "admin",
-          })),
-        });
-      }
     }
   });
 
