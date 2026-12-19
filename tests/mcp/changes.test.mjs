@@ -17,7 +17,7 @@ import { createTestDatabase } from './database.mjs';
 
 const ON = 'http://localhost:3113';
 const root = path.resolve(import.meta.dirname, '../..');
-const APPROVED = 'league:write/9';
+const APPROVED = 'league:write/10';
 
 let db, dir, password;
 let serverLog = '';
@@ -103,6 +103,9 @@ before(async () => {
       { league_id: 2, player_uid: 'u-kings', role: 'owner' },
     ],
   });
+  // A finalized game, so scoring is for the admin page (before one: onboarding.test.mjs)
+  await db.venues.create({ data: { id: 1, league_id: 1, name: 'Aces Hall' } });
+  await db.games.create({ data: { uid: 'g-1', league_id: 1, venue_id: 1, date: new Date('2026-01-10T00:00:00Z') } });
   const levels = JSON.stringify([{ level: 1, duration: 20, smallBlind: 100, bigBlind: 200, isbreak: false }]);
   await db.blindSchedule.createMany({
     data: [

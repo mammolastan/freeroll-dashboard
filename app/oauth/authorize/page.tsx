@@ -98,7 +98,11 @@ export default async function AuthorizePage({
       <div>
         <p className="font-medium text-gray-800">{client.name} will be able to change:</p>
         <ul className="list-disc pl-5 mt-1">
-          <li>the league&apos;s settings listed above</li>
+          <li>
+            the league&apos;s settings listed above; the scoring only until your first game is
+            finalized
+          </li>
+          <li>which steps of the first setup of your league you have finished or skipped</li>
           <li>
             its venues (including the address you give it), seasons, blind schedules and bonus
             triggers, and create its next seasons
@@ -120,9 +124,9 @@ export default async function AuthorizePage({
             and nothing changes until you say yes.
           </li>
           <li>
-            not the scoring or the pictures, and it can&apos;t delete anything else, make a venue or
-            season inactive, or move games from one season to another: for those it gives you the steps to follow in
-            the admin pages
+            not the pictures, nor the scoring after your first game, and it can&apos;t delete
+            anything else, make a venue or season inactive, or move games from one season to
+            another: for those it gives you the steps to follow in the admin pages
           </li>
         </ul>
         <p className="mt-1">

@@ -6,6 +6,7 @@ import { BADGE_AWARD_KIND } from '@/lib/services/badges';
 import { listChanges, LoggedChange } from '@/lib/services/change-log';
 import { GAME_SEASONS_KIND } from '@/lib/services/game-seasons';
 import { LoggedMerge, PLAYER_MERGE_KIND } from '@/lib/services/player-merge';
+import { ONBOARDING_KIND, SectionAnswer } from '@/lib/services/onboarding';
 import { SETTINGS_CATALOG } from '@/types/settings-catalog';
 
 export const RECENT_CHANGES_PAGE = 20;
@@ -142,6 +143,20 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>, play
       label: `Seasons of the game of ${after.date} at ${after.venue}`,
       before: seasons(before),
       after: seasons(after),
+    };
+  }
+  if (change.kind === ONBOARDING_KIND) {
+    const words: Record<SectionAnswer, string> = {
+      done: 'finished',
+      defaults: 'standard settings kept',
+      skipped: 'left for later',
+      open: 'not finished',
+    };
+    return {
+      what: change.kind,
+      label: `First setup, section "${change.target.replace(/_/g, ' ')}"`,
+      before: words[change.before as SectionAnswer],
+      after: words[change.after as SectionAnswer],
     };
   }
   if (change.kind === 'season_order') {
