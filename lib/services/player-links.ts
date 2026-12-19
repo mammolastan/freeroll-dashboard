@@ -100,6 +100,7 @@ export const NOT_PLAYER_LINKS: Record<string, string> = {
   'tournament_feed_items.eliminated_player_name': 'name as text, kept as history',
   'tournament_feed_items.hitman_name': 'name as text, kept as history',
   'draft_trigger_assignments.draft_player_id': 'a row of tournament_draft_players',
+  'mcp_cleanup_emails.player_uid': 'which owner got a weekly email; an owner is never merged away',
   'appearances.player_score': 'a score',
   'app_error_logs.user_agent': 'the browser',
   'TournamentAuditLog.actor_id': 'a row of tournament_draft_players, kept as history',

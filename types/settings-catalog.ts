@@ -29,6 +29,7 @@ export const SETTING_AREAS = {
   homepage: 'Which pages appear on the homepage and in the menu',
   tv_screen: 'The big screen shown during a game',
   sms: 'Text messages to players',
+  housekeeping: 'The weekly check for league data that needs cleaning up',
 } as const;
 
 export type SettingArea = keyof typeof SETTING_AREAS;
@@ -298,6 +299,17 @@ export const leagueConfigSchema = z.object({
       'Sign-up and profile pages. Only players who opted in receive texts. Switching it off hides the fields and stops texts from being sent, but keeps the numbers and opt-ins already given.',
     risk: 'medium',
     adminPage: 'sms',
+  }),
+  weeklyCleanupEmail: working(z.boolean(), {
+    area: 'housekeeping',
+    label: 'Weekly cleanup email',
+    whatItDoes:
+      "Emails the league's owners on Monday, from 9:00 in the league's time zone, when the weekly check found something that needs attention, such as games missing a season or a tournament that was never finalized. It gives counts and links, never player names. Nothing to report means no email.",
+    whenToUseIt: 'When an owner wants a reminder without opening the admin pages.',
+    affects:
+      'Only the owners who have an email address on their account; admins and players get nothing. It starts on the next Monday. The weekly check itself runs either way, and the admin dashboard shows what it found. An owner can send themselves one test email a week from the Identity page.',
+    risk: 'low',
+    adminPage: 'settings',
   }),
   homepageTiles: z.object({
     recentGames: tile('Recent Games', 'Shows the link to finished games and their results.', 'Nearly always on.'),

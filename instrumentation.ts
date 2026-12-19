@@ -1,0 +1,16 @@
+/**
+ * Next runs this once when the server starts, also under server.mts. It starts
+ * the weekly cleanup check, which needs the app's own code (server.mts can't
+ * import that). A problem here must never keep the site from starting.
+ */
+export async function register() {
+  // The import has to be inside this check: Next also builds this file for the edge
+  if (process.env.NEXT_RUNTIME === 'nodejs' && process.env.NEXT_PHASE !== 'phase-production-build') {
+    try {
+      const { startWeeklyCleanups } = await import('@/lib/services/cleanup-digest');
+      startWeeklyCleanups();
+    } catch (error) {
+      console.error('[cleanup] The weekly check did not start:', error);
+    }
+  }
+}

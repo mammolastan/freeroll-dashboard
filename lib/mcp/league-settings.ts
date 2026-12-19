@@ -42,6 +42,7 @@ export async function readLeagueSettings(league: McpLeague) {
       defaultTDMessage: config.gameDefaults.defaultTDMessage,
     },
     smsEnabled: config.smsEnabled,
+    weeklyCleanupEmail: config.weeklyCleanupEmail,
     homepageTiles: {
       recentGames: config.homepageTiles.recentGames,
       activeGames: config.homepageTiles.activeGames,

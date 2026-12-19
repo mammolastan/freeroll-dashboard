@@ -78,12 +78,10 @@ interface Season {
   is_active: boolean;
 }
 
-interface Found {
+export interface Found {
   severity: Severity;
   count: number;
   examples: object[];
-  /** Replaces the check's usual fix text when it depends on what was found. */
-  suggestedFix?: string;
 }
 
 interface Check {
@@ -615,7 +613,20 @@ async function describeDrafts(league: McpLeague, draftIds: number[]) {
 
 // ------------------------------------------------------------- the report
 
-export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
+/** The admin page where the owner acts on a check's findings. */
+export const checkPage = (name: CheckName) => ({ name: PAGES[CHECKS[name].page], path: CHECKS[name].page as string });
+
+export type CheckFindings = Awaited<ReturnType<typeof findProblemsIn>>;
+
+/**
+ * Runs the checks for a league and returns what each one found. Used by the
+ * assistant's report below and by the weekly check (lib/services/cleanup-digest.ts),
+ * also for leagues that can't connect an assistant.
+ */
+export async function findProblemsIn(
+  league: McpLeague,
+  { only, oneAtATime = false }: { only?: CheckName[]; /** Slower, but light on the database. */ oneAtATime?: boolean } = {}
+) {
   const wanted = only?.length ? CHECK_NAMES.filter((name) => only.includes(name)) : [...CHECK_NAMES];
   const [config, seasons] = await Promise.all([
     getLeagueConfig(league.id),
@@ -630,36 +641,43 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
     bonusPointsEnabled: config.bonusPointsEnabled,
     seasons,
   };
+  const run = async (check: CheckName) => ({ check, found: await CHECKS[check].run(context) });
+  let results: { check: CheckName; found: Found | null }[] = [];
+  if (oneAtATime) for (const name of wanted) results.push(await run(name));
+  else results = await Promise.all(wanted.map(run));
+  return { today: context.today, timezone: config.timezone, bonusPointsEnabled: context.bonusPointsEnabled, results };
+}
+
+/** The report the assistant gets (run_hygiene_checks). */
+export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
+  const { today, timezone, bonusPointsEnabled, results } = await findProblemsIn(league, { only });
   const base = adminBase(league);
 
-  const checks = await Promise.all(
-    wanted.map(async (name) => {
-      const check = CHECKS[name];
-      const found = await check.run(context);
-      return {
-        check: name,
-        title: check.title,
-        whatItLooksFor: check.whatItLooksFor,
-        ...(found
-          ? {
-              status: 'found' as const,
-              severity: found.severity,
-              count: found.count,
-              examples: found.examples,
-              suggestedFix: found.suggestedFix ?? check.suggestedFix,
-              adminPage: { name: PAGES[check.page], url: `${base}/${check.page}/` },
-            }
-          : { status: 'ok' as const, count: 0 }),
-        ...(name === 'unused_bonus_triggers' &&
-          !context.bonusPointsEnabled && { note: 'Bonus triggers are switched off, so this was not checked.' }),
-      };
-    })
-  );
+  const checks = results.map(({ check: name, found }) => {
+    const check = CHECKS[name];
+    return {
+      check: name,
+      title: check.title,
+      whatItLooksFor: check.whatItLooksFor,
+      ...(found
+        ? {
+            status: 'found' as const,
+            severity: found.severity,
+            count: found.count,
+            examples: found.examples,
+            suggestedFix: check.suggestedFix,
+            adminPage: { name: PAGES[check.page], url: `${base}/${check.page}/` },
+          }
+        : { status: 'ok' as const, count: 0 }),
+      ...(name === 'unused_bonus_triggers' &&
+        !bonusPointsEnabled && { note: 'Bonus triggers are switched off, so this was not checked.' }),
+    };
+  });
 
   const found = checks.filter((check) => check.status === 'found');
   return {
-    checkedOn: day(context.today),
-    timezone: config.timezone,
+    checkedOn: day(today),
+    timezone,
     summary: {
       checksRun: checks.length,
       withFindings: found.length,

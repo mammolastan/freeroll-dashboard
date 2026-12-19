@@ -217,12 +217,18 @@ A game joins a season **when the game is created**. So create the season first, 
   {
     slug: "clean-up-league-data",
     title: "How to clean up your league's data",
-    summary: "What the AI Assistant's cleanup report checks, and where you fix each finding.",
+    summary: "What the weekly check and the AI Assistant's cleanup report look for, and how to fix each finding.",
     category: "Housekeeping",
     updated: "2026-12-18",
-    settings: ["seasons", "venues", "bonusTriggers"],
+    settings: ["seasons", "venues", "bonusTriggers", "weeklyCleanupEmail"],
     body: `
 League data drifts over a season: a game misses its season, a tournament is never finalized, a venue you left stays active. If you connected an AI Assistant, ask it **"What needs cleaning up?"** and it runs these checks. The report only reads. Some fixes you can ask the assistant for: it shows you the change first and waits for your yes. The others you make yourself, on the page below. Some findings may be on purpose, such as a charity game left out of the season. Then leave them.
+
+## Every Monday
+
+The site runs the same checks by itself every Monday from 9:00 in the morning, in your league's time zone. Your **[dashboard]({{admin}})** shows what it found and when it was checked.
+
+Owners can also get it by email: turn on **Weekly cleanup email** on **[Identity]({{admin}}/settings)** and click **Save Changes**. It is off until you do. The email goes only to the league's owners, has no player names, and is not sent when nothing needs attention. To see one first, click **Send me a test** on the same page (once a week).
 
 ## Seasons
 

@@ -79,8 +79,8 @@ export default async function AuthorizePage({
         <ul className="list-disc pl-5 mt-1">
           <li>the league&apos;s name</li>
           <li>
-            its settings: time zone, scoring, game defaults, text messages on or off, homepage, TV
-            screen, phone app and branding
+            its settings: time zone, scoring, game defaults, text messages on or off, weekly cleanup
+            email, homepage, TV screen, phone app and branding
           </li>
           <li>its venues (names only, no addresses or notes) and seasons</li>
           <li>its blind schedules, bonus triggers and the badges it can award</li>
