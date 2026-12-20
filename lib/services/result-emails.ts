@@ -2,11 +2,12 @@ import type { Prisma } from '@prisma/client';
 import { canSendAutomaticEmail, isEmailAddress, sendEmail, wasSurelyNotSent } from '@/lib/email';
 import { feedbackToken } from '@/lib/feedback-token';
 import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
-import { issuer } from '@/lib/mcp/config';
+import { isLeagueOwner, issuer } from '@/lib/mcp/config';
 import { prisma } from '@/lib/prisma';
+import { fetchPeriodRankingsInternal } from '@/lib/rankings-data';
 import { renderResultEmail } from '@/lib/result-email';
 import { isUniqueViolation } from '@/lib/services/errors';
-import { ANSWER_DAYS, viewFeedback } from '@/lib/services/game-feedback';
+import { ANSWER_DAYS, isTest, viewFeedback } from '@/lib/services/game-feedback';
 
 /**
  * The email "your result is live", with stars to rate the night. Off for a league
@@ -19,6 +20,10 @@ import { ANSWER_DAYS, viewFeedback } from '@/lib/services/game-feedback';
  * to another active game gets none for this one. They get it when that other game
  * is finalized. Checked when the email is queued and again before it is sent,
  * because players often join the next game in between.
+ *
+ * Trial: while it is off, one owner can get a test email per game (resultEmailTestFor),
+ * as the player in 4th place would see it. No player gets anything. Its status has
+ * "test_" in front, which keeps it out of the feedback numbers.
  *
  * Never twice: a row is claimed before its email is sent, and an email that may
  * have left is not sent again. A missed email is better than two.
@@ -42,6 +47,7 @@ const DAY = 24 * 60 * MINUTE;
  * (the league turned it off) or too_late.
  */
 type Status = 'queued' | 'sending' | 'sent' | 'failed' | 'other_game' | 'no_email' | 'off' | 'too_late';
+const WAITING = ['queued', 'test_queued'];
 
 const log = (event: string, details: Record<string, string | number>) =>
   console.log(`[result-email] ${event} ${JSON.stringify(details)}`);
@@ -97,18 +103,33 @@ async function queue(draftId: number, now: Date) {
   });
   if (!game) return;
   const config = parseLeagueConfig(game.leagues.league_settings, game.league_id);
-  if (config.resultEmails !== true || now.getTime() - game.date.getTime() > (MAX_AGE_DAYS + 1) * DAY) return;
+  if (now.getTime() - game.date.getTime() > (MAX_AGE_DAYS + 1) * DAY) return;
+  const due = new Date(Math.floor(now.getTime() / 1000) * 1000 + DELAY_MINUTES * MINUTE);
+  const times = { email_due_at: due, answer_until: new Date(due.getTime() + ANSWER_DAYS * DAY) };
+  if (config.resultEmails !== true) {
+    const player_uid = config.resultEmailTestFor;
+    if (!player_uid || !(await isLeagueOwner(player_uid, game.league_id))) return;
+    try {
+      await prisma.gameFeedback.create({
+        data: { league_id: game.league_id, tournament_draft_id: draftId, player_uid, email_status: 'test_queued', ...times },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      return; // Posted again after a correction
+    }
+    log('test queued', { league: game.leagues.slug, tournament: draftId });
+    return;
+  }
 
   const players = game.appearances.map((a) => a.players_v2).filter(wantsEmail);
   const elsewhere = await inAnotherGame(draftId, players.map((p) => p.uid), now, config.timezone);
-  const due = new Date(Math.floor(now.getTime() / 1000) * 1000 + DELAY_MINUTES * MINUTE);
   const counts = { queued: 0, other_game: 0 };
   for (const { uid } of players) {
     const email_status = elsewhere.has(uid) ? 'other_game' : 'queued';
     const key = { tournament_draft_id: draftId, player_uid: uid };
     try {
       await prisma.gameFeedback.create({
-        data: { ...key, league_id: game.league_id, email_status, email_due_at: due, answer_until: new Date(due.getTime() + ANSWER_DAYS * DAY) },
+        data: { ...key, league_id: game.league_id, email_status, ...times },
       });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -139,7 +160,7 @@ async function requeue(key: { tournament_draft_id: number; player_uid: string },
 /** Call after a tournament is reopened: emails still waiting are not sent. Never throws. */
 export async function cancelResultEmails(draftId: number): Promise<void> {
   try {
-    await prisma.gameFeedback.deleteMany({ where: { tournament_draft_id: draftId, email_status: 'queued', rating: null } });
+    await prisma.gameFeedback.deleteMany({ where: { tournament_draft_id: draftId, email_status: { in: WAITING }, rating: null } });
   } catch (error) {
     console.error(`[result-email] Could not cancel the emails of tournament ${draftId} (${errorCode(error)})`);
   }
@@ -150,26 +171,57 @@ const wantsEmail = (player: { email: string | null; email_contact_status: 'in' |
 
 // ---------------------------------------------------------------- sending
 
+type Rankings = Map<number, ReturnType<typeof fetchPeriodRankingsInternal>>;
+
+/**
+ * Where a player stands in the season a game counts in: the same numbers as the
+ * rankings page, but read now, so the points of this game are in. A quarter first,
+ * else a league's own kind of season; never just a month. Null if there is none,
+ * and also if it can't be read: that must not hold up the email.
+ */
+async function standingIn(leagueId: number, gameUid: string, playerUid: string, rankings: Rankings) {
+  try {
+    const periods = await prisma.competition_periods.findMany({
+      where: { league_id: leagueId, is_active: true, period_type: { not: 'monthly' }, game_periods: { some: { games: { uid: gameUid } } } },
+      orderBy: { start_date: 'desc' },
+      select: { id: true, name: true, period_type: true },
+    });
+    const period = periods.find((p) => p.period_type === 'quarterly') ?? periods[0];
+    if (!period) return null;
+    // Everyone of a game needs the same list, so it is read once per round
+    if (!rankings.has(period.id)) rankings.set(period.id, fetchPeriodRankingsInternal(leagueId, period.id));
+    const list = await rankings.get(period.id)!;
+    const own = 'rankings' in list ? list.rankings.find((player) => player.uid === playerUid) : undefined;
+    if (!own || !('rankings' in list)) return null;
+    return { rank: own.ranking, players: list.rankings.length, points: own.totalPoints, season: period.name, period };
+  } catch (error) {
+    log('no ranking', { league: leagueId, error: errorCode(error) });
+    return null;
+  }
+}
+
 /** Sends what is due, one after the other. Safe to call as often as you like. */
 export async function sendDueResultEmails(clock: () => Date = () => new Date()): Promise<void> {
   const due = await prisma.gameFeedback.findMany({
-    where: { email_status: 'queued', email_due_at: { lte: clock() } },
+    where: { email_status: { in: WAITING }, email_due_at: { lte: clock() } },
     orderBy: { email_due_at: 'asc' },
     take: BATCH,
   });
+  const rankings: Rankings = new Map();
   for (const row of due) {
+    const stored = (status: Status) => (isTest(row) ? `test_${status}` : status);
     // Of two servers, only one still finds it waiting
     const { count } = await prisma.gameFeedback.updateMany({
-      where: { id: row.id, email_status: 'queued', email_attempts: row.email_attempts },
-      data: { email_status: 'sending', email_attempts: row.email_attempts + 1, email_claimed_at: clock() },
+      where: { id: row.id, email_status: row.email_status, email_attempts: row.email_attempts },
+      data: { email_status: stored('sending'), email_attempts: row.email_attempts + 1, email_claimed_at: clock() },
     });
     if (count !== 1) continue;
     const save = (data: Prisma.GameFeedbackUpdateManyMutationInput & { email_status: Status }) =>
-      prisma.gameFeedback.updateMany({ where: { id: row.id }, data });
+      prisma.gameFeedback.updateMany({ where: { id: row.id }, data: { ...data, email_status: stored(data.email_status) } });
 
     let email: Awaited<ReturnType<typeof prepare>>;
     try {
-      email = await prepare(row, clock());
+      email = await prepare(row, clock(), rankings);
     } catch (error) {
       // Nothing left the server yet, so it can be tried again
       log('not prepared', { row: row.id, error: errorCode(error) });
@@ -201,7 +253,7 @@ const retryOrFail = (attempts: number, now: Date): { email_status: Status; email
     : { email_status: 'queued', email_due_at: new Date(now.getTime() + RETRY_MINUTES * MINUTE) };
 
 /** The email as things are now, or the reason there is none. */
-async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date) {
+async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date, rankings: Rankings) {
   // Counted from when it was queued: a retry moves email_due_at
   if (now.getTime() - row.answer_until.getTime() + ANSWER_DAYS * DAY > MAX_LATE_HOURS * 60 * MINUTE) return 'too_late';
   const [config, player, draft] = await Promise.all([
@@ -209,18 +261,28 @@ async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date) {
     prisma.players_v2.findUnique({ where: { uid: row.player_uid }, select: { uid: true, email: true, email_contact_status: true } }),
     prisma.tournamentDraft.findUnique({ where: { id: row.tournament_draft_id }, select: { status: true } }),
   ]);
-  if (config.resultEmails !== true) return 'off';
+  const test = isTest(row);
+  if (test) {
+    // Once players get their own, or the owner stopped it or is no owner any more
+    const isWanted = config.resultEmails !== true && config.resultEmailTestFor === row.player_uid;
+    if (!isWanted || !(await isLeagueOwner(row.player_uid, row.league_id))) return 'off';
+  } else if (config.resultEmails !== true) return 'off';
   if (draft?.status !== 'integrated') return 'reopened';
   if (!player || !wantsEmail(player)) return 'no_email';
-  if ((await inAnotherGame(row.tournament_draft_id, [player.uid], now, config.timezone)).size > 0) return 'other_game';
+  if (!test && (await inAnotherGame(row.tournament_draft_id, [player.uid], now, config.timezone)).size > 0) return 'other_game';
   const view = await viewFeedback(row, now);
   if (!view?.result) return 'reopened';
 
   const site = `${issuer()}/l/${view.leagueSlug}`;
   const token = feedbackToken(row);
+  const standing = await standingIn(row.league_id, view.result.gameUid, view.playerUid, rankings);
   const content = renderResultEmail({
     ...view,
     result: view.result,
+    standing: standing && {
+      ...standing,
+      url: `${site}/rankings/${encodeURIComponent(standing.period.period_type)}/?period_id=${standing.period.id}`,
+    },
     resultsUrl: `${site}/games/${view.result.gameUid}/`,
     feedbackUrl: `${site}/feedback/${token}/`,
     unsubscribeUrl: `${site}/feedback/${token}/unsubscribe/`,

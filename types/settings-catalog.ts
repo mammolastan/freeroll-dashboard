@@ -79,9 +79,16 @@ interface Meaning {
 export type SettingMeaning =
   | (Meaning & { status: 'working' })
   /** Saved but read by nothing. Never described or offered to anyone. */
-  | { status: 'no_effect'; reason: string };
+  | { status: 'no_effect'; reason: string }
+  /** Works, but only its own admin page can set it. Not described or offered to the assistant. */
+  | { status: 'page_only'; reason: string };
 
 const meanings = z.registry<SettingMeaning>();
+
+const pageOnly = <T extends z.ZodType>(schema: T, reason: string): T => {
+  meanings.add(schema, { status: 'page_only', reason });
+  return schema;
+};
 
 const working = <T extends z.ZodType>(schema: T, meaning: Meaning): T => {
   meanings.add(schema, { status: 'working', ...meaning });
@@ -326,13 +333,14 @@ export const leagueConfigSchema = z.object({
     area: 'player_emails',
     label: 'Result emails',
     whatItDoes:
-      'Emails every player of a game about 15 minutes after its tournament is finalized: their place and points, a link to the results, and five stars to rate the night. A star opens a page where they can add what was good or bad, a comment, and whether the league may contact them. No login needed. Owners read the answers on the Feedback page.',
+      'Emails every player of a game about 15 minutes after its tournament is finalized: their place and points, a link to the results, their new place in the season, and five stars to rate the night. A star opens a page where they can add what was good or bad, a comment, and whether the league may contact them. No login needed. Owners read the answers on the Feedback page.',
     whenToUseIt: 'When the league wants players to see their result right away and wants to hear how the nights are going.',
     affects:
       'Only players with an email address on their account who did not unsubscribe. Someone who is also checked in to another active game gets no email for this one, but when that other game is finalized, so people who play two games in a night usually get one email. Games finalized more than 3 days after their date send nothing. Players see that their name and answers are shown to the owners. It starts with the next tournament that is finalized.',
     risk: 'medium',
     adminPage: 'settings',
   }),
+  resultEmailTestFor: pageOnly(z.string().max(50).nullable(), 'The Identity page fills in the account of the owner who turns it on.'),
   homepageTiles: z.object({
     recentGames: tile('Recent Games', 'Shows the link to finished games and their results.', 'Nearly always on.'),
     activeGames: tile(

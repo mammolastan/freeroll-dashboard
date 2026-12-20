@@ -5,7 +5,7 @@ import { redirect } from 'next/navigation';
 import { authOptions } from '@/lib/auth';
 import { canManageRoles, getLeagueRole } from '@/lib/league-auth';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
-import { longDate } from '@/lib/result-email';
+import { gameLine, longDate } from '@/lib/result-email';
 import { FeedbackReport, getFeedbackReport, REPORT_MONTHS, Score } from '@/lib/services/feedback-report';
 
 export const dynamic = 'force-dynamic';
@@ -185,7 +185,7 @@ function Comments({ report }: { report: FeedbackReport }) {
                 <p className="min-w-0 break-words font-medium text-white">{item.player}</p>
                 <Stars rating={item.rating} />
               </div>
-              <p className="break-words text-sm text-white/60">{item.night.title ?? item.night.venue} · {longDate(item.night.date)}</p>
+              <p className="break-words text-sm text-white/60">{gameLine(item.night)}</p>
               {item.comment && <p className="mt-2 whitespace-pre-line break-words text-white/90">{item.comment}</p>}
               {item.topics.length > 0 && <p className="mt-2 text-sm text-white/60">{item.topics.join(' · ')}</p>}
               {item.contactOk && (

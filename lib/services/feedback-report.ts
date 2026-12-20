@@ -50,7 +50,7 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
   const inDrafts = { tournament_draft_id: { in: drafts.map((draft) => draft.id) } };
   const [rows, games] = await Promise.all([
     prisma.gameFeedback.findMany({
-      where: { league_id: leagueId, ...inDrafts, OR: [{ rating: { not: null } }, { email_status: 'sent' }] },
+      where: { league_id: leagueId, ...inDrafts, NOT: { email_status: { startsWith: 'test_' } }, OR: [{ rating: { not: null } }, { email_status: 'sent' }] },
       select: {
         id: true, tournament_draft_id: true, player_uid: true, rating: true, tags: true,
         comment: true, contact_ok: true, answered_at: true,

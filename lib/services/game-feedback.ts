@@ -55,15 +55,23 @@ export async function getFeedback(leagueSlug: string, token: string, now = new D
   return view;
 }
 
+/**
+ * A test email for an owner (see result-emails.ts). Its row belongs to the owner, so
+ * they can try the stars, but it shows another player's result and never counts.
+ */
+export const isTest = (row: { email_status: string }) => row.email_status.startsWith('test_');
+
+/** The player a test shows: who came 4th, or last if there were fewer. */
+const testPlacement = 4;
+
 /** The night, the player's current result and their answer. Null if the league, player or tournament is gone. */
 export async function viewFeedback(row: GameFeedback, now = new Date()) {
-  const [league, draft, player, game] = await Promise.all([
+  const [league, draft, game] = await Promise.all([
     prisma.leagues.findUnique({ where: { id: row.league_id }, select: { name: true, slug: true } }),
     prisma.tournamentDraft.findUnique({
       where: { id: row.tournament_draft_id },
       select: { tournament_date: true, venue_id: true, venue: true, title: true },
     }),
-    prisma.players_v2.findUnique({ where: { uid: row.player_uid }, select: { id: true, first_name: true, nickname: true } }),
     // Missing while a tournament is reopened to correct it; the newest one counts
     prisma.games.findFirst({
       where: { tournament_draft_id: row.tournament_draft_id },
@@ -74,20 +82,28 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
         title: true,
         bonus_points: true,
         venues: { select: { name: true } },
-        appearances: { select: { player_id: true, placement: true, points: true } },
-        game_trigger_awards: { where: { player_uid: row.player_uid }, select: { total_points: true } },
+        appearances: { orderBy: { placement: 'asc' }, select: { player_id: true, placement: true, points: true } },
+        game_trigger_awards: { select: { player_uid: true, total_points: true } },
       },
     }),
   ]);
+  const shown = isTest(row) && game?.appearances.filter((a) => a.placement && a.placement <= testPlacement).at(-1);
+  const player = await prisma.players_v2.findUnique({
+    where: shown ? { id: shown.player_id } : { uid: row.player_uid },
+    select: { id: true, uid: true, first_name: true, nickname: true },
+  });
   if (!league || !player || !draft) return null;
 
   const own = game?.appearances.find((a) => a.player_id === player.id);
   return {
     leagueName: league.name,
     leagueSlug: league.slug,
+    playerUid: player.uid,
+    isTest: isTest(row),
     playerName: player.nickname?.trim() || player.first_name?.trim() || null,
     date: (game?.date ?? draft.tournament_date).toISOString().slice(0, 10),
-    night: game?.title || draft.title || game?.venues.name || draft.venue,
+    title: game?.title || draft.title || null,
+    venue: game?.venues.name ?? draft.venue,
     result:
       game && own?.placement
         ? {
@@ -96,7 +112,7 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
             players: game.appearances.length,
             // The same sum as on the results page (see "Points Calculation Reference" in CLAUDE.md)
             points:
-              (own.points ?? 0) + game.bonus_points + game.game_trigger_awards.reduce((sum, a) => sum + a.total_points, 0),
+              (own.points ?? 0) + game.bonus_points + game.game_trigger_awards.reduce((sum, a) => sum + (a.player_uid === player.uid ? a.total_points : 0), 0),
           }
         : null,
     answer: {

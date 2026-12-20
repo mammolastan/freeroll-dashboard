@@ -110,8 +110,8 @@ export function getCachedCompetitionPeriods(
   )();
 }
 
-// Fetch rankings for a period (extracted from API route)
-async function fetchPeriodRankingsInternal(
+// Fetch rankings for a period (extracted from API route). Not cached: for pages, use getCachedPeriodRankings
+export async function fetchPeriodRankingsInternal(
   leagueId: number,
   periodId: number
 ): Promise<RankingsData | { error: string }> {
