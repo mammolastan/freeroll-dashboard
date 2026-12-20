@@ -103,7 +103,8 @@ const tile = (label: string, whatItDoes: string, whenToUseIt: string, risk: Risk
     adminPage: 'navigation',
   });
 
-const hexColor = z.string().regex(/^#[0-9a-fA-F]{6}$/);
+// A new schema for each color: descriptions are kept per schema, so a shared one would keep only the last
+const hexColor = () => z.string().regex(/^#[0-9a-fA-F]{6}$/);
 
 /** The whole league configuration. The nesting matches LeagueConfig exactly. */
 export const leagueConfigSchema = z.object({
@@ -150,7 +151,7 @@ export const leagueConfigSchema = z.object({
       risk: 'low',
       adminPage: 'settings',
     }),
-    themeColor: working(hexColor, {
+    themeColor: working(hexColor(), {
       area: 'installed_app',
       label: 'Theme Color',
       whatItDoes:
@@ -160,7 +161,7 @@ export const leagueConfigSchema = z.object({
       risk: 'low',
       adminPage: 'settings',
     }),
-    backgroundColor: working(hexColor, {
+    backgroundColor: working(hexColor(), {
       area: 'installed_app',
       label: 'Background Color',
       whatItDoes:

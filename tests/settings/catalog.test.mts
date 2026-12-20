@@ -35,6 +35,20 @@ test('no setting is left that does nothing', () => {
   assert.deepEqual(noEffect, []);
 });
 
+test('every setting has its own description', () => {
+  const firstKey = new Map<unknown, string>();
+  for (const { key, meaning } of SETTINGS_CATALOG) {
+    assert.equal(firstKey.get(meaning), undefined, `${key} has the description of ${firstKey.get(meaning)}`);
+    firstKey.set(meaning, key);
+  }
+  const labelOf = (key: string) => {
+    const meaning = SETTINGS_CATALOG.find((entry) => entry.key === key)?.meaning;
+    return meaning?.status === 'working' && meaning.label;
+  };
+  assert.equal(labelOf('pwa.themeColor'), 'Theme Color');
+  assert.equal(labelOf('pwa.backgroundColor'), 'Background Color');
+});
+
 test('the copy of the defaults that server.mts uses is in sync', () => {
   const { branding, ...defaults } = DEFAULT_LEAGUE_CONFIG;
   assert.ok(branding); // the pages use it, server.mts does not
