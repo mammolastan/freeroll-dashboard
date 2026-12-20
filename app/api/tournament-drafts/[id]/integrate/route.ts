@@ -10,6 +10,7 @@ import { logError } from "@/lib/error-logger";
 import { getPointsForPlacement } from "@/lib/scoring";
 import { DEFAULT_SCORING_SYSTEM, ScoringSystemConfig, LeagueConfig } from "@/types/league-config";
 import { requireDraftAdmin } from "@/lib/auth-utils";
+import { checkBadgesSoon } from "@/lib/services/badge-checks";
 import { queueResultEmails } from "@/lib/services/result-emails";
 
 interface DraftTournament {
@@ -612,6 +613,10 @@ export async function POST(
     }
 
     await queueResultEmails(draftId);
+    checkBadgesSoon(
+      result._cacheData.leagueId,
+      result._auditData.playerDetails.map((p: { playerUid: string | null }) => p.playerUid)
+    );
 
     // Remove internal audit data before returning response
     const { _auditData, _cacheData, ...responseData } = result;

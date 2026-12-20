@@ -1,6 +1,6 @@
 /**
  * Next runs this once when the server starts, also under server.mts. It starts
- * the weekly cleanup check and the result emails, which need the app's own code (server.mts can't
+ * the weekly cleanup check, the result emails and the daily badge check, which need the app's own code (server.mts can't
  * import that). A problem here must never keep the site from starting.
  */
 export async function register() {
@@ -17,6 +17,12 @@ export async function register() {
       startResultEmails();
     } catch (error) {
       console.error('[result-email] The result emails did not start:', error);
+    }
+    try {
+      const { startDailyBadgeChecks } = await import('@/lib/services/badge-checks');
+      startDailyBadgeChecks();
+    } catch (error) {
+      console.error('[badges] The daily check did not start:', error);
     }
   }
 }

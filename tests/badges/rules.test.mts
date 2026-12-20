@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { todayIn } from '../../lib/badges/load';
-import { HeldBadge, PlanPlayer, planBadges, planMayors } from '../../lib/badges/plan';
+import { HeldBadge, PlanPlayer, RemovedBadge, planBadges } from '../../lib/badges/plan';
 import {
   BADGE, RESULT_RULES, Result, VenueScore, homerEndedBy, inPlayingOrder, lastOfMonth, mayors, upcomingBirthday,
 } from '../../lib/badges/rules';
@@ -23,10 +23,12 @@ const earned = (badgeId: string, results: Result[]) =>
 const player = (results: Result[], birthday: string | null = null): PlanPlayer => ({ uid: 'p', birthday, results });
 let nextBadge = 1;
 const holds = (badgeId: string, earnedOn: string, more: Partial<HeldBadge> = {}): HeldBadge => ({
-  id: nextBadge++, playerUid: 'p', badgeId, day: earnedOn, until: null, description: null, ...more,
+  id: nextBadge++, playerUid: 'p', badgeId, day: earnedOn, until: null, description: null, autoKey: null, locked: false, ...more,
 });
-const plan = (results: Result[], held: HeldBadge[] = [], today = '2026-06-15', birthday: string | null = null) =>
-  planBadges({ today, players: [player(results, birthday)], held });
+const plan = (
+  results: Result[], held: HeldBadge[] = [], today = '2026-06-15', birthday: string | null = null, removed: RemovedBadge[] = []
+) => planBadges({ today, players: [player(results, birthday)], held, removed, venueScores: null });
+const removal = (badgeId: string, removedOn: string, key = removedOn): RemovedBadge => ({ playerUid: 'p', badgeId, key, removedOn });
 const awarded = (p: ReturnType<typeof plan>) => p.award.map((a) => a.badgeId);
 
 test('games of one day are sorted by start time, or as entered when one has none', () => {
@@ -153,6 +155,33 @@ test('a streak that started more than two years ago does not earn a new badge', 
   assert.deepEqual([p.remove, p.keptUnearned], [[], []]);
 });
 
+test('a badge the site awarded comes off when the results change; one given by hand stays', () => {
+  const auto = holds(BADGE.hatTrick, day(3), { autoKey: day(3) });
+  assert.deepEqual(plan(row(1, 1, 1), [auto, holds(BADGE.winner, day(1))]).remove, []);
+  assert.deepEqual(plan(row(1, 1, 2), [auto, holds(BADGE.winner, day(1))]).remove.map((r) => r.held), [auto]);
+  // The tenth win is undone: back to the lower tier
+  const nine = row(...Array.from({ length: 18 }, (_, i) => (i % 2 ? 12 : 1)));
+  const back = plan(nine, [holds(BADGE.winner10, day(19), { autoKey: day(19) })]);
+  assert.equal(back.remove.length, 1);
+  assert.deepEqual(awarded(back), [BADGE.winner]);
+});
+
+test('a badge a person removed needs new games to be earned again', () => {
+  const won = [holds(BADGE.winner, day(1)), holds(BADGE.regular, day(3))];
+  const gone = [removal(BADGE.hatTrick, day(5))];
+  const check = (...placements: number[]) => awarded(plan(row(...placements), won, undefined, null, gone));
+  assert.deepEqual(check(1, 1, 1), []);
+  assert.deepEqual(check(1, 1, 1, 5, 5, 1), [], 'the old wins do not count any more');
+  assert.deepEqual(check(1, 1, 1, 5, 5, 1, 1, 1), [BADGE.hatTrick]);
+  assert.deepEqual(awarded(plan(row(1), [], undefined, null, [removal(BADGE.winner, day(5))])), []);
+  assert.deepEqual(plan([], [], '2026-12-27', '01-02', [removal(BADGE.birthday, '2026-12-27', '2027-01-02')]).award, []);
+});
+
+test('a badge that moved in a merge stays while the merge can be undone', () => {
+  const ten = row(...times(10, 12), 1);
+  assert.deepEqual(plan(ten, [holds(BADGE.homer, day(10), { locked: true })]).remove, []);
+});
+
 test('birthday: up to a week ahead, also over New Year and on February 29', () => {
   assert.equal(upcomingBirthday('12-27', '2026-12-20'), '2026-12-27');
   assert.equal(upcomingBirthday('12-28', '2026-12-20'), null);
@@ -192,9 +221,21 @@ test('Mayor: most points at each venue last month, then the average score', () =
   assert.deepEqual([result[0].day, result[0].until], ['2027-01-01', '2027-01-31']);
   assert.deepEqual(mayors([...list].reverse(), '2027-01-15').map((m) => m.playerUid).sort(), ['c', 'd']);
 
-  const held = holds(BADGE.mayor, '2027-01-01', { playerUid: 'c', description: result[0].description });
-  const compared = planMayors(list, [held], '2027-01-15');
-  assert.deepEqual([compared.missing.map((m) => m.playerUid), compared.unearned], [['d'], []]);
+
+  const planned = (held: HeldBadge[], removed: RemovedBadge[] = []) => {
+    const p = planBadges({ today: '2027-01-15', players: [], held, removed, venueScores: list });
+    return { award: p.award.map((x) => `${x.playerUid} ${x.key}`), remove: p.remove.map((r) => r.held.playerUid) };
+  };
+  const mayor = (playerUid: string, more: Partial<HeldBadge> = {}) =>
+    holds(BADGE.mayor, '2027-01-01', { playerUid, until: '2027-01-31', description: 'Mayor of Pub for January 2027', ...more });
+  assert.deepEqual(planned([]), { award: ['c 2027-01 1', 'd 2027-01 2'], remove: [] });
+  // One venue has one mayor: someone else's stays, unless the site awarded it and the results changed
+  assert.deepEqual(planned([mayor('a')]), { award: ['d 2027-01 2'], remove: [] });
+  assert.deepEqual(planned([mayor('a', { autoKey: '2027-01 1' })]), { award: ['c 2027-01 1', 'd 2027-01 2'], remove: ['a'] });
+  assert.deepEqual(planned([mayor('c', { autoKey: '2027-01 1' })]), { award: ['d 2027-01 2'], remove: [] });
+  // Taken away by a person: not given back, and not passed on
+  const gone = { ...removal(BADGE.mayor, '2027-01-03', '2027-01 1'), playerUid: 'c' };
+  assert.deepEqual(planned([], [gone]), { award: ['d 2027-01 2'], remove: [] });
 });
 
 test('calendar', () => {

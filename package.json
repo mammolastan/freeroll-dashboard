@@ -12,7 +12,7 @@
     "lint": "next lint",
     "check:settings": "tsx tests/settings/check-catalog.mts",
     "badges:compare": "tsx tests/badges/compare.mts",
-    "test:badges": "tsx --test tests/badges/rules.test.mts",
+    "test:badges": "tsx --test tests/badges/rules.test.mts tests/badges/checks.test.mts",
     "test:feedback": "tsx --test tests/feedback/feedback.test.mts tests/feedback/result-emails.test.mts tests/feedback/feedback-report.test.mts",
     "test:mcp": "tsx --test tests/settings/catalog.test.mts tests/settings/behaviour.test.mjs tests/bonus-triggers.test.mjs tests/mcp/safe-callback.test.mts tests/mcp/sign-in.test.mjs tests/mcp/hygiene.test.mjs tests/mcp/changes.test.mjs tests/mcp/next-season.test.mts tests/mcp/setup-changes.test.mjs tests/mcp/player-merge.test.mts tests/mcp/season-tags.test.mjs tests/mcp/cleanup-digest.test.mts tests/mcp/onboarding.test.mjs"
   },

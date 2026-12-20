@@ -1,16 +1,17 @@
 import {
-  Achievement, BADGE, BIRTHDAY_DAYS_AHEAD, Mayor, RESULT_RULES, Result, VenueScore,
-  addDays, birthdayText, homerEndedBy, inPlayingOrder, lastOfMonth, mayors, upcomingBirthday,
+  Achievement, BADGE, BIRTHDAY_DAYS_AHEAD, RESULT_RULES, Result, VenueScore,
+  addDays, birthdayText, firstOfMonth, homerEndedBy, inPlayingOrder, lastOfMonth, mayors, upcomingBirthday,
 } from '@/lib/badges/rules';
 
 /**
  * Compares the badges a league's players hold with the ones their results earn,
- * and says what should change. Pure, and only a plan: nothing carries it out yet.
+ * and says what should change. Pure: lib/services/badge-checks.ts carries it out.
  *
- * Nothing records who awarded a badge, so a badge whose rule isn't met may have
- * been given by hand on purpose. It stays. Only four kinds come off, also when
- * given by hand: The Homer, a lower Winner tier, Mayor and Happy Birthday. The
- * last two get an end date instead of being removed, so the record stays.
+ * A badge the site awarded itself follows the results: when a game is undone or
+ * corrected and the badge is no longer earned, it comes off. Any other badge may
+ * have been given by hand on purpose and stays, except for four kinds that always
+ * come off: The Homer, a lower Winner tier, Mayor and Happy Birthday. The last
+ * two get an end date instead of being removed, so the record stays.
  */
 
 export interface PlanPlayer {
@@ -27,6 +28,18 @@ export interface HeldBadge {
   /** Last day it counts, if it has one. */
   until: string | null;
   description: string | null;
+  /** What the site awarded it for; null when it was given by hand, or before the site did this. */
+  autoKey: string | null;
+  /** It moved here in a player merge that can still be undone, for which it must not be removed. */
+  locked: boolean;
+}
+
+/** A badge a person removed, so that it isn't given back for the same games. */
+export interface RemovedBadge {
+  playerUid: string;
+  badgeId: string;
+  key: string;
+  removedOn: string;
 }
 
 export interface PlanInput {
@@ -34,11 +47,16 @@ export interface PlanInput {
   today: string;
   players: PlanPlayer[];
   held: HeldBadge[];
+  removed: RemovedBadge[];
+  /** Of last month, for the mayors. Null when only some players were loaded: leave mayors alone. */
+  venueScores: VenueScore[] | null;
 }
 
 export interface Award extends Achievement {
   playerUid: string;
   badgeId: string;
+  /** Unique per player and badge: the same thing is never awarded twice. */
+  key: string;
   until: string | null;
 }
 
@@ -57,82 +75,118 @@ export interface BadgePlan {
  */
 const YEARS_BACK = 2;
 const WINNER_TIERS: string[] = [BADGE.winner, BADGE.winner10, BADGE.winner30];
+const RESULTS_CHANGED = 'The results no longer earn it';
 
-export function planBadges({ today, players, held }: PlanInput): BadgePlan {
+function groupByPlayer<T extends { playerUid: string }>(list: T[]): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of list) {
+    const group = groups.get(item.playerUid);
+    if (group) group.push(item);
+    else groups.set(item.playerUid, [item]);
+  }
+  return groups;
+}
+
+export function planBadges(input: PlanInput): BadgePlan {
   const plan: BadgePlan = { award: [], remove: [], setEnd: [], keptUnearned: [] };
+  const heldBy = groupByPlayer(input.held);
+  const removedBy = groupByPlayer(input.removed);
+  for (const player of input.players) {
+    planPlayer(plan, player, heldBy.get(player.uid) ?? [], removedBy.get(player.uid) ?? [], input.today);
+  }
+  if (input.venueScores) planMayors(plan, input.venueScores, input);
+  plan.remove = plan.remove.filter(({ held }) => !held.locked);
+  return plan;
+}
+
+function planPlayer(plan: BadgePlan, player: PlanPlayer, all: HeldBadge[], removed: RemovedBadge[], today: string) {
+  const results = inPlayingOrder(player.results);
   const since = `${Number(today.slice(0, 4)) - YEARS_BACK}${today.slice(4)}`;
-  const heldBy = new Map<string, HeldBadge[]>();
-  for (const badge of held) heldBy.set(badge.playerUid, [...(heldBy.get(badge.playerUid) ?? []), badge]);
+  const earned = new Map(RESULT_RULES.map((rule) => [rule.badgeId, rule.earned(results)]));
 
-  for (const player of players) {
-    const results = inPlayingOrder(player.results);
-    const recent = results.filter((r) => r.day >= since);
-    const all = heldBy.get(player.uid) ?? [];
-    const current = all.filter((b) => b.until === null || b.until >= today);
-    const of = (badgeId: string) => current.filter((b) => b.badgeId === badgeId);
-    const award = (badgeId: string, achievement: Achievement, until: string | null = null) =>
-      plan.award.push({ playerUid: player.uid, badgeId, until, ...achievement });
+  const award = (badgeId: string, achievement: Achievement, key = achievement.day, until: string | null = null) =>
+    plan.award.push({ playerUid: player.uid, badgeId, key, until, ...achievement });
+  /** Only games after this day count for a badge that a person removed. */
+  const removedOn = (badgeId: string) =>
+    removed.filter((r) => r.badgeId === badgeId).reduce((latest, r) => (r.removedOn > latest ? r.removedOn : latest), '');
 
-    const earned = new Map(RESULT_RULES.map((rule) => [rule.badgeId, rule.earned(results)]));
+  const leaving = new Set<HeldBadge>();
+  const remove = (held: HeldBadge, reason: string) => {
+    leaving.add(held);
+    plan.remove.push({ held, reason });
+  };
+  const current = all.filter((b) => b.until === null || b.until >= today);
+  const of = (badgeId: string) => current.filter((b) => b.badgeId === badgeId && !leaving.has(b));
 
-    // Winner: only the highest tier, whether it was earned or given early by hand
-    const tier = WINNER_TIERS.findLastIndex((id) => earned.get(id)!.length > 0);
-    const heldTier = WINNER_TIERS.findLastIndex((id) => of(id).length > 0);
-    if (tier > heldTier) award(WINNER_TIERS[tier], earned.get(WINNER_TIERS[tier])![0]);
-    WINNER_TIERS.forEach((id, i) => {
-      if (i >= Math.max(tier, heldTier)) return;
-      for (const badge of of(id)) plan.remove.push({ held: badge, reason: 'Has a higher Winner badge' });
-    });
+  for (const badge of of(BADGE.homer)) {
+    const end = homerEndedBy(results, badge.day);
+    if (end) remove(badge, `Placed ${end.placement} at ${end.venue} on ${end.day}`);
+  }
+  for (const badge of current) {
+    if (badge.autoKey && !leaving.has(badge) && earned.get(badge.badgeId)?.length === 0) remove(badge, RESULTS_CHANGED);
+  }
 
-    const homerKept = of(BADGE.homer).filter((badge) => {
-      const end = homerEndedBy(results, badge.day);
-      if (end) plan.remove.push({ held: badge, reason: `Placed ${end.placement} at ${end.venue} on ${end.day}` });
-      return !end;
-    });
+  // Winner: only the highest tier, whether it was earned or given early by hand.
+  // One a person removed doesn't make way for a lower one
+  const tier = WINNER_TIERS.findLastIndex((id) => earned.get(id)!.length > 0);
+  const heldTier = WINNER_TIERS.findLastIndex((id) => of(id).length > 0);
+  if (tier > heldTier) {
+    const [won] = earned.get(WINNER_TIERS[tier])!;
+    if (won.day > removedOn(WINNER_TIERS[tier])) award(WINNER_TIERS[tier], won);
+  }
+  WINNER_TIERS.slice(0, Math.max(tier, heldTier, 0)).forEach((id) => {
+    for (const badge of of(id)) remove(badge, 'Has a higher Winner badge');
+  });
 
-    for (const { badgeId, earned: rule } of RESULT_RULES) {
-      if (WINNER_TIERS.includes(badgeId)) continue;
-      const holds = badgeId === BADGE.homer ? homerKept.length > 0 : of(badgeId).length > 0;
-      const [first] = rule(recent);
-      if (!holds && first) award(badgeId, first);
+  for (const { badgeId, earned: rule } of RESULT_RULES) {
+    if (WINNER_TIERS.includes(badgeId) || of(badgeId).length > 0) continue;
+    const after = removedOn(badgeId);
+    const [first] = rule(results.filter((r) => r.day >= since && r.day > after));
+    if (first) award(badgeId, first);
+  }
+
+  for (const badge of current) {
+    if (!leaving.has(badge) && earned.get(badge.badgeId)?.length === 0) plan.keptUnearned.push(badge);
+  }
+
+  // Happy Birthday. It counts through the day after, so that it is still there
+  // late in the evening of the birthday: the site compares days in UTC
+  const birthday = upcomingBirthday(player.birthday, today);
+  if (birthday) {
+    const from = addDays(birthday, -BIRTHDAY_DAYS_AHEAD);
+    const hadIt =
+      all.some((b) => b.badgeId === BADGE.birthday && b.day >= from) ||
+      removed.some((r) => r.badgeId === BADGE.birthday && r.key >= from);
+    if (!hadIt) {
+      award(BADGE.birthday, { day: today, description: birthdayText(player.birthday!) }, birthday, addDays(birthday, 1));
     }
-
-    for (const badge of current) {
-      const isLeaving = plan.remove.some((r) => r.held === badge);
-      if (!isLeaving && earned.get(badge.badgeId)?.length === 0) plan.keptUnearned.push(badge);
-    }
-
-    // Happy Birthday. It counts through the day after, so that it is still there
-    // late in the evening of the birthday: the site compares days in UTC
-    const birthday = upcomingBirthday(player.birthday, today);
-    const hasIt = birthday && all.some((b) => b.badgeId === BADGE.birthday && b.day >= addDays(birthday, -BIRTHDAY_DAYS_AHEAD));
-    if (birthday && !hasIt) {
-      award(BADGE.birthday, { day: today, description: birthdayText(player.birthday!) }, addDays(birthday, 1));
-    }
-    for (const badge of all.filter((b) => b.badgeId === BADGE.birthday && !b.until)) {
+  }
+  for (const badge of all.filter((b) => b.until === null)) {
+    if (badge.badgeId === BADGE.birthday) {
       // Without a known birthday, the latest it can have been when it was given
       const day = upcomingBirthday(player.birthday, badge.day) ?? addDays(badge.day, BIRTHDAY_DAYS_AHEAD);
       plan.setEnd.push({ held: badge, until: addDays(day, 1) });
     }
-
-    for (const badge of all.filter((b) => b.badgeId === BADGE.mayor && !b.until)) {
-      plan.setEnd.push({ held: badge, until: lastOfMonth(badge.day) });
-    }
+    if (badge.badgeId === BADGE.mayor) plan.setEnd.push({ held: badge, until: lastOfMonth(badge.day) });
   }
-  return plan;
 }
 
-/**
- * This month's mayors next to the ones last month's results give. Apart from
- * planBadges, as it goes by venue: one player can be mayor of several.
- */
-export function planMayors(venueScores: VenueScore[], held: HeldBadge[], today: string) {
-  const current = held.filter((b) => b.badgeId === BADGE.mayor && b.day.slice(0, 7) === today.slice(0, 7));
-  const expected = mayors(venueScores, today);
-  const isFor = (badge: HeldBadge, mayor: Mayor) =>
-    badge.playerUid === mayor.playerUid && !!badge.description?.startsWith(`Mayor of ${mayor.venue} for `);
-  return {
-    missing: expected.filter((mayor) => !current.some((badge) => isFor(badge, mayor))),
-    unearned: current.filter((badge) => !expected.some((mayor) => isFor(badge, mayor))),
-  };
+/** By venue, not by player: one player can be mayor of several, and a venue has one. */
+function planMayors(plan: BadgePlan, scores: VenueScore[], { today, held, removed }: PlanInput) {
+  const month = firstOfMonth(today);
+  const left = new Set(held.filter((b) => b.badgeId === BADGE.mayor && firstOfMonth(b.day) === month));
+  for (const { venueId, venue, ...mayor } of mayors(scores, today)) {
+    const key = `${month.slice(0, 7)} ${venueId}`;
+    const ofVenue = [...left].filter((b) =>
+      b.autoKey ? b.autoKey === key : b.description?.startsWith(`Mayor of ${venue} for `)
+    );
+    const kept = ofVenue.find((b) => b.autoKey === null || b.playerUid === mayor.playerUid);
+    if (kept) left.delete(kept);
+    const wasRemoved = removed.some(
+      // The day is the key of one from before the site awarded them itself
+      (r) => r.badgeId === BADGE.mayor && r.playerUid === mayor.playerUid && (r.key === key || r.key === month)
+    );
+    if (!kept && !wasRemoved) plan.award.push({ badgeId: BADGE.mayor, key, ...mayor });
+  }
+  for (const badge of left) if (badge.autoKey) plan.remove.push({ held: badge, reason: RESULTS_CHANGED });
 }

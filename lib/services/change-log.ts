@@ -4,15 +4,16 @@ import { prisma } from '@/lib/prisma';
 
 /**
  * The league change log: one row for every league setting a person changed,
- * from the admin pages or through an assistant. Before values are kept so a
+ * from the admin pages or through an assistant, and for the badges the site
+ * awards and takes off by itself. Before values are kept so a
  * change can be undone later (revert_change is not built yet).
  */
 
-export type ChangeSource = 'admin' | 'assistant';
+export type ChangeSource = 'admin' | 'assistant' | 'automatic';
 
 /** Who is making a change, and from where. */
 export interface ChangeActor {
-  /** players_v2.uid of the signed-in person */
+  /** players_v2.uid of the signed-in person; empty for source "automatic" */
   playerUid: string;
   source: ChangeSource;
   /** The assistant's name, e.g. Claude. Only for source "assistant". */

@@ -220,6 +220,7 @@ export interface VenueScore {
 
 export interface Mayor extends Achievement {
   playerUid: string;
+  venueId: number;
   venue: string;
   /** Last day it counts. */
   until: string;
@@ -241,8 +242,9 @@ export function mayors(lastMonth: VenueScore[], today: string): Mayor[] {
     if (ahead > 0) leaders.set(score.venueId, score);
   }
   const day = firstOfMonth(today);
-  return [...leaders.values()].map(({ playerUid, venue, points }) => ({
+  return [...leaders.values()].map(({ playerUid, venueId, venue, points }) => ({
     playerUid,
+    venueId,
     venue,
     day,
     until: lastOfMonth(today),

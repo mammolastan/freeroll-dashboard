@@ -164,6 +164,12 @@ async function pair() {
   const answer = (tournament_draft_id: number, player_uid: string) => ({
     league_id: 1, tournament_draft_id, player_uid, email_due_at: at('2024-04-02'), answer_until: at('2024-04-09'), rating: 4, answered_at: at('2024-04-03'),
   });
+  const auto = (player_uid: string, award_key: string) => ({ player_uid, badge_id: 'b-one', award_key, removed_on: '2024-05-01' });
+  await db.badgeAutoAward.createMany({ data: [
+    auto(keep.uid, '2024-03-01'),
+    auto(dup.uid, '2024-03-01'), // the same award: dropped
+    auto(dup.uid, '2024-04-01'), // moves
+  ] });
   await db.gameFeedback.createMany({ data: [
     answer(g1.draftId, keep.uid),
     answer(g1.draftId, dup.uid), // left from before a correction, and the kept player has one: dropped
@@ -275,7 +281,7 @@ test('a merge moves everything, drops only clashes, and leaves nothing behind', 
 
   const now = await dump();
   const fewer = Object.fromEntries(Object.keys(before).map((t) => [t, before[t].length - now[t].length]).filter(([, n]) => n));
-  assert.deepEqual(fewer, { players_v2: 1, player_badges: 2, player_reviews: 3, feed_item_reactions: 1, password_resets: 1, feedback_game: 1 });
+  assert.deepEqual(fewer, { players_v2: 1, player_badges: 2, player_reviews: 3, feed_item_reactions: 1, password_resets: 1, feedback_game: 1, badge_auto_awards: 1 });
   const sum = (d: Dump, table: string, column: string) => d[table].reduce((total, row) => total + Number(row[column] ?? 0), 0);
   for (const [table, column] of [['appearances', 'points'], ['game_trigger_awards', 'total_points'], ['bonus_points', 'points']])
     assert.equal(sum(now, table, column), sum(before, table, column), table);

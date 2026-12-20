@@ -60,6 +60,27 @@ model PlayerBadge {
   @@map("player_badges")
 }
 
+/// One row per badge the site awarded by itself, and per badge a person removed.
+/// An award without a row here was given by hand, or before this existed.
+/// Written only by lib/services/badges.ts and badge-checks.ts. Created by
+/// prisma/sql/2026-12-20-automatic-badges.sql.
+model BadgeAutoAward {
+  id         Int      @id @default(autoincrement())
+  player_uid String   @db.VarChar(50)
+  badge_id   String   @db.VarChar(36)
+  /// What it was for, so it is never given twice: the day, or for Mayor the month and venue
+  award_key  String   @db.VarChar(40)
+  /// player_badges.id; NULL when a person removed it
+  award_id   Int?
+  /// YYYY-MM-DD. Only later games can earn the badge again
+  removed_on String?  @db.VarChar(10)
+  created_at DateTime @default(now()) @db.DateTime(0)
+
+  @@unique([player_uid, badge_id, award_key], map: "uq_badge_auto_awards_once")
+  @@index([award_id], map: "idx_badge_auto_awards_award")
+  @@map("badge_auto_awards")
+}
+
 model TournamentDraft {
   id                        Int                         @id @default(autoincrement())
   tournament_date           DateTime                    @db.Date

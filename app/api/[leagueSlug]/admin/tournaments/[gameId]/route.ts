@@ -7,6 +7,7 @@ import { getLeagueRole } from "@/lib/league-auth";
 import { prisma } from "@/lib/prisma";
 import { revalidateRankingsCache } from "@/lib/rankings-cache";
 import { setGameSeasons } from "@/lib/services/game-seasons";
+import { checkBadgesOfGame } from "@/lib/services/badge-checks";
 
 interface RouteContext {
   params: Promise<{ leagueSlug: string; gameId: string }>;
@@ -124,6 +125,8 @@ export async function PATCH(req: NextRequest, { params }: RouteContext) {
   if (!updatedGame) {
     return NextResponse.json({ error: "Game not found" }, { status: 404 });
   }
+
+  await checkBadgesOfGame(gameIdNum);
 
   // Invalidate all rankings cache for this league (simpler approach for admin edits)
   try {
