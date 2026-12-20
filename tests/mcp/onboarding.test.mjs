@@ -151,7 +151,7 @@ test('a new league starts at the first section, and reading changes nothing', as
   assert.equal(now.firstGame.missing.length, 2);
   assert.equal(now.current.section, 'basics');
   assert.deepEqual(now.current.settings.map((s) => [s.key, s.now]), [['leagueName', '"New League"'], ['timezone', '"America/New_York"']]);
-  assert.match(now.current.adminPage.url, /\/l\/fresh\/admin\/settings\/$/);
+  assert.deepEqual(now.current.adminPages.map((p) => p.url), [`${ON}/l/fresh/admin/settings/`]);
   assert.equal(await db.mcpChangeLog.count(), 0);
 
   // Every section has questions, and its settings exist
@@ -159,10 +159,18 @@ test('a new league starts at the first section, and reading changes nothing', as
     const { current } = await status({ section });
     assert.equal(current.section, section);
     assert.ok(current.questions.length > 0 && current.ifSkipped, section);
+    assert.ok(current.adminPages.every((p) => p.name && p.usedFor), section);
     assert.equal(current.settings === undefined, ['venues', 'seasons'].includes(section), section);
   }
   const { current } = await status({ section: 'branding_and_screens' });
   assert.equal(current.settings.length, 9, 'a misspelled setting would be missing');
+});
+
+test('a section links every page where its answers can be changed', async () => {
+  const pages = async (section) => (await status({ section })).current.adminPages.map((p) => p.name);
+  assert.deepEqual(await pages('game_format'), ['Game Defaults', 'Blind Schedules']);
+  assert.deepEqual(await pages('extras'), ['Bonus Triggers', 'Badges']);
+  assert.deepEqual(await pages('branding_and_screens'), ['Branding', 'Identity', 'Featured']);
 });
 
 test('every tool a section names exists', async () => {
@@ -220,6 +228,12 @@ test('the whole interview, in two chats', async () => {
   const again = await save('extras', 'open');
   assert.equal(again.finished, false);
   assert.equal(again.current.section, 'extras');
+});
+
+test('a section kept at the standard settings is done once something in it changes', async () => {
+  assert.equal(states(await status()).game_format, 'defaults');
+  await apply(await set('gameDefaults.defaultStartPoints', 5));
+  assert.equal(states(await status()).game_format, 'done');
 });
 
 test('progress is in the change log, once, and belongs to one league', async () => {

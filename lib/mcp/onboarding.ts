@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { adminPageLink } from '@/lib/mcp/admin-pages';
+import { describeAdminPages } from '@/lib/mcp/admin-pages';
 import type { ChangeContext } from '@/lib/mcp/changes';
 import type { McpLeague } from '@/lib/mcp/config';
 import { todayIn } from '@/lib/mcp/hygiene';
@@ -36,7 +36,8 @@ interface Section {
   /** Why there is no standard answer, for the sections that need the owner's own. */
   noDefaults?: string;
   ifSkipped: string;
-  page: AdminPage;
+  /** Every page where the owner can change these answers later. */
+  pages: AdminPage[];
 }
 
 const SECTIONS: Record<OnboardingSection, Section> = {
@@ -47,7 +48,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     tools: [],
     goodToKnow: ['The web address of the league does not change with its name.'],
     ifSkipped: 'The league keeps its current name and time zone.',
-    page: 'settings',
+    pages: ['settings'],
   },
   venues: {
     title: 'Venues',
@@ -61,7 +62,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     ],
     noDefaults: 'Every league plays at its own places, so there is no standard answer.',
     ifSkipped: 'No game can be finalized without a venue.',
-    page: 'venues',
+    pages: ['venues'],
   },
   game_format: {
     title: 'Game format',
@@ -77,7 +78,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
       'A new schedule has to be applied before it can be chosen for new games.',
     ],
     ifSkipped: 'New games start with the Standard blind schedule and no points just for playing.',
-    page: 'game-defaults',
+    pages: ['game-defaults', 'blind-schedules'],
   },
   scoring: {
     title: 'Scoring',
@@ -89,7 +90,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
       'Points just for playing (game format) are added on top of these.',
     ],
     ifSkipped: 'The standard table is used: 10, 7, 6, 5, 4, 3, 2 and 1 for the top 8, and 0 for everyone else.',
-    page: 'scoring',
+    pages: ['scoring'],
   },
   seasons: {
     title: 'Seasons',
@@ -107,7 +108,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     ],
     noDefaults: 'The dates are the league’s own, so there is no standard answer.',
     ifSkipped: 'Games count in no rankings until there is a season.',
-    page: 'seasons',
+    pages: ['seasons'],
   },
   check_in_and_chat: {
     title: 'Check-in and chat',
@@ -119,7 +120,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     tools: [],
     goodToKnow: ['The director can change both for a single game.'],
     ifSkipped: 'New games start with self check-in and chat on.',
-    page: 'game-defaults',
+    pages: ['game-defaults'],
   },
   extras: {
     title: 'Extras',
@@ -128,7 +129,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     tools: ['list_bonus_triggers', 'propose_bonus_trigger_change', 'list_badges'],
     goodToKnow: ['Bonus triggers have to be switched on (bonusPointsEnabled) before directors can give them.'],
     ifSkipped: 'Bonus points stay off and badges are shown.',
-    page: 'bonus-triggers',
+    pages: ['bonus-triggers', 'badges'],
   },
   branding_and_screens: {
     title: 'Branding and screens',
@@ -150,7 +151,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     tools: [],
     goodToKnow: ['The app icon and the league image are pictures, so the owner uploads them on the Identity page.'],
     ifSkipped: 'The league uses the standard look.',
-    page: 'settings',
+    pages: ['branding', 'settings', 'featured'],
   },
 };
 
@@ -211,17 +212,19 @@ type Setup = Awaited<ReturnType<typeof readSetup>>;
 
 /** The owner's answer, or what the league's data says when there is none. */
 function stateOf(section: OnboardingSection, { answers, rows, settings }: Setup) {
-  const answer = answers.get(section);
-  if (answer && answer !== 'open') return answer;
   const changed = settings.valueSources.setByLeague as string[];
   // Every league has a name, so that alone doesn't mean the owner looked at it
   const started =
     (rows[section] ?? 0) > 0 || SECTIONS[section].settings.some((key) => key !== 'leagueName' && changed.includes(key));
+  const answer = answers.get(section);
+  // Changed after the owner kept the standard settings: no longer the standard ones
+  if (answer === 'defaults' && started) return 'done';
+  if (answer && answer !== 'open') return answer;
   return started ? 'started' : 'not_started';
 }
 
 function interview(league: McpLeague, section: OnboardingSection, setup: Setup) {
-  const { title, questions, settings, tools, goodToKnow, noDefaults, ifSkipped, page } = SECTIONS[section];
+  const { title, questions, settings, tools, goodToKnow, noDefaults, ifSkipped, pages } = SECTIONS[section];
   return {
     section,
     title,
@@ -242,7 +245,7 @@ function interview(league: McpLeague, section: OnboardingSection, setup: Setup) 
         : goodToKnow,
     canUseDefaults: !noDefaults,
     ifSkipped,
-    adminPage: adminPageLink(league, page),
+    adminPages: describeAdminPages(league, pages),
   };
 }
 
@@ -288,7 +291,7 @@ export async function getOnboardingStatus(league: McpLeague, asked?: OnboardingS
     firstGame: firstGame(setup),
     current: current ? interview(league, current, setup) : null,
     nextStep: current
-      ? 'Ask the questions of this section only, in plain words, and suggest common answers. Say the owner can also keep the standard settings (if canUseDefaults) or skip it for now. Propose the changes, show the summary, and apply them after a clear yes. Then call save_onboarding_answer, which gives the next section.'
+      ? 'Ask the questions of this section only, in plain words, and suggest common answers. Say the owner can also keep the standard settings (if canUseDefaults) or skip it for now, and name every page in adminPages as a link, for changing it later. Propose the changes, show the summary, and apply them after a clear yes. Then call save_onboarding_answer, which gives the next section.'
       : 'The interview is finished. Give a short summary of what is set up, what was left for later and what the first game still needs. The owner can go back to any section.',
   };
 }
