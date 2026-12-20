@@ -1,0 +1,260 @@
+import type { Prisma } from '@prisma/client';
+import { canSendAutomaticEmail, isEmailAddress, sendEmail, wasSurelyNotSent } from '@/lib/email';
+import { feedbackToken } from '@/lib/feedback-token';
+import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
+import { issuer } from '@/lib/mcp/config';
+import { prisma } from '@/lib/prisma';
+import { renderResultEmail } from '@/lib/result-email';
+import { isUniqueViolation } from '@/lib/services/errors';
+import { ANSWER_DAYS, viewFeedback } from '@/lib/services/game-feedback';
+
+/**
+ * The email "your result is live", with stars to rate the night. Off for a league
+ * until an owner turns it on (resultEmails).
+ *
+ * Finalizing a tournament queues one email per player who has an address and did
+ * not unsubscribe. They go out DELAY_MINUTES later, so a quick correction is in.
+ *
+ * One email a night for people who play two games: a player who is also checked in
+ * to another active game gets none for this one. They get it when that other game
+ * is finalized. Checked when the email is queued and again before it is sent,
+ * because players often join the next game in between.
+ *
+ * Never twice: a row is claimed before its email is sent, and an email that may
+ * have left is not sent again. A missed email is better than two.
+ */
+
+export const DELAY_MINUTES = 15;
+/** Results posted later than this are old news, such as a game entered afterwards. */
+const MAX_AGE_DAYS = 3;
+/** An email that could not go out for this long, because the server was down, is dropped. */
+const MAX_LATE_HOURS = 24;
+const RETRY_MINUTES = 10;
+const MAX_ATTEMPTS = 3;
+const BATCH = 50;
+
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+
+/**
+ * feedback_game.email_status. Waiting: queued, sending. Final: sent, failed (tried),
+ * and not sent because of other_game, no_email (unsubscribed or no address), off
+ * (the league turned it off) or too_late.
+ */
+type Status = 'queued' | 'sending' | 'sent' | 'failed' | 'other_game' | 'no_email' | 'off' | 'too_late';
+
+const log = (event: string, details: Record<string, string | number>) =>
+  console.log(`[result-email] ${event} ${JSON.stringify(details)}`);
+
+/** Enough to find the cause, never an email address or other text from the database. */
+const errorCode = (error: unknown) =>
+  String((error as { code?: unknown })?.code ?? (error as Error)?.name ?? 'unknown').slice(0, 40);
+
+const calendarDay = (now: Date, timeZone: string) =>
+  new Date(`${new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(now)}T00:00:00Z`);
+
+/**
+ * Which of these players are checked in to another active game now. Being knocked
+ * out there already counts too: that game's result is still to come. Only games of
+ * yesterday and today, so one that was never finalized doesn't silence its players
+ * for good, and neither does one prepared for next week.
+ */
+async function inAnotherGame(draftId: number, playerUids: string[], now: Date, timezone: string): Promise<Set<string>> {
+  const today = calendarDay(now, timezone);
+  const rows = await prisma.tournamentDraftPlayer.findMany({
+    where: {
+      player_uid: { in: playerUids },
+      checked_in_at: { not: null },
+      tournament_draft_id: { not: draftId },
+      tournament_draft: { status: 'in_progress', tournament_date: { gte: new Date(today.getTime() - DAY), lte: today } },
+    },
+    select: { player_uid: true },
+  });
+  return new Set(rows.map((row) => row.player_uid!));
+}
+
+// ---------------------------------------------------------------- queueing
+
+/** Call after a tournament is finalized. Never throws: the results are already saved. */
+export async function queueResultEmails(draftId: number, now = new Date()): Promise<void> {
+  try {
+    if (canSendAutomaticEmail()) await queue(draftId, now);
+  } catch (error) {
+    console.error(`[result-email] Could not queue the emails of tournament ${draftId} (${errorCode(error)})`);
+  }
+}
+
+async function queue(draftId: number, now: Date) {
+  const game = await prisma.games.findFirst({
+    where: { tournament_draft_id: draftId },
+    orderBy: { id: 'desc' },
+    select: {
+      date: true,
+      league_id: true,
+      leagues: { select: { slug: true, league_settings: true } },
+      appearances: { select: { players_v2: { select: { uid: true, email: true, email_contact_status: true } } } },
+    },
+  });
+  if (!game) return;
+  const config = parseLeagueConfig(game.leagues.league_settings, game.league_id);
+  if (config.resultEmails !== true || now.getTime() - game.date.getTime() > (MAX_AGE_DAYS + 1) * DAY) return;
+
+  const players = game.appearances.map((a) => a.players_v2).filter(wantsEmail);
+  const elsewhere = await inAnotherGame(draftId, players.map((p) => p.uid), now, config.timezone);
+  const due = new Date(Math.floor(now.getTime() / 1000) * 1000 + DELAY_MINUTES * MINUTE);
+  const counts = { queued: 0, other_game: 0 };
+  for (const { uid } of players) {
+    const email_status = elsewhere.has(uid) ? 'other_game' : 'queued';
+    const key = { tournament_draft_id: draftId, player_uid: uid };
+    try {
+      await prisma.gameFeedback.create({
+        data: { ...key, league_id: game.league_id, email_status, email_due_at: due, answer_until: new Date(due.getTime() + ANSWER_DAYS * DAY) },
+      });
+    } catch (error) {
+      if (!isUniqueViolation(error)) throw error;
+      // Posted again after a correction: whoever had the email doesn't get a second one
+      if (!(await requeue(key, email_status, due))) continue;
+    }
+    counts[email_status]++;
+  }
+  log('queued', { league: game.leagues.slug, tournament: draftId, ...counts });
+}
+
+/** Someone skipped for another game the first time gets their email now, unless that other game's email came. */
+async function requeue(key: { tournament_draft_id: number; player_uid: string }, email_status: Status, due: Date) {
+  const row = await prisma.gameFeedback.findUnique({ where: { draft_player: key } });
+  if (row?.email_status !== 'other_game' || email_status !== 'queued') return false;
+  const later = await prisma.gameFeedback.findFirst({
+    where: { player_uid: key.player_uid, id: { gt: row.id }, email_status: { in: ['queued', 'sending', 'sent'] } },
+    select: { id: true },
+  });
+  if (later) return false;
+  const { count } = await prisma.gameFeedback.updateMany({
+    where: { id: row.id, email_status: 'other_game' },
+    data: { email_status, email_due_at: due, email_attempts: 0 },
+  });
+  return count === 1;
+}
+
+/** Call after a tournament is reopened: emails still waiting are not sent. Never throws. */
+export async function cancelResultEmails(draftId: number): Promise<void> {
+  try {
+    await prisma.gameFeedback.deleteMany({ where: { tournament_draft_id: draftId, email_status: 'queued', rating: null } });
+  } catch (error) {
+    console.error(`[result-email] Could not cancel the emails of tournament ${draftId} (${errorCode(error)})`);
+  }
+}
+
+const wantsEmail = (player: { email: string | null; email_contact_status: 'in' | 'out' | null }) =>
+  isEmailAddress(player.email?.trim()) && player.email_contact_status !== 'out';
+
+// ---------------------------------------------------------------- sending
+
+/** Sends what is due, one after the other. Safe to call as often as you like. */
+export async function sendDueResultEmails(clock: () => Date = () => new Date()): Promise<void> {
+  const due = await prisma.gameFeedback.findMany({
+    where: { email_status: 'queued', email_due_at: { lte: clock() } },
+    orderBy: { email_due_at: 'asc' },
+    take: BATCH,
+  });
+  for (const row of due) {
+    // Of two servers, only one still finds it waiting
+    const { count } = await prisma.gameFeedback.updateMany({
+      where: { id: row.id, email_status: 'queued', email_attempts: row.email_attempts },
+      data: { email_status: 'sending', email_attempts: row.email_attempts + 1, email_claimed_at: clock() },
+    });
+    if (count !== 1) continue;
+    const save = (data: Prisma.GameFeedbackUpdateManyMutationInput & { email_status: Status }) =>
+      prisma.gameFeedback.updateMany({ where: { id: row.id }, data });
+
+    let email: Awaited<ReturnType<typeof prepare>>;
+    try {
+      email = await prepare(row, clock());
+    } catch (error) {
+      // Nothing left the server yet, so it can be tried again
+      log('not prepared', { row: row.id, error: errorCode(error) });
+      await save(retryOrFail(row.email_attempts + 1, clock()));
+      continue;
+    }
+    if (email === 'reopened') {
+      await prisma.gameFeedback.deleteMany({ where: { id: row.id, rating: null } });
+      continue;
+    }
+    if (typeof email === 'string') {
+      await save({ email_status: email });
+      continue;
+    }
+    try {
+      await sendEmail(email);
+    } catch (error) {
+      log('not sent', { row: row.id, error: errorCode(error) });
+      await save(wasSurelyNotSent(error) ? retryOrFail(row.email_attempts + 1, clock()) : { email_status: 'failed' });
+      continue;
+    }
+    await save({ email_status: 'sent' });
+  }
+}
+
+const retryOrFail = (attempts: number, now: Date): { email_status: Status; email_due_at?: Date } =>
+  attempts >= MAX_ATTEMPTS
+    ? { email_status: 'failed' }
+    : { email_status: 'queued', email_due_at: new Date(now.getTime() + RETRY_MINUTES * MINUTE) };
+
+/** The email as things are now, or the reason there is none. */
+async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date) {
+  // Counted from when it was queued: a retry moves email_due_at
+  if (now.getTime() - row.answer_until.getTime() + ANSWER_DAYS * DAY > MAX_LATE_HOURS * 60 * MINUTE) return 'too_late';
+  const [config, player, draft] = await Promise.all([
+    getLeagueConfig(row.league_id),
+    prisma.players_v2.findUnique({ where: { uid: row.player_uid }, select: { uid: true, email: true, email_contact_status: true } }),
+    prisma.tournamentDraft.findUnique({ where: { id: row.tournament_draft_id }, select: { status: true } }),
+  ]);
+  if (config.resultEmails !== true) return 'off';
+  if (draft?.status !== 'integrated') return 'reopened';
+  if (!player || !wantsEmail(player)) return 'no_email';
+  if ((await inAnotherGame(row.tournament_draft_id, [player.uid], now, config.timezone)).size > 0) return 'other_game';
+  const view = await viewFeedback(row, now);
+  if (!view?.result) return 'reopened';
+
+  const site = `${issuer()}/l/${view.leagueSlug}`;
+  const token = feedbackToken(row);
+  const content = renderResultEmail({
+    ...view,
+    result: view.result,
+    resultsUrl: `${site}/games/${view.result.gameUid}/`,
+    feedbackUrl: `${site}/feedback/${token}/`,
+    unsubscribeUrl: `${site}/feedback/${token}/unsubscribe/`,
+  });
+  return {
+    to: player.email!.trim(),
+    ...content,
+    // The unsubscribe button that Gmail, Outlook and others show themselves
+    headers: {
+      'List-Unsubscribe': `<${issuer()}/api/feedback/${token}/unsubscribe/>`,
+      'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+    },
+  };
+}
+
+// ---------------------------------------------------------------- the schedule
+
+/** Looks every minute for emails that are due. Started once, by instrumentation.ts; only the live site sends. */
+export function startResultEmails(): void {
+  if (!canSendAutomaticEmail()) return;
+  let lastProblem = '';
+  const tick = async () => {
+    try {
+      await sendDueResultEmails();
+      lastProblem = '';
+    } catch (error) {
+      // Such as a missing table. Said once, not every minute
+      const problem = errorCode(error);
+      if (problem !== lastProblem) console.error(`[result-email] Cannot send (${problem}). The site is not affected.`);
+      lastProblem = problem;
+    }
+    schedule();
+  };
+  // One after the other: a slow round never overlaps the next
+  const schedule = () => void setTimeout(tick, MINUTE).unref();
+  schedule();
+}

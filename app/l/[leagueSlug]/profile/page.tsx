@@ -29,6 +29,7 @@ export default function ProfilePage({
   const [birthdayDay, setBirthdayDay] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
   const [smsOptIn, setSmsOptIn] = useState(false);
+  const [wantsEmails, setWantsEmails] = useState(true);
   const [photoUrl, setPhotoUrl] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
@@ -55,6 +56,7 @@ export default function ProfilePage({
 
   // League config
   const [smsEnabled, setSmsEnabled] = useState(false);
+  const [hasResultEmails, setHasResultEmails] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -67,6 +69,7 @@ export default function ProfilePage({
     birthdayDay: "",
     phoneNumber: "",
     smsOptIn: false,
+    wantsEmails: true,
   });
 
   // Check if form has unsaved changes
@@ -78,9 +81,10 @@ export default function ProfilePage({
       birthdayMonth !== savedValues.birthdayMonth ||
       birthdayDay !== savedValues.birthdayDay ||
       phoneNumber !== savedValues.phoneNumber ||
-      smsOptIn !== savedValues.smsOptIn
+      smsOptIn !== savedValues.smsOptIn ||
+      wantsEmails !== savedValues.wantsEmails
     );
-  }, [nickname, favoriteHand, favoritePro, birthdayMonth, birthdayDay, phoneNumber, smsOptIn, savedValues]);
+  }, [nickname, favoriteHand, favoritePro, birthdayMonth, birthdayDay, phoneNumber, smsOptIn, wantsEmails, savedValues]);
 
   // Warn user before leaving page with unsaved changes
   useEffect(() => {
@@ -110,6 +114,7 @@ export default function ProfilePage({
         if (data?.smsEnabled !== undefined) {
           setSmsEnabled(data.smsEnabled);
         }
+        setHasResultEmails(data?.resultEmails === true);
       })
       .catch((err) => console.error("Failed to fetch league config:", err));
   }, [leagueSlug]);
@@ -139,6 +144,7 @@ export default function ProfilePage({
         const loadedFavoritePro = data.favorite_pro || "";
         const loadedPhoneNumber = data.phone_number || "";
         const loadedSmsOptIn = data.sms_opt_in || false;
+        const loadedWantsEmails = data.email_contact_status !== "out";
         let loadedMonth = "";
         let loadedDay = "";
 
@@ -156,6 +162,7 @@ export default function ProfilePage({
         setPhotoUrl(data.photo_url);
         setPhoneNumber(loadedPhoneNumber);
         setSmsOptIn(loadedSmsOptIn);
+        setWantsEmails(loadedWantsEmails);
         setBirthdayMonth(loadedMonth);
         setBirthdayDay(loadedDay);
 
@@ -168,6 +175,7 @@ export default function ProfilePage({
           birthdayDay: loadedDay,
           phoneNumber: loadedPhoneNumber,
           smsOptIn: loadedSmsOptIn,
+          wantsEmails: loadedWantsEmails,
         });
       }
     } catch (error) {
@@ -195,6 +203,8 @@ export default function ProfilePage({
           birthday,
           phone_number: phoneNumber.trim() || null,
           sms_opt_in: smsOptIn,
+          // Only a choice the player made here: no choice is stored as no choice
+          ...(wantsEmails !== savedValues.wantsEmails && { email_contact_status: wantsEmails ? "in" : "out" }),
         }),
       });
 
@@ -211,6 +221,7 @@ export default function ProfilePage({
           birthdayDay,
           phoneNumber: phoneNumber.trim(),
           smsOptIn,
+          wantsEmails,
         });
 
         // Update the session so navbar/other components reflect change
@@ -723,6 +734,24 @@ export default function ProfilePage({
                     />
                     <span className="text-sm text-gray-600">
                       <SmsConsentText />
+                    </span>
+                  </label>
+                </div>
+              )}
+
+              {/* Optional emails - only shown if the league sends them */}
+              {hasResultEmails && (
+                <div className="pt-2 border-t mt-4">
+                  <h3 className="text-sm font-semibold text-gray-700 mt-2">Emails</h3>
+                  <label className="mt-2 flex items-start gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={wantsEmails}
+                      onChange={(e) => setWantsEmails(e.target.checked)}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-gray-600">
+                      Email me my result after I play, and other league news. Password resets always arrive.
                     </span>
                   </label>
                 </div>

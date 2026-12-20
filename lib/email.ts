@@ -17,7 +17,12 @@ interface SendEmailOptions {
   subject: string;
   text: string;
   html: string;
+  headers?: Record<string, string>;
 }
+
+/** One plain address. Anything else could reach several people or none. */
+export const isEmailAddress = (text: string | null | undefined): text is string =>
+  !!text && text.length <= 254 && /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/.test(text);
 
 /** tests/mcp/preload.mjs puts a fake here, so tests never reach the real mail server. */
 const senderForTests = () =>
@@ -48,9 +53,9 @@ export function wasSurelyNotSent(error: unknown): boolean {
   );
 }
 
-export async function sendEmail({ to, subject, text, html }: SendEmailOptions) {
+export async function sendEmail({ to, subject, text, html, headers }: SendEmailOptions) {
   const fake = senderForTests();
-  if (fake) return fake({ to, subject, text, html });
+  if (fake) return fake({ to, subject, text, html, ...(headers && { headers }) });
 
   const from = process.env.SMTP_FROM || process.env.SMTP_USER;
 
@@ -65,6 +70,7 @@ export async function sendEmail({ to, subject, text, html }: SendEmailOptions) {
     subject,
     text,
     html,
+    headers,
   });
 }
 

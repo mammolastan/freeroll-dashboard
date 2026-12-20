@@ -181,6 +181,7 @@ const PLAYER = {
   isAdmin: true,
   email: true,
   password_hash: true,
+  email_contact_status: true,
 } as const;
 
 export interface MergeSide {
@@ -195,7 +196,7 @@ export interface MergeSide {
   badges: { name: string; earnedOn: string }[];
 }
 
-type Fillable = 'first_name' | 'last_name' | 'nickname' | 'photo_url';
+type Fillable = 'first_name' | 'last_name' | 'nickname' | 'photo_url' | 'email_contact_status';
 
 interface Plan {
   keepId: number;
@@ -208,7 +209,7 @@ interface Plan {
   drops: Record<string, Key[]>;
   droppedBadges: { name: string; earnedOn: string; because: string }[];
   droppedReviews: { aboutThemselves: number; alreadyReviewed: number };
-  /** Empty fields of the kept player to fill in from the duplicate. */
+  /** Fields of the kept player to take over from the duplicate: empty ones, and having unsubscribed. */
   fill: Partial<Record<Fillable, string>>;
   nameAfter: string;
   suggestion: { uid: string; reason: string };
@@ -389,7 +390,16 @@ async function planMerge(db: Db, leagueId: number, keepUid: string, mergeUid: st
   const keptReactions = new Set(reactions.filter((r) => r.user_uid === keep.uid).map(reactionKey));
   const doubleReactions = reactions.filter((r) => r.user_uid === merge.uid && keptReactions.has(reactionKey(r)));
 
+  // Both can have a row for one tournament if it was reopened and the player swapped
+  const feedback = await db.gameFeedback.findMany({
+    where: { player_uid: { in: uids } },
+    select: { id: true, player_uid: true, tournament_draft_id: true },
+  });
+  const keptFeedback = new Set(feedback.filter((f) => f.player_uid === keep.uid).map((f) => f.tournament_draft_id));
+  const doubleFeedback = feedback.filter((f) => f.player_uid === merge.uid && keptFeedback.has(f.tournament_draft_id));
+
   const drops: Record<string, Key[]> = {
+    feedback_game: doubleFeedback.map((f) => f.id),
     player_badges: droppedBadges.map((b) => b.id),
     player_reviews: [...selfReviews, ...doubleReviews].map((r) => r.id),
     feed_item_reactions: doubleReactions.map((r) => r.id),
@@ -412,6 +422,8 @@ async function planMerge(db: Db, leagueId: number, keepUid: string, mergeUid: st
     if (field.endsWith('_name') && !namesAgree) continue;
     if (isEmpty(keep[field]) && !isEmpty(merge[field])) fill[field] = merge[field]!;
   }
+  // One person: if they unsubscribed as either player, they get no more emails
+  if (merge.email_contact_status === 'out' && keep.email_contact_status !== 'out') fill.email_contact_status = 'out';
 
   const side = (p: typeof keep): MergeSide => {
     const dates = appearances.filter((a) => a.player_id === p.id).map((a) => day(a.games.date)).sort();
@@ -612,7 +624,7 @@ export async function mergePlayers(
       const json = await jsonRowsWith(tx, mergeUid);
       const keptBefore = await tx.players_v2.findUniqueOrThrow({
         where: { uid: keepUid },
-        select: { first_name: true, last_name: true, nickname: true, photo_url: true },
+        select: { first_name: true, last_name: true, nickname: true, photo_url: true, email_contact_status: true },
       });
       const record: RestoreRecord = {
         version: 1,
@@ -704,7 +716,7 @@ async function planUndo(db: Db, leagueId: number, mergeId: string): Promise<Undo
   const record = JSON.parse(row.restore_record) as RestoreRecord;
   const kept = await db.players_v2.findFirst({
     where: { uid: row.kept_uid, league_id: leagueId },
-    select: { id: true, uid: true, first_name: true, last_name: true, nickname: true, photo_url: true },
+    select: { id: true, uid: true, first_name: true, last_name: true, nickname: true, photo_url: true, email_contact_status: true },
   });
   if (!kept) {
     const later = await db.mcpPlayerMerge.findFirst({

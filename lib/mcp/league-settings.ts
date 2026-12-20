@@ -43,6 +43,7 @@ export async function readLeagueSettings(league: McpLeague) {
     },
     smsEnabled: config.smsEnabled,
     weeklyCleanupEmail: config.weeklyCleanupEmail,
+    resultEmails: config.resultEmails,
     homepageTiles: {
       recentGames: config.homepageTiles.recentGames,
       activeGames: config.homepageTiles.activeGames,

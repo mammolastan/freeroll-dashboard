@@ -29,6 +29,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
     pwaBackgroundColor: initialConfig.pwa.backgroundColor ?? '#0f172a',
     pwaLogoUrl:         initialConfig.pwa.logoUrl ?? '',
     weeklyCleanupEmail: initialConfig.weeklyCleanupEmail === true,
+    resultEmails: initialConfig.resultEmails === true,
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -45,6 +46,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
   const leagueImageInputRef = useRef<HTMLInputElement>(null);
 
   const [savedCleanupEmail, setSavedCleanupEmail] = useState(form.weeklyCleanupEmail);
+  const [savedResultEmails, setSavedResultEmails] = useState(form.resultEmails);
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -62,6 +64,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
         timezone:       form.timezone,
         // Only if changed here: the assistant can change it too, and this page may be an old copy
         ...(form.weeklyCleanupEmail !== savedCleanupEmail && { weeklyCleanupEmail: form.weeklyCleanupEmail }),
+        ...(form.resultEmails !== savedResultEmails && { resultEmails: form.resultEmails }),
         pwa: {
           shortName:       form.pwaShortName || '',
           themeColor:      form.pwaThemeColor || '#06b6d4',
@@ -78,6 +81,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
 
       if (!res.ok) throw new Error('Save failed');
       setSavedCleanupEmail(form.weeklyCleanupEmail);
+      setSavedResultEmails(form.resultEmails);
       setSaved(true);
     } catch (e) {
       setError('Failed to save. Please try again.');
@@ -298,6 +302,33 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
             </option>
           ))}
         </select>
+      </div>
+
+      {/* Result emails */}
+      <div className="pt-4 border-t border-white/10 flex items-center justify-between gap-4">
+        <div>
+          <p id="result-emails-label" className="text-sm text-white/60">Result emails to players</p>
+          <p className="text-xs text-white/30 mt-1">
+            About 15 minutes after a tournament is finalized, emails each player their result and asks them to
+            rate the night. Players checked in to another active game get it after that game instead. Players can unsubscribe.
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={form.resultEmails}
+          aria-labelledby="result-emails-label"
+          onClick={() => handleChange('resultEmails', !form.resultEmails)}
+          className={`relative shrink-0 w-10 h-6 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+            form.resultEmails ? 'bg-cyan-600' : 'bg-white/20'
+          }`}
+        >
+          <span
+            className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+              form.resultEmails ? 'translate-x-4' : 'translate-x-0'
+            }`}
+          />
+        </button>
       </div>
 
       {/* Weekly cleanup email */}

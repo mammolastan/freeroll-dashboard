@@ -32,6 +32,7 @@ export async function GET(req: NextRequest, { params }: RouteParams) {
     badgesEnabled,
     bonusPointsEnabled: config.bonusPointsEnabled,
     smsEnabled: config.smsEnabled,
+    resultEmails: config.resultEmails === true,
     homepageTiles: { ...homepageTiles, badges: badgesEnabled && homepageTiles.badges },
     tvScreenSettings: {
       slideRotationSeconds: tvScreenSettings.slideRotationSeconds,

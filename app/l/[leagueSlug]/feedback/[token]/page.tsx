@@ -1,0 +1,71 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { isRating } from '@/lib/feedback-topics';
+import { longDate, ordinal } from '@/lib/result-email';
+import { ServiceError } from '@/lib/services/errors';
+import { FeedbackView, getFeedback } from '@/lib/services/game-feedback';
+import { FeedbackForm } from './FeedbackForm';
+import { BadLink, Frame } from './Frame';
+
+export const dynamic = 'force-dynamic';
+
+export const metadata: Metadata = {
+  title: 'How was your night?',
+  robots: { index: false, follow: false },
+  referrer: 'no-referrer', // the address holds the player's private link
+};
+
+interface PageProps {
+  params: Promise<{ leagueSlug: string; token: string }>;
+  searchParams: Promise<{ r?: string | string[] }>;
+}
+
+/** Where a star in the result email leads: /l/<league>/feedback/<token>/?r=4 */
+export default async function FeedbackPage({ params, searchParams }: PageProps) {
+  const { leagueSlug, token } = await params;
+  const tapped = Number((await searchParams).r);
+
+  let view: FeedbackView;
+  try {
+    view = await getFeedback(leagueSlug, decodeURIComponent(token));
+  } catch (error) {
+    if (!(error instanceof ServiceError || error instanceof URIError)) throw error;
+    return <BadLink leagueSlug={leagueSlug} />;
+  }
+
+  const { result } = view;
+  return (
+    <Frame>
+      <p className="text-sm text-gray-600">
+        {view.night} · {longDate(view.date)}
+      </p>
+      {result ? (
+        <>
+          <p className="mt-1 text-lg font-semibold text-gray-900">
+            {view.playerName ? `${view.playerName}, you` : 'You'} finished {ordinal(result.placement)} of {result.players}
+            {result.points > 0 && (
+              <>
+                {' · '}
+                <span className="whitespace-nowrap">
+                  +{result.points} {result.points === 1 ? 'pt' : 'pts'}
+                </span>
+              </>
+            )}
+          </p>
+          <Link href={`/l/${leagueSlug}/games/${result.gameUid}`} className="text-sm font-medium text-blue-700 underline">
+            See full results
+          </Link>
+        </>
+      ) : (
+        <p className="mt-1 text-gray-700">The results of this night are being corrected.</p>
+      )}
+      <FeedbackForm
+        token={token}
+        leagueName={view.leagueName}
+        saved={view.answer}
+        isOpen={view.isOpen}
+        tapped={isRating(tapped) ? tapped : null}
+      />
+    </Frame>
+  );
+}

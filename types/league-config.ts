@@ -107,6 +107,9 @@ export interface LeagueConfig {
   // Weekly email to the owners about what needs cleaning up (lib/services/cleanup-digest.ts)
   weeklyCleanupEmail: boolean;
 
+  // Email to every player when results are posted, with stars to rate the night (lib/services/result-emails.ts)
+  resultEmails: boolean;
+
   // Homepage & Navigation
   homepageTiles: HomepageTilesConfig;
 
@@ -143,6 +146,7 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
   },
   smsEnabled: false,
   weeklyCleanupEmail: false,
+  resultEmails: false,
   homepageTiles: {
     recentGames: true,
     activeGames: true,

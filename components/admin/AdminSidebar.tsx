@@ -28,6 +28,7 @@ import {
   Zap,
   BookOpen,
   Bot,
+  MessageSquareHeart,
 } from "lucide-react";
 
 interface AdminSidebarProps {
@@ -81,6 +82,7 @@ export default function AdminSidebar({
 
   const ownerItems: typeof adminItems = canManageRoles(role)
     ? [
+        { href: `${base}/feedback`, label: "Feedback", icon: MessageSquareHeart },
         {
           href: `${base}/scoring`,
           label: "Scoring",

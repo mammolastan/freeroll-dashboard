@@ -17,6 +17,11 @@ const withPWA = require("next-pwa")({
       handler: "NetworkOnly",
     },
     {
+      // Nor feedback pages: their address is a player's private link
+      urlPattern: /^https?:\/\/[^/]+\/l\/[^/]+\/feedback\//i,
+      handler: "NetworkOnly",
+    },
+    {
       // Cache JS/CSS with stale-while-revalidate
       urlPattern: /\/_next\/static\/.*/i,
       handler: "StaleWhileRevalidate",
@@ -150,6 +155,14 @@ const nextConfig = {
           { key: "X-Frame-Options", value: "DENY" },
           { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
           { key: "Referrer-Policy", value: "same-origin" },
+        ],
+      },
+      {
+        // Feedback pages: the address is a player's private link
+        source: "/l/:leagueSlug/feedback/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
         ],
       },
       {
