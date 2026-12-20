@@ -161,6 +161,14 @@ async function pair() {
     review(keep.uid, other.uid), review(dup.uid, other.uid), // other reviewed both: one dropped
     review(other.uid, dup.uid), // moves
   ] });
+  const answer = (tournament_draft_id: number, player_uid: string) => ({
+    league_id: 1, tournament_draft_id, player_uid, email_due_at: at('2024-04-02'), answer_until: at('2024-04-09'), rating: 4, answered_at: at('2024-04-03'),
+  });
+  await db.gameFeedback.createMany({ data: [
+    answer(g1.draftId, keep.uid),
+    answer(g1.draftId, dup.uid), // left from before a correction, and the kept player has one: dropped
+    answer(g2.draftId, dup.uid), // moves
+  ] });
   const feed = await db.tournament_feed_items.create({ data: { tournament_draft_id: g2.draftId, item_type: 'message', author_uid: dup.uid, author_name: 'Mike' } });
   const reaction = (user_uid: string, reaction_type: 'heart' | 'club') => ({ feed_item_id: String(feed.id), tournament_draft_id: g2.draftId, user_uid, reaction_type, count: 3 });
   await db.feed_item_reactions.createMany({ data: [reaction(keep.uid, 'heart'), reaction(dup.uid, 'heart'), reaction(dup.uid, 'club')] });
@@ -267,7 +275,7 @@ test('a merge moves everything, drops only clashes, and leaves nothing behind', 
 
   const now = await dump();
   const fewer = Object.fromEntries(Object.keys(before).map((t) => [t, before[t].length - now[t].length]).filter(([, n]) => n));
-  assert.deepEqual(fewer, { players_v2: 1, player_badges: 2, player_reviews: 3, feed_item_reactions: 1, password_resets: 1 });
+  assert.deepEqual(fewer, { players_v2: 1, player_badges: 2, player_reviews: 3, feed_item_reactions: 1, password_resets: 1, feedback_game: 1 });
   const sum = (d: Dump, table: string, column: string) => d[table].reduce((total, row) => total + Number(row[column] ?? 0), 0);
   for (const [table, column] of [['appearances', 'points'], ['game_trigger_awards', 'total_points'], ['bonus_points', 'points']])
     assert.equal(sum(now, table, column), sum(before, table, column), table);
@@ -295,6 +303,20 @@ test('merge then undo: every table is as before, row by row', async () => {
   // And the same two can be merged and separated again
   await undo((await merge(keep, dup)).mergeId);
   assert.deepEqual(await dump(), before);
+});
+
+test('whoever unsubscribed as either player stays unsubscribed', async () => {
+  const status = async (p: Person) => (await db.players_v2.findUniqueOrThrow({ where: { uid: p.uid } })).email_contact_status;
+  const set = (p: Person, email_contact_status: 'in' | 'out' | null) => db.players_v2.update({ where: { uid: p.uid }, data: { email_contact_status } });
+  for (const [kept, merged, after] of [[null, 'out', 'out'], ['in', 'out', 'out'], ['out', 'in', 'out'], [null, 'in', null]] as const) {
+    const { keep, dup } = await pair();
+    await set(keep, kept);
+    await set(dup, merged);
+    const { mergeId } = await merge(keep, dup);
+    assert.equal(await status(keep), after);
+    await undo(mergeId);
+    assert.deepEqual([await status(keep), await status(dup)], [kept, merged]);
+  }
 });
 
 test('undo after the kept player played on: the new game stays with them', async () => {

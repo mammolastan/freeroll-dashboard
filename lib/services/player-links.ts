@@ -40,6 +40,8 @@ export const PLAYER_LINKS: PlayerLink[] = [
   // Reviews
   { table: 'player_reviews', column: 'reviewed_uid', holds: 'uid', on: 'move' },
   { table: 'player_reviews', column: 'reviewer_uid', holds: 'uid', on: 'move' },
+  // Their own answers about a night; the status of its email changes by itself
+  { table: 'feedback_game', column: 'player_uid', holds: 'uid', on: 'move', background: true },
   // Tournaments
   { table: 'tournament_draft_players', column: 'player_uid', holds: 'uid', on: 'move', record: true },
   { table: 'tournament_draft_players', column: 'hitman_uid', holds: 'uid', on: 'move' },
@@ -121,6 +123,10 @@ export const LINK_TABLES: Record<string, { key: string; times: string[] }> = {
   bonus_points: { key: 'id', times: ['awarded_at'] },
   player_badges: { key: 'id', times: ['earned_at', 'expiration', 'CreatedAt'] },
   player_reviews: { key: 'id', times: ['created_at', 'updated_at'] },
+  feedback_game: {
+    key: 'id',
+    times: ['email_due_at', 'email_claimed_at', 'answer_until', 'answered_at', 'changed_at', 'created_at'],
+  },
   tournament_draft_players: {
     key: 'id',
     times: [

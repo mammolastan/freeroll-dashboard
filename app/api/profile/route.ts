@@ -28,6 +28,7 @@ export async function GET() {
         favorite_pro: true,
         phone_number: true,
         sms_opt_in: true,
+        email_contact_status: true,
         birthday: true,
         created: true,
       },
@@ -61,7 +62,7 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    const { nickname, favorite_hand, favorite_pro, phone_number, sms_opt_in, birthday } = await request.json();
+    const { nickname, favorite_hand, favorite_pro, phone_number, sms_opt_in, birthday, email_contact_status } = await request.json();
 
     // Validate nickname
     if (nickname !== null && nickname !== undefined) {
@@ -124,6 +125,10 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
+    if (email_contact_status !== undefined && email_contact_status !== "in" && email_contact_status !== "out") {
+      return NextResponse.json({ error: "Invalid email choice" }, { status: 400 });
+    }
+
     // Determine sms_opted_in_at: set on new opt-in, clear on opt-out
     const currentPlayer = sms_opt_in !== undefined
       ? await prisma.players_v2.findUnique({
@@ -152,6 +157,7 @@ export async function PATCH(request: NextRequest) {
         favorite_pro: favorite_pro?.trim() || null,
         birthday: birthday?.trim() || null,
         ...smsData,
+        email_contact_status, // left as it is when not sent
       },
       select: {
         id: true,

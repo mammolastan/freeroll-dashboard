@@ -373,33 +373,35 @@ model league_roles {
 }
 
 model players_v2 {
-  id                                     Int             @id @default(autoincrement())
-  uid                                    String          @unique(map: "uq_players_uid") @db.VarChar(50)
-  league_id                              Int             @default(1)
-  first_name                             String?         @db.VarChar(255)
-  last_name                              String?         @db.VarChar(255)
-  nickname                               String?         @db.VarChar(255)
-  email                                  String?         @db.VarChar(255)
-  email_verified_at                      DateTime?       @db.Timestamp(0)
-  last_login_at                          DateTime?       @db.Timestamp(0)
-  password_hash                          String?         @db.VarChar(255)
-  photo_url                              String?         @db.VarChar(500)
-  favorite_hand                          String?         @db.VarChar(100)
-  favorite_pro                           String?         @db.VarChar(100)
-  created                                DateTime        @default(now()) @db.Timestamp(0)
-  modified                               DateTime        @default(now()) @db.Timestamp(0)
-  isAdmin                                Boolean         @default(false)
-  phone_number                           String?         @db.VarChar(20)
-  sms_opt_in                             Boolean         @default(false)
-  sms_opted_in_at                        DateTime?       @db.Timestamp(0)
-  birthday                               String?         @db.VarChar(5)
+  id                                     Int                              @id @default(autoincrement())
+  uid                                    String                           @unique(map: "uq_players_uid") @db.VarChar(50)
+  league_id                              Int                              @default(1)
+  first_name                             String?                          @db.VarChar(255)
+  last_name                              String?                          @db.VarChar(255)
+  nickname                               String?                          @db.VarChar(255)
+  email                                  String?                          @db.VarChar(255)
+  email_verified_at                      DateTime?                        @db.Timestamp(0)
+  last_login_at                          DateTime?                        @db.Timestamp(0)
+  password_hash                          String?                          @db.VarChar(255)
+  photo_url                              String?                          @db.VarChar(500)
+  favorite_hand                          String?                          @db.VarChar(100)
+  favorite_pro                           String?                          @db.VarChar(100)
+  created                                DateTime                         @default(now()) @db.Timestamp(0)
+  modified                               DateTime                         @default(now()) @db.Timestamp(0)
+  isAdmin                                Boolean                          @default(false)
+  phone_number                           String?                          @db.VarChar(20)
+  sms_opt_in                             Boolean                          @default(false)
+  sms_opted_in_at                        DateTime?                        @db.Timestamp(0)
+  birthday                               String?                          @db.VarChar(5)
+  /// Optional emails only, never password resets. Empty: never chose, so gets them
+  email_contact_status                   players_v2_email_contact_status?
   appearances                            appearances[]
   bonus_points                           bonus_points[]
-  knockouts_knockouts_hitmanToplayers_v2 knockouts[]     @relation("knockouts_hitmanToplayers_v2")
-  knockouts_knockouts_victimToplayers_v2 knockouts[]     @relation("knockouts_victimToplayers_v2")
+  knockouts_knockouts_hitmanToplayers_v2 knockouts[]                      @relation("knockouts_hitmanToplayers_v2")
+  knockouts_knockouts_victimToplayers_v2 knockouts[]                      @relation("knockouts_victimToplayers_v2")
   password_resets                        PasswordReset[]
   PlayerBadge                            PlayerBadge[]
-  leagues                                leagues         @relation(fields: [league_id], references: [id], onUpdate: Restrict, map: "fk_players_league")
+  leagues                                leagues                          @relation(fields: [league_id], references: [id], onUpdate: Restrict, map: "fk_players_league")
 
   @@unique([email, league_id], map: "uq_players_email_league")
   @@index([league_id], map: "idx_players_league")
@@ -548,6 +550,11 @@ model push_subscriptions {
   preferences String?   @default("{\"announcements\":true,\"gameReminders\":true,\"results\":true}") @db.LongText
 
   @@index([player_uid, league_id], map: "idx_player_league")
+}
+
+enum players_v2_email_contact_status {
+  in
+  out
 }
 
 enum TournamentDraftStatus {
@@ -779,4 +786,34 @@ model McpCleanupEmail {
 
   @@unique([league_id, week, kind, player_uid], map: "uq_mcp_cleanup_emails_once")
   @@map("mcp_cleanup_emails")
+}
+
+/// One row per player per tournament: the result email and the player's answer.
+/// Tied to the draft, not the game: reopening a tournament deletes its game, and
+/// finalizing it again makes a new one. See prisma/sql/2026-12-19-result-feedback.sql
+model GameFeedback {
+  id                  Int       @id @default(autoincrement())
+  league_id           Int
+  tournament_draft_id Int
+  player_uid          String    @db.VarChar(50)
+  email_status        String    @default("queued") @db.VarChar(20)
+  email_attempts      Int       @default(0)
+  email_due_at        DateTime  @db.DateTime(0)
+  email_claimed_at    DateTime? @db.DateTime(0)
+  /// Part of what the link's signature covers, so it must never change
+  answer_until        DateTime  @db.DateTime(0)
+  rating              Int?      @db.TinyInt
+  /// Keys of FEEDBACK_TOPICS, separated by commas
+  tags                String?   @db.VarChar(200)
+  comment             String?   @db.VarChar(250)
+  contact_ok          Boolean   @default(false)
+  answered_at         DateTime? @db.DateTime(0)
+  changed_at          DateTime? @db.DateTime(0)
+  created_at          DateTime  @default(now()) @db.DateTime(0)
+
+  @@unique([tournament_draft_id, player_uid], name: "draft_player", map: "uq_feedback_game_once")
+  @@index([player_uid], map: "idx_feedback_game_player")
+  @@index([email_status, email_due_at], map: "idx_feedback_game_email")
+  @@index([league_id, answered_at], map: "idx_feedback_game_league")
+  @@map("feedback_game")
 }

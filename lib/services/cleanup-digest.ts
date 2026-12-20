@@ -1,7 +1,7 @@
 import type { McpCleanupRun, Prisma } from '@prisma/client';
 import { renderCleanupEmail } from '@/lib/cleanup-email';
 import { StoredFinding, toStoredFindings } from '@/lib/cleanup-findings';
-import { canSendAutomaticEmail, sendEmail, wasSurelyNotSent } from '@/lib/email';
+import { canSendAutomaticEmail, isEmailAddress, sendEmail, wasSurelyNotSent } from '@/lib/email';
 import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
 import { adminBase, adminPageLink } from '@/lib/mcp/admin-pages';
 import { getMcpLeague } from '@/lib/mcp/config';
@@ -240,10 +240,6 @@ async function renderFor(league: League, findings: StoredFinding[], isTest = fal
   });
 }
 
-/** One plain address. Anything else could reach several people or none. */
-const isAddress = (text: string | null | undefined): text is string =>
-  !!text && text.length <= 254 && /^[^\s@,;<>"()]+@[^\s@,;<>"()]+\.[^\s@,;<>"()]+$/.test(text);
-
 /** The league's owners who have an email address, each address once. */
 async function ownersWithEmail(leagueId: number) {
   const roles = await prisma.league_roles.findMany({
@@ -259,7 +255,7 @@ async function ownersWithEmail(leagueId: number) {
   const seen = new Set<string>();
   return players.flatMap(({ uid, email }) => {
     const address = email?.trim();
-    if (!isAddress(address) || seen.has(address.toLowerCase())) return [];
+    if (!isEmailAddress(address) || seen.has(address.toLowerCase())) return [];
     seen.add(address.toLowerCase());
     return [{ uid, email: address }];
   });
@@ -300,7 +296,7 @@ export async function sendTestDigest(leagueId: number, ownerUid: string, clock: 
     getLeagueConfig(leagueId),
   ]);
   const address = owner?.email?.trim();
-  if (!isAddress(address)) throw new ServiceError('Your account has no email address to send it to.');
+  if (!isEmailAddress(address)) throw new ServiceError('Your account has no email address to send it to.');
 
   const { week } = leagueWeek(clock(), config.timezone);
   const key: EmailKey = { league_id: leagueId, week, kind: 'test', player_uid: ownerUid };

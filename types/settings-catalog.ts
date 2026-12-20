@@ -29,6 +29,7 @@ export const SETTING_AREAS = {
   homepage: 'Which pages appear on the homepage and in the menu',
   tv_screen: 'The big screen shown during a game',
   sms: 'Text messages to players',
+  player_emails: 'Emails the site sends to players',
   housekeeping: 'The weekly check for league data that needs cleaning up',
 } as const;
 
@@ -55,6 +56,7 @@ export const ADMIN_PAGES = {
   'tournament-entry': 'Tournament Entry',
   members: 'Members',
   trends: 'Trends',
+  feedback: 'Feedback',
   help: 'Help & Training',
 } as const;
 
@@ -317,6 +319,17 @@ export const leagueConfigSchema = z.object({
     affects:
       'Only the owners who have an email address on their account; admins and players get nothing. It starts on the next Monday. The weekly check itself runs either way, and the admin dashboard shows what it found. An owner can send themselves one test email a week from the Identity page.',
     risk: 'low',
+    adminPage: 'settings',
+  }),
+  resultEmails: working(z.boolean(), {
+    area: 'player_emails',
+    label: 'Result emails',
+    whatItDoes:
+      'Emails every player of a game about 15 minutes after its tournament is finalized: their place and points, a link to the results, and five stars to rate the night. A star opens a page where they can add what was good or bad, a comment, and whether the league may contact them. No login needed. Owners read the answers on the Feedback page.',
+    whenToUseIt: 'When the league wants players to see their result right away and wants to hear how the nights are going.',
+    affects:
+      'Only players with an email address on their account who did not unsubscribe. Someone who is also checked in to another active game gets no email for this one, but when that other game is finalized, so people who play two games in a night usually get one email. Games finalized more than 3 days after their date send nothing. Players see that their name and answers are shown to the owners. It starts with the next tournament that is finalized.',
+    risk: 'medium',
     adminPage: 'settings',
   }),
   homepageTiles: z.object({

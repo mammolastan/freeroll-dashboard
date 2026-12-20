@@ -21,7 +21,7 @@ export interface CleanupEmail {
   isTest?: boolean;
 }
 
-const escapeHtml = (text: string) =>
+export const escapeHtml = (text: string) =>
   text
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -31,7 +31,7 @@ const escapeHtml = (text: string) =>
 
 /** On one line: a name must not add lines to the email or its subject. */
 // eslint-disable-next-line no-control-regex
-const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
+export const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
 
 export function renderCleanupEmail({ findings, dashboardUrl, settingsPage, pageOf, hasAssistant, isTest, ...rest }: CleanupEmail) {
   const league = oneLine(rest.leagueName);

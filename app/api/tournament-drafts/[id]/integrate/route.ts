@@ -10,6 +10,7 @@ import { logError } from "@/lib/error-logger";
 import { getPointsForPlacement } from "@/lib/scoring";
 import { DEFAULT_SCORING_SYSTEM, ScoringSystemConfig, LeagueConfig } from "@/types/league-config";
 import { requireDraftAdmin } from "@/lib/auth-utils";
+import { queueResultEmails } from "@/lib/services/result-emails";
 
 interface DraftTournament {
   id: number;
@@ -609,6 +610,8 @@ export async function POST(
       console.error("Rankings cache invalidation failed:", cacheError);
       // Don't throw - allow main operation to succeed
     }
+
+    await queueResultEmails(draftId);
 
     // Remove internal audit data before returning response
     const { _auditData, _cacheData, ...responseData } = result;

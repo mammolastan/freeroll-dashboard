@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { logAuditEvent, getClientIP, getAuditSession, getActorFromSession, withActorMetadata } from "@/lib/auditlog";
 import { requireDraftAdmin } from "@/lib/auth-utils";
+import { cancelResultEmails } from "@/lib/services/result-emails";
 
 interface DraftTournament {
   id: number;
@@ -230,6 +231,8 @@ export async function POST(
     });
 
     console.log("Tournament revert completed successfully:", result);
+
+    await cancelResultEmails(draftId);
 
     // Audit logging - run after transaction succeeds
     const session = await getAuditSession();

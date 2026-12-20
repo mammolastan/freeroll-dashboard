@@ -13,7 +13,7 @@ export default function PrivacyPolicyPage() {
         <h1 className="text-3xl md:text-4xl font-bold text-white mb-2">
           Privacy Policy
         </h1>
-        <p className="text-slate-400 mb-10">Last updated: July 5, 2026</p>
+        <p className="text-slate-400 mb-10">Last updated: December 19, 2026</p>
 
         <div className="bg-slate-800 rounded-lg p-6 md:p-8 border border-slate-700 space-y-8">
           <p className="text-slate-300 leading-relaxed">
@@ -55,6 +55,22 @@ export default function PrivacyPolicyPage() {
                 freerollatlantapoker@gmail.com
               </a>
               .
+            </p>
+          </section>
+
+          <section>
+            <h2 className="text-lg font-semibold text-cyan-400 mb-2">
+              Feedback About Game Nights
+            </h2>
+            <p className="text-slate-300 leading-relaxed">
+              If you rate a game night, we store your rating, your comment and
+              whether the league may contact you about it. They are shown with
+              your name to the owners of that league, not to other players.
+            </p>
+            <p className="text-slate-300 leading-relaxed mt-3">
+              Your league may email you your result after you play. Every such
+              email has an unsubscribe link, and you can change your choice in
+              your profile.
             </p>
           </section>
 
