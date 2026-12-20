@@ -35,9 +35,11 @@ const USED_FOR: Record<AdminPage, string> = {
   help: 'the how-to guides',
 };
 
-/** Every page with its full address for this league. */
-export const allAdminPages = (league: McpLeague) =>
-  (Object.keys(ADMIN_PAGES) as AdminPage[]).map((page) => ({ ...adminPageLink(league, page), usedFor: USED_FOR[page] }));
+/** These pages with their full address for this league and what each is for. */
+export const describeAdminPages = (league: McpLeague, pages: AdminPage[]) =>
+  pages.map((page) => ({ ...adminPageLink(league, page), usedFor: USED_FOR[page] }));
+
+export const allAdminPages = (league: McpLeague) => describeAdminPages(league, Object.keys(ADMIN_PAGES) as AdminPage[]);
 
 /** The same as a list, for the server instructions. */
 export const adminPageList = (league: McpLeague) =>
