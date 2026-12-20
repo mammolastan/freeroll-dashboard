@@ -25,6 +25,7 @@ export const DEFAULT_LEAGUE_CONFIG = {
   smsEnabled: false,
   weeklyCleanupEmail: false,
   resultEmails: false,
+  resultEmailTestFor: null,
   homepageTiles: {
     recentGames: true,
     activeGames: true,

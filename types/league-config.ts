@@ -109,6 +109,8 @@ export interface LeagueConfig {
 
   // Email to every player when results are posted, with stars to rate the night (lib/services/result-emails.ts)
   resultEmails: boolean;
+  // Trial while resultEmails is off: the owner (players_v2.uid) who gets one test email per game
+  resultEmailTestFor: string | null;
 
   // Homepage & Navigation
   homepageTiles: HomepageTilesConfig;
@@ -147,6 +149,7 @@ export const DEFAULT_LEAGUE_CONFIG: LeagueConfig = {
   smsEnabled: false,
   weeklyCleanupEmail: false,
   resultEmails: false,
+  resultEmailTestFor: null,
   homepageTiles: {
     recentGames: true,
     activeGames: true,

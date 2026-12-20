@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { isRating } from '@/lib/feedback-topics';
-import { longDate, ordinal } from '@/lib/result-email';
+import { gameLine, ordinal } from '@/lib/result-email';
 import { ServiceError } from '@/lib/services/errors';
 import { FeedbackView, getFeedback } from '@/lib/services/game-feedback';
 import { FeedbackForm } from './FeedbackForm';
@@ -36,9 +36,10 @@ export default async function FeedbackPage({ params, searchParams }: PageProps) 
   const { result } = view;
   return (
     <Frame>
-      <p className="text-sm text-gray-600">
-        {view.night} · {longDate(view.date)}
-      </p>
+      {view.isTest && (
+        <p className="mb-4 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">Test: what you answer here is not counted.</p>
+      )}
+      <p className="text-sm text-gray-600">{gameLine(view)}</p>
       {result ? (
         <>
           <p className="mt-1 text-lg font-semibold text-gray-900">

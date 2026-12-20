@@ -65,8 +65,9 @@ beforeEach(async () => {
   await turn(true);
 });
 
-const turn = (resultEmails: unknown) =>
-  db.leagues.update({ where: { id: 1 }, data: { league_settings: JSON.stringify({ timezone: 'America/New_York', resultEmails }) } });
+/** Badges are off because the rankings page looks them up with a MySQL date function. */
+const turn = (resultEmails: unknown, resultEmailTestFor: string | null = null) =>
+  db.leagues.update({ where: { id: 1 }, data: { league_settings: JSON.stringify({ timezone: 'America/New_York', badgesEnabled: false, resultEmails, resultEmailTestFor }) } });
 const person = (uid: string, fields: object = {}) =>
   db.players_v2.create({ data: { uid, league_id: 1, first_name: uid, email: `${uid}@players.test`, ...fields } });
 /** A game in progress with these players checked in. */
@@ -147,6 +148,102 @@ test('15 minutes after finalizing, everyone with an address who did not unsubscr
   assert.equal(await choice(), 'in');
   const forged = await fetch(button.replace(/-[\w-]{43}\//, `-${'A'.repeat(43)}/`), { method: 'POST' });
   assert.deepEqual([forged.status, await choice()], [404, 'in']);
+});
+
+test('a game with a title also names its venue, in the email and on the rating page', async () => {
+  await person('ann');
+  await finalize(await play(['ann'], '2026-12-18', { title: 'Friday Deepstack' }), EVENING);
+  await send(15);
+  const line = 'Friday Deepstack · Friday, December 18 · Aces Hall';
+  assert.ok(emails[0].text.includes(line) && emails[0].html.includes(line));
+  const page = await fetch(/http\S+\/feedback\/[\w.-]+\//.exec(emails[0].text)![0]);
+  assert.ok((await page.text()).includes(line));
+});
+
+test('the ranking in the season, with the new points, as the rankings page has it', async () => {
+  for (const uid of ['ann', 'bob', 'cat']) await person(uid);
+  const period = (id: number, name: string, period_type: string, is_active = true) =>
+    db.competition_periods.create({ data: { id, league_id: 1, name, period_type, is_active, start_date: new Date('2026-10-01'), end_date: new Date('2026-12-31') } });
+  await period(1, 'December 2026', 'monthly');
+  await period(2, 'Q4 <2026>', 'quarterly');
+  await period(3, 'Hidden', 'season', false);
+  const counted = async (uids: string[], date: string, periods: number[]) => {
+    const id = await play(uids, date);
+    await finalize(id, EVENING);
+    const game = await db.games.findFirstOrThrow({ where: { tournament_draft_id: id } });
+    await db.game_periods.createMany({ data: periods.map((period_id) => ({ game_id: game.id, period_id })) });
+  };
+  await counted(['bob', 'cat'], '2026-12-01', [2]); // too old for an email: bob 10, cat 9
+  await counted(['ann', 'cat'], '2026-12-18', [1, 2, 3]); // ann 10, cat 9
+  await send(15);
+  const cat = emails.find((e) => e.to.startsWith('cat'))!;
+  assert.ok(cat.text.includes('Your Q4 <2026> ranking, with these points: 1st of 3 · 18 pts in all'));
+  assert.ok(cat.html.includes('Your Q4 &lt;2026&gt; ranking') && cat.html.includes('1st of 3 · 18 pts'));
+  const url = /http\S+\/rankings\/\S+/.exec(cat.text)![0];
+  assert.ok(url.endsWith('/l/aces/rankings/quarterly/?period_id=2'));
+  const page = await fetch(url, { redirect: 'manual' });
+  assert.equal(page.status, 200, log.slice(-1500));
+
+  // A game that counts in no season, or only in a month
+  emails = [];
+  await db.gameFeedback.deleteMany();
+  await counted(['ann'], '2026-12-18', [1]);
+  await send(15);
+  assert.ok(emails.length === 1 && !/ranking/.test(emails[0].text + emails[0].html));
+});
+
+test('trial: one email per game, only to the owner, about the player in 4th place', async () => {
+  const uids = ['one', 'two', 'three', 'four', 'five'];
+  for (const uid of [...uids, 'boss']) await person(uid);
+  await person('helper');
+  await db.league_roles.createMany({ data: [{ league_id: 1, player_uid: 'boss', role: 'owner' }, { league_id: 1, player_uid: 'helper', role: 'admin' }] });
+  await turn(false, 'boss');
+  const game = await play(uids);
+  await play(['four', 'boss']); // the two-games rule is not for tests
+  await finalize(game, EVENING);
+  await finalize(await play(['one', 'two']), EVENING); // fewer than 4: the last one
+  await send(14);
+  assert.equal(emails.length, 0);
+  await send(15);
+  await send(30);
+  assert.deepEqual(sentTo(), ['boss', 'boss']);
+  assert.equal(emails[0].subject, '[Test] Aces & <Kings>: you finished 4th of 5 · +7 pts');
+  assert.match(emails[0].text, /^Test: this is the email four would get[^]*four, you finished 4th of 5/);
+  assert.match(emails[1].text, /two, you finished 2nd of 2/);
+
+  // The owner can try the links: nothing is counted, and no player is unsubscribed
+  const link = /http\S+\/feedback\/([\w.-]+)\//.exec(emails[0].text)!;
+  assert.ok((await (await fetch(link[0])).text()).includes('is not counted'));
+  const answered = await fetch(`${ON}/api/feedback/${link[1]}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"rating":1}' });
+  assert.equal(answered.status, 200);
+  const { getFeedbackReport } = await import('../../lib/services/feedback-report');
+  const { total, emailed } = await getFeedbackReport(1, at(60));
+  assert.deepEqual([total.answers, emailed], [0, 0]);
+  await fetch(`${ON}/api/feedback/${link[1]}/unsubscribe/`, { method: 'POST' });
+  assert.deepEqual((await db.players_v2.findMany({ where: { email_contact_status: 'out' } })).map((p) => p.uid), ['boss']);
+  await db.players_v2.updateMany({ data: { email_contact_status: null } });
+
+  // Reopened and posted again: no second one
+  await reopen(game);
+  await finalize(game, at(60));
+  await send(75);
+  assert.equal(emails.length, 2);
+
+  // Not for someone who is no owner, and stopped before it leaves
+  emails = [];
+  await turn(false, 'helper');
+  await finalize(await play(uids), EVENING);
+  await turn(false, 'boss');
+  await finalize(await play(uids), EVENING);
+  await turn(false);
+  await send(15);
+  assert.equal(emails.length, 0);
+
+  // Players get theirs: no test any more
+  await turn(true, 'boss');
+  await finalize(await play(['one']), EVENING);
+  await send(15);
+  assert.deepEqual(sentTo(), ['one']);
 });
 
 test('two games in a night: one email, for the game that ends last', async () => {

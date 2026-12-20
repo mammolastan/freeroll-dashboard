@@ -111,8 +111,11 @@ export default function GamePage({ params }: { params: Promise<{ game_uid: strin
 
             <div className="mb-8">
                 <h1 className="text-3xl font-bold mb-2">{gameDetails.game_title || gameDetails.venue}</h1>
+                {gameDetails.game_title && gameDetails.game_title !== gameDetails.venue && (
+                    <p className="text-lg opacity-90 mb-1">{gameDetails.venue}</p>
+                )}
                 <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-gray-600">
+                    <span className="opacity-75">
                         {formatGameDate(gameDetails.date)}
                     </span>
                     {gameDetails.periods?.map((period) => (

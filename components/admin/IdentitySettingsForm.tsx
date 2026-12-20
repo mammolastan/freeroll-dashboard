@@ -18,9 +18,11 @@ interface Props {
   leagueSlug: string;
   initialConfig: LeagueConfig;
   initialLeagueName: string;
+  /** The signed-in player if they own the league. */
+  ownerUid: string | null;
 }
 
-export default function IdentitySettingsForm({ leagueSlug, initialConfig, initialLeagueName }: Props) {
+export default function IdentitySettingsForm({ leagueSlug, initialConfig, initialLeagueName, ownerUid }: Props) {
   const [form, setForm] = useState({
     leagueName:     initialLeagueName,
     timezone:       initialConfig.timezone,
@@ -30,6 +32,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
     pwaLogoUrl:         initialConfig.pwa.logoUrl ?? '',
     weeklyCleanupEmail: initialConfig.weeklyCleanupEmail === true,
     resultEmails: initialConfig.resultEmails === true,
+    resultEmailTest: ownerUid !== null && initialConfig.resultEmailTestFor === ownerUid,
   });
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -47,6 +50,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
 
   const [savedCleanupEmail, setSavedCleanupEmail] = useState(form.weeklyCleanupEmail);
   const [savedResultEmails, setSavedResultEmails] = useState(form.resultEmails);
+  const [savedResultTest, setSavedResultTest] = useState(form.resultEmailTest);
   const [testBusy, setTestBusy] = useState(false);
   const [testResult, setTestResult] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -65,6 +69,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
         // Only if changed here: the assistant can change it too, and this page may be an old copy
         ...(form.weeklyCleanupEmail !== savedCleanupEmail && { weeklyCleanupEmail: form.weeklyCleanupEmail }),
         ...(form.resultEmails !== savedResultEmails && { resultEmails: form.resultEmails }),
+        ...(form.resultEmailTest !== savedResultTest && { resultEmailTestFor: form.resultEmailTest ? ownerUid : null }),
         pwa: {
           shortName:       form.pwaShortName || '',
           themeColor:      form.pwaThemeColor || '#06b6d4',
@@ -82,6 +87,7 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
       if (!res.ok) throw new Error('Save failed');
       setSavedCleanupEmail(form.weeklyCleanupEmail);
       setSavedResultEmails(form.resultEmails);
+      setSavedResultTest(form.resultEmailTest);
       setSaved(true);
     } catch (e) {
       setError('Failed to save. Please try again.');
@@ -330,6 +336,35 @@ export default function IdentitySettingsForm({ leagueSlug, initialConfig, initia
           />
         </button>
       </div>
+
+      {/* Trial of the result emails, only for the owner who turns it on */}
+      {ownerUid && !form.resultEmails && (
+        <div className="flex items-center justify-between gap-4">
+          <div>
+            <p id="result-test-label" className="text-sm text-white/60">Send me a test result email for each game</p>
+            <p className="text-xs text-white/30 mt-1">
+              While the emails to players are off: one email per finalized game, only to you, showing what the
+              player in 4th place would get. If another owner has this on, it moves to you.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={form.resultEmailTest}
+            aria-labelledby="result-test-label"
+            onClick={() => handleChange('resultEmailTest', !form.resultEmailTest)}
+            className={`relative shrink-0 w-10 h-6 rounded-full transition-colors outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+              form.resultEmailTest ? 'bg-cyan-600' : 'bg-white/20'
+            }`}
+          >
+            <span
+              className={`absolute top-1 left-1 w-4 h-4 bg-white rounded-full transition-transform ${
+                form.resultEmailTest ? 'translate-x-4' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+      )}
 
       {/* Weekly cleanup email */}
       <div className="pt-4 border-t border-white/10">
