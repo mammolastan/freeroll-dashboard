@@ -8,6 +8,7 @@ import { prisma } from "@/lib/prisma";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { requireGameAdmin } from "@/lib/auth-utils";
+import { checkBadgesOfGame } from "@/lib/services/badge-checks";
 
 export async function PUT(
   request: NextRequest,
@@ -88,6 +89,8 @@ export async function PUT(
         players_v2: true,
       }
     });
+
+    await checkBadgesOfGame(gameId);
 
     // Return in a format compatible with the old response
     return NextResponse.json({

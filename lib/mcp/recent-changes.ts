@@ -192,7 +192,7 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
     people.map((p) => [p.uid, [p.first_name, p.last_name].filter(Boolean).join(' ') || 'a player without a name'])
   );
   // Players who were merged into another one since: their row is gone, their name is in the merge
-  const gone = uids.filter((uid) => !names.has(uid));
+  const gone = uids.filter((uid) => uid && !names.has(uid));
   const mergeIds = changes.filter((c) => c.kind === PLAYER_MERGE_KIND && c.after !== null).map((c) => c.target);
   const merges = await prisma.mcpPlayerMerge.findMany({
     where: { league_id: league.id, OR: [{ merged_uid: { in: gone } }, { id: { in: mergeIds } }] },
@@ -226,8 +226,13 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
     changes: changes.map((change) => ({
       when: change.at.toISOString(),
       changeId: change.changeId,
-      who: playerName(change.playerUid),
-      where: change.source === 'assistant' ? `through ${change.clientName ?? 'an assistant'}` : 'on the admin pages',
+      who: change.source === 'automatic' ? 'nobody, the site did it' : playerName(change.playerUid),
+      where:
+        change.source === 'assistant'
+          ? `through ${change.clientName ?? 'an assistant'}`
+          : change.source === 'automatic'
+            ? 'automatically, from the badge rules'
+            : 'on the admin pages',
       ...describe(change, scheduleNames, playerName),
       ...undoOf(change),
     })),

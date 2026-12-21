@@ -10,6 +10,14 @@
 export async function refreshTag(tag: string): Promise<void> {
   const { revalidateTag } = await import("next/cache");
   revalidateTag(tag);
+  await refreshTagInBackground(tag);
+}
+
+/**
+ * The same for work that no request is waiting for, such as a daily check, where
+ * revalidateTag throws. This time is what Next compares cached pages with.
+ */
+export async function refreshTagInBackground(tag: string): Promise<void> {
   const { tagsManifest } = await import("next/dist/server/lib/incremental-cache/tags-manifest.external.js");
   tagsManifest.set(tag, Date.now());
 }

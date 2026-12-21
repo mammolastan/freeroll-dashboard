@@ -37,6 +37,8 @@ export const PLAYER_LINKS: PlayerLink[] = [
   { table: 'game_trigger_awards', column: 'player_uid', holds: 'uid', on: 'move', record: true },
   { table: 'bonus_points', column: 'player_uid', holds: 'uid', on: 'move', record: true },
   { table: 'player_badges', column: 'player_uid', holds: 'uid', on: 'move', record: true },
+  // Which badges were automatic. Not part of the record: the checks keep it up to date
+  { table: 'badge_auto_awards', column: 'player_uid', holds: 'uid', on: 'move', background: true },
   // Reviews
   { table: 'player_reviews', column: 'reviewed_uid', holds: 'uid', on: 'move' },
   { table: 'player_reviews', column: 'reviewer_uid', holds: 'uid', on: 'move' },
@@ -122,6 +124,7 @@ export const LINK_TABLES: Record<string, { key: string; times: string[] }> = {
   game_trigger_awards: { key: 'id', times: ['awarded_at'] },
   bonus_points: { key: 'id', times: ['awarded_at'] },
   player_badges: { key: 'id', times: ['earned_at', 'expiration', 'CreatedAt'] },
+  badge_auto_awards: { key: 'id', times: ['created_at'] },
   player_reviews: { key: 'id', times: ['created_at', 'updated_at'] },
   feedback_game: {
     key: 'id',

@@ -28,6 +28,7 @@ const PLAIN_OWN = 110;
 const PLAIN_OWN_OFF = 111;
 const CUSTOM_COPY = 120;
 const OFF_COPY = 130;
+const WINNER = '6e06f659-5e90-11f0-a3ab-5254008c1d2e';
 
 let db, dir, password, server;
 let serverLog = '';
@@ -131,6 +132,10 @@ before(async () => {
     ],
   });
 
+  await db.badge.create({
+    data: { badge_id: WINNER, short_description: 'Winner', criteria: '1+ tournaments won.', rarity: 1, league: 0 },
+  });
+
   server = spawn(
     process.execPath,
     ['--import', path.join(root, 'tests/mcp/preload.mjs'), 'dist/server.mjs'],
@@ -218,4 +223,39 @@ test('points are stored when the game is finalized', async () => {
     { player_uid: 'plain-1', trigger_type_id: PLAIN_OWN, quantity: 1, total_points: 30 },
     { player_uid: 'custom-1', trigger_type_id: CUSTOM_COPY, quantity: 1, total_points: 70 },
   ]);
+});
+
+/** Badges are checked after the answer, so wait for them. */
+const winners = async (expected) => {
+  let uids;
+  for (let i = 0; i < 100; i++) {
+    uids = (await db.playerBadge.findMany({ orderBy: { player_uid: 'asc' } })).map((b) => b.player_uid);
+    if (JSON.stringify(uids) === JSON.stringify(expected)) break;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  assert.deepEqual(uids, expected, serverLog);
+};
+
+test('finalizing a game awards its badges; correcting and undoing it takes them back', async () => {
+  await winners(['custom-1', 'off-1', 'plain-1']);
+
+  const { uid } = await db.games.findFirstOrThrow({ where: { league_id: LEAGUES.custom } });
+  const [one, two] = await db.players_v2.findMany({ where: { league_id: LEAGUES.custom }, orderBy: { uid: 'asc' } });
+  const corrected = await api('custom', `/api/games/${uid}/placements/`, 'PUT', {
+    playerOrder: [{ playerId: two.id }, { playerId: one.id }],
+  });
+  assert.equal(corrected.status, 200, JSON.stringify(corrected.body));
+  await winners(['custom-2', 'off-1', 'plain-1']);
+
+  // With an earlier game, undoing this one doesn't delete the players
+  const earlier = await db.games.create({
+    data: { uid: 'earlier', league_id: LEAGUES.off, venue_id: LEAGUES.off, date: new Date('2029-12-01') },
+  });
+  for (const [i, player] of (await db.players_v2.findMany({ where: { league_id: LEAGUES.off }, orderBy: { uid: 'asc' } })).entries()) {
+    await db.appearances.create({ data: { game_id: earlier.id, player_id: player.id, placement: i + 2, points: 1, player_score: 1 } });
+  }
+  const undone = await api('off', `/api/tournament-drafts/${LEAGUES.off}/revert/`, 'POST');
+  assert.equal(undone.status, 200, JSON.stringify(undone.body));
+  await winners(['custom-2', 'plain-1']);
+  assert.equal(await db.appErrorLog.count({ where: { feature: 'automatic-badges' } }), 0);
 });

@@ -398,7 +398,16 @@ async function planMerge(db: Db, leagueId: number, keepUid: string, mergeUid: st
   const keptFeedback = new Set(feedback.filter((f) => f.player_uid === keep.uid).map((f) => f.tournament_draft_id));
   const doubleFeedback = feedback.filter((f) => f.player_uid === merge.uid && keptFeedback.has(f.tournament_draft_id));
 
+  const autoAwards = await db.badgeAutoAward.findMany({
+    where: { player_uid: { in: uids } },
+    select: { id: true, player_uid: true, badge_id: true, award_key: true },
+  });
+  const autoKey = (a: (typeof autoAwards)[number]) => `${a.badge_id}|${a.award_key}`;
+  const keptAuto = new Set(autoAwards.filter((a) => a.player_uid === keep.uid).map(autoKey));
+  const doubleAuto = autoAwards.filter((a) => a.player_uid === merge.uid && keptAuto.has(autoKey(a)));
+
   const drops: Record<string, Key[]> = {
+    badge_auto_awards: doubleAuto.map((a) => a.id),
     feedback_game: doubleFeedback.map((f) => f.id),
     player_badges: droppedBadges.map((b) => b.id),
     player_reviews: [...selfReviews, ...doubleReviews].map((r) => r.id),

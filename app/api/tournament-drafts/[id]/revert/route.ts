@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { logAuditEvent, getClientIP, getAuditSession, getActorFromSession, withActorMetadata } from "@/lib/auditlog";
 import { requireDraftAdmin } from "@/lib/auth-utils";
 import { cancelResultEmails } from "@/lib/services/result-emails";
+import { checkBadgesSoon } from "@/lib/services/badge-checks";
 
 interface DraftTournament {
   id: number;
@@ -224,6 +225,7 @@ export async function POST(
         },
         // Additional data for audit logging
         _auditData: {
+          leagueId: game.league_id,
           integratedEntries,
           newPlayersRemoved: newPlayersToRemove,
         },
@@ -233,6 +235,7 @@ export async function POST(
     console.log("Tournament revert completed successfully:", result);
 
     await cancelResultEmails(draftId);
+    checkBadgesSoon(result._auditData.leagueId, result._auditData.integratedEntries.map((entry) => entry.uid));
 
     // Audit logging - run after transaction succeeds
     const session = await getAuditSession();

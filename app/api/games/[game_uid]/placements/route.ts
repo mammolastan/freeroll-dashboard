@@ -8,6 +8,7 @@ import { getPointsForPlacement } from "@/lib/scoring";
 import { DEFAULT_SCORING_SYSTEM, ScoringSystemConfig, LeagueConfig } from "@/types/league-config";
 import { revalidateRankingsCache } from "@/lib/rankings-cache";
 import { requireGameAdmin } from "@/lib/auth-utils";
+import { checkBadgesOfGame } from "@/lib/services/badge-checks";
 
 interface PlacementUpdate {
   playerId: number; // This is players_v2.id
@@ -124,6 +125,8 @@ export async function PUT(
       totalPoints: (a.points || 0) + bonusPoints,
       playerScore: a.player_score,
     }));
+
+    await checkBadgesOfGame(game.id);
 
     // Invalidate all rankings cache for this league (simpler approach for admin edits)
     try {
