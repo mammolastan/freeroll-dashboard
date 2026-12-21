@@ -43,7 +43,10 @@ export default async function FeedbackPage({ params, searchParams }: PageProps) 
       {result ? (
         <>
           <p className="mt-1 text-lg font-semibold text-[#f1f5f9]">
-            {view.playerName ? `${view.playerName}, you` : 'You'} finished <span className="text-[#818cf8]">{ordinal(result.placement)}</span> of {result.players}
+            {view.playerName ? `${view.playerName}, you` : 'You'} finished{' '}
+            <span className="whitespace-nowrap">
+              <span className="text-[#818cf8]">{ordinal(result.placement)}</span> of {result.players}
+            </span>
             {result.points > 0 && (
               <>
                 {' · '}

@@ -87,7 +87,7 @@ export function renderResultEmail(email: ResultEmail) {
     align: 'center',
     testNote: email.isTest ? testNote : null,
     body: `${muteLine(game, '0')}
-    <h1 style="margin: 4px 0 0; font-size: 26px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;">${e(name ? `${name}, you` : 'You')} finished ${strong(e(ordinal(result.placement)))} of ${result.players}</h1>${
+    <h1 style="margin: 4px 0 0; font-size: 26px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;">${e(name ? `${name}, you` : 'You')} finished <span style="white-space: nowrap;">${strong(e(ordinal(result.placement)))} of ${result.players}</span></h1>${
       result.points > 0 ? `\n    <p style="margin: 6px 0 0; color: ${indigo}; font-size: 16px; font-weight: 700;">+${result.points} ${result.points === 1 ? 'pt' : 'pts'}</p>` : ''
     }${breakdown ? `\n    ${muteLine(breakdown, '2px 0 0', 13)}` : ''}
     <p style="margin: 24px 0 0;">${button('See full results', resultsUrl)}</p>${
