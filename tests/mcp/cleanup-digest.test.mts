@@ -201,7 +201,7 @@ test('the email: medium first, counts and links, escaped, and no player names', 
   const odd = render({
     leagueName: 'A\r\nBcc: x@y.test\u0007 "><script>', findings: [], dashboardUrl: 'https://s.test/a/', settingsPage: { name: 'Identity', url: 'https://s.test/a/settings/' }, pageOf: () => ({ name: '', url: '' }), hasAssistant: false, isTest: true,
   });
-  assert.equal(odd.subject, 'Test: A Bcc: x@y.test "><script>: nothing to clean up');
+  assert.equal(odd.subject, '[Test] A Bcc: x@y.test "><script>: nothing to clean up');
   assert.ok(!odd.html.includes('<script') && !odd.text.includes('\nBcc'));
 });
 
@@ -405,7 +405,7 @@ test('a test email goes only to the owner who asks, once a week, also when the w
   const ask = (uid = 'u-owner', league = 1, now = monday('15:00')) => digest.sendTestDigest(league, uid, () => now);
   await Promise.allSettled([ask(), ask(), ask()]);
   assert.deepEqual(sentTo(), ['olive@aces.test']);
-  assert.match(emails[0].subject, /^Test: /);
+  assert.match(emails[0].subject, /^\[Test\] /);
   assert.match(emails[0].text, /^This is the test email you asked for\. It was sent only to you\./);
   await assert.rejects(ask(), /already sent yourself a test this week/);
   await assert.rejects(ask('u-owner4'), /no email address/);

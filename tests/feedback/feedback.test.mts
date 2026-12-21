@@ -119,7 +119,7 @@ test('7 days to answer, then 48 hours to change it', async () => {
 
 test('the result shown is the current one, also after a tournament is reopened and posted again', async () => {
   const { row, game, token } = await night();
-  assert.deepEqual((await service.getFeedback('aces', token)).result, { gameUid: game.uid, placement: 4, players: 12, points: 12 });
+  assert.deepEqual((await service.getFeedback('aces', token)).result, { gameUid: game.uid, placement: 4, players: 12, points: 12, placementPoints: 5, bonusPoints: 7 });
   await fails(service.getFeedback('kings', token), 404);
   await db.game_trigger_awards.deleteMany({ where: { game_id: game.id } });
   await db.appearances.deleteMany({ where: { game_id: game.id } });

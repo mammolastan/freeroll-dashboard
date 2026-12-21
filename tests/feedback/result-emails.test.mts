@@ -178,7 +178,7 @@ test('the ranking in the season, with the new points, as the rankings page has i
   await send(15);
   const cat = emails.find((e) => e.to.startsWith('cat'))!;
   assert.ok(cat.text.includes('Your Q4 <2026> ranking, with these points: 1st of 3 · 18 pts in all'));
-  assert.ok(cat.html.includes('Your Q4 &lt;2026&gt; ranking') && cat.html.includes('1st of 3 · 18 pts'));
+  assert.ok(cat.html.includes('Your Q4 &lt;2026&gt; ranking') && cat.html.includes('1st of 3 · <span style="color: #818cf8;">18 pts</span>'));
   const url = /http\S+\/rankings\/\S+/.exec(cat.text)![0];
   assert.ok(url.endsWith('/l/aces/rankings/quarterly/?period_id=2'));
   const page = await fetch(url, { redirect: 'manual' });
@@ -244,6 +244,32 @@ test('trial: one email per game, only to the owner, about the player in 4th plac
   await finalize(await play(['one']), EVENING);
   await send(15);
   assert.deepEqual(sentTo(), ['one']);
+});
+
+test('bonus points are shown apart, quietly, and only when there are some', async () => {
+  for (const uid of ['ann', 'bob', 'cat']) await person(uid);
+  await db.appearances.deleteMany();
+  const id = await play(['ann', 'bob', 'cat']);
+  await finalize(id, EVENING);
+  await db.games.updateMany({ where: { tournament_draft_id: id }, data: { bonus_points: 5 } });
+  await db.appearances.updateMany({ where: { placement: 3 }, data: { points: 0 } });
+  await send(15);
+  const of = (uid: string) => emails.find((e) => e.to.startsWith(uid))!;
+  assert.match(of('ann').text, /^ann, you finished 1st of 3 · \+15 pts\nPlacement points: 10 · Bonus points: 5\n/);
+  assert.ok(of('ann').html.includes('>Placement points: 10 · Bonus points: 5</p>'));
+  assert.match(of('cat').text, /^cat, you finished 3rd of 3 · \+5 pts\nBonus points: 5\n/);
+  // The rating page says the same
+  const page = async (uid: string) => (await fetch(/http\S+\/feedback\/[\w.-]+\//.exec(of(uid).text)![0])).text();
+  assert.ok((await page('ann')).includes('Placement points: 10 · Bonus points: 5'));
+  assert.ok((await page('cat')).includes('>Bonus points: 5<'));
+
+  // Without a bonus the total says it all
+  emails = [];
+  await db.gameFeedback.deleteMany();
+  await finalize(await play(['ann']), EVENING);
+  await send(15);
+  assert.ok(!/Bonus points|Placement points/.test(emails[0].text + emails[0].html));
+  assert.ok(!/Bonus points/.test(await (await fetch(/http\S+\/feedback\/[\w.-]+\//.exec(emails[0].text)![0])).text()));
 });
 
 test('two games in a night: one email, for the game that ends last', async () => {
