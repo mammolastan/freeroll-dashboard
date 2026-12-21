@@ -177,8 +177,8 @@ test('the ranking in the season, with the new points, as the rankings page has i
   await counted(['ann', 'cat'], '2026-12-18', [1, 2, 3]); // ann 10, cat 9
   await send(15);
   const cat = emails.find((e) => e.to.startsWith('cat'))!;
-  assert.ok(cat.text.includes('Your Q4 <2026> ranking, with these points: 1st of 3 · 18 pts in all'));
-  assert.ok(cat.html.includes('Your Q4 &lt;2026&gt; ranking') && cat.html.includes('1st of 3 · <span style="color: #818cf8;">18 pts</span>'));
+  assert.ok(cat.text.includes('Your Q4 <2026> ranking, with these points: 1st place · 18 points\n'));
+  assert.ok(cat.html.includes('Your Q4 &lt;2026&gt; ranking') && cat.html.includes('1st place · <span style="color: #818cf8;">18 points</span>'));
   const url = /http\S+\/rankings\/\S+/.exec(cat.text)![0];
   assert.ok(url.endsWith('/l/aces/rankings/quarterly/?period_id=2'));
   const page = await fetch(url, { redirect: 'manual' });

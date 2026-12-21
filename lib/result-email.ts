@@ -59,8 +59,8 @@ export function renderResultEmail(email: ResultEmail) {
   const breakdown = pointsBreakdown(result);
   const headline = name ? `${name}, you ${finished}` : `You ${finished}`;
   const season = oneLine(standing?.season ?? '');
-  const rank = standing && `${ordinal(standing.rank)} of ${standing.players}`;
-  const total = standing && `${standing.points} ${standing.points === 1 ? 'pt' : 'pts'}`;
+  const rank = standing && `${ordinal(standing.rank)} place`;
+  const total = standing && `${standing.points} ${standing.points === 1 ? 'point' : 'points'}`;
   const subject = `${email.isTest ? '[Test] ' : ''}${league}: you ${finished}`;
   const testNote = `Test: this is the email ${name || 'a player'} would get. It went only to you. Stars you tap here are not counted.`;
   const why = `You get this email because you played in ${league} and your account has this email address.`;
@@ -70,7 +70,7 @@ export function renderResultEmail(email: ResultEmail) {
     ...(email.isTest ? [testNote] : []),
     [headline, breakdown, game].filter(Boolean).join('\n'),
     `See full results: ${resultsUrl}`,
-    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total} in all\n${standing.url}`] : []),
+    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total}\n${standing.url}`] : []),
     `How was tonight?\n${[...STARS].reverse().map((n) => `${starName(n)}: ${starUrl(n)}`).join('\n')}`,
     `Your name and your answers are shown to the owners of ${league}.`,
     `--\n${why}\nUnsubscribe: ${unsubscribeUrl}`,
