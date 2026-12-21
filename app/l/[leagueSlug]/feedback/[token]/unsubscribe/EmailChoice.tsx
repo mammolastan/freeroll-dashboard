@@ -28,8 +28,8 @@ export function EmailChoice({ token, leagueName, ...initial }: { token: string; 
   return (
     <>
       <div role="status">
-        <h1 className="text-2xl font-bold text-gray-900">{isOut ? 'You are unsubscribed' : 'Unsubscribe?'}</h1>
-        <p className="mt-2 text-gray-700">
+        <h1 className="text-2xl font-bold text-[#f1f5f9]">{isOut ? 'You are unsubscribed' : 'Unsubscribe?'}</h1>
+        <p className="mt-2 text-[#94a3b8]">
           {isOut
             ? `${leagueName} will not send you result emails or other league news. Password resets still arrive.`
             : `You will no longer get your results or other league news from ${leagueName} by email. Password resets still arrive.`}
@@ -39,11 +39,11 @@ export function EmailChoice({ token, leagueName, ...initial }: { token: string; 
         type="button"
         disabled={isSaving}
         onClick={() => choose(isOut ? 'in' : 'out')}
-        className="mt-6 min-h-12 w-full rounded-lg bg-blue-700 px-4 font-semibold text-white hover:bg-blue-800 disabled:bg-gray-300 disabled:text-gray-700"
+        className="mt-6 min-h-12 w-full rounded-lg bg-[#818cf8] px-4 font-bold text-[#14123a] shadow-[0_0_18px_rgba(129,140,248,.35)] hover:bg-[#a5b4fc] disabled:bg-[#1e293b] disabled:text-[#f1f5f9] disabled:shadow-none"
       >
         {isSaving ? 'Saving…' : isOut ? 'Get the emails again' : 'Unsubscribe'}
       </button>
-      {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+      {error && <p role="alert" className="mt-3 text-sm text-[#fca5a5]">{error}</p>}
     </>
   );
 }

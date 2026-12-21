@@ -1,6 +1,7 @@
 // lib/email.ts
 
 import nodemailer from "nodemailer";
+import { button, COLORS, emailLayout, footer, oneLine, paragraph, textLink } from "@/lib/email-layout";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || "smtp.gmail.com",
@@ -82,56 +83,32 @@ export async function sendPasswordResetEmail(
   const baseUrl = process.env.NEXTAUTH_URL || "http://localhost:3000";
   const resetUrl = `${baseUrl}/reset-password?token=${resetToken}`;
 
-  const subject = `Reset Your Password - ${leagueName} on Open Bar League`;
+  const league = oneLine(leagueName);
+  const subject = `Reset your password - ${league} on Open Bar League`;
 
-  const text = `
-You requested a password reset for your your player account with ${leagueName} on Open Bar League.
+  const text = `You requested a password reset for your player account with ${league} on Open Bar League.
 
 Click the link below to reset your password:
 ${resetUrl}
 
 This link will expire in 1 hour.
 
-If you did not request this reset, you can safely ignore this email.
+If you did not request this reset, you can safely ignore this email. Your password won't be changed.
 `;
 
-  const html = `
-<!DOCTYPE html>
-<html>
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-</head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.6; color: #333; max-width: 600px; margin: 0 auto; padding: 20px;">
-  <div style="background: linear-gradient(135deg, #1e40af, #3b82f6); padding: 30px; border-radius: 10px 10px 0 0; text-align: center;">
-    <h1 style="color: white; margin: 0; font-size: 24px;">Open Bar League</h1>
-  </div>
-
-  <div style="background: #ffffff; padding: 30px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-    <h2 style="color: #1f2937; margin-top: 0;">Reset Your Password</h2>
-
-    <p>You requested a password reset for your account. Click the button below to create a new password:</p>
-
-    <div style="text-align: center; margin: 30px 0;">
-      <a href="${resetUrl}" style="display: inline-block; background-color: #2563eb; color: white; padding: 14px 28px; text-decoration: none; border-radius: 8px; font-weight: 600; font-size: 16px;">
-        Reset Password
-      </a>
-    </div>
-
-    <p style="color: #6b7280; font-size: 14px;">This link will expire in 1 hour.</p>
-
-    <p style="color: #6b7280; font-size: 14px;">If you didn't request this reset, you can safely ignore this email. Your password won't be changed.</p>
-
-    <hr style="border: none; border-top: 1px solid #e5e7eb; margin: 30px 0;">
-
-    <p style="color: #9ca3af; font-size: 12px; margin-bottom: 0;">
-      If the button doesn't work, copy and paste this link into your browser:<br>
-      <a href="${resetUrl}" style="color: #2563eb; word-break: break-all;">${resetUrl}</a>
-    </p>
-  </div>
-</body>
-</html>
-`;
+  const { muted } = COLORS;
+  const small = (html: string) => `<p style="margin: 0 0 12px; color: ${muted}; font-size: 14px;">${html}</p>`;
+  const html = emailLayout({
+    title: subject,
+    header: "Open Bar League",
+    align: "center",
+    body: `<h1 style="margin: 0 0 12px; font-size: 26px; font-weight: 700; line-height: 1.25;">Reset your password</h1>
+    ${paragraph(`You requested a password reset for your player account with ${league}. Click the button below to create a new password.`)}
+    <p style="margin: 28px 0;">${button("Reset password", resetUrl)}</p>
+    ${small("This link will expire in 1 hour.")}
+    ${small("If you didn&#39;t request this reset, you can safely ignore this email. Your password won&#39;t be changed.")}
+    ${footer(`If the button doesn&#39;t work, copy and paste this link into your browser:<br>${textLink(resetUrl, resetUrl, " word-break: break-all;")}`)}`,
+  });
 
   await sendEmail({ to: email, subject, text, html });
 }

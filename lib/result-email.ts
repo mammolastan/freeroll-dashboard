@@ -1,4 +1,4 @@
-import { escapeHtml, oneLine } from '@/lib/cleanup-email';
+import { button, COLORS, emailLayout, escapeHtml, footer, oneLine, panel, textLink } from '@/lib/email-layout';
 
 /** The email a player gets when a night's results are posted. Pure text work: nothing is read or sent here. */
 
@@ -11,7 +11,8 @@ export interface ResultEmail {
   venue: string;
   /** YYYY-MM-DD */
   date: string;
-  result: { placement: number; players: number; points: number };
+  /** points = placementPoints + bonusPoints (the game's bonus and the player's bonus triggers) */
+  result: { placement: number; players: number; points: number; placementPoints: number; bonusPoints: number };
   /** Where the player now stands in the season this game counts in, if it counts in one. */
   standing: { rank: number; players: number; points: number; season: string; url: string } | null;
   resultsUrl: string;
@@ -36,6 +37,15 @@ export function gameLine({ title, venue, date }: { title: string | null; venue: 
   return [name || place, longDate(date), ...(name && name !== place ? [place] : [])].filter(Boolean).join(' · ');
 }
 
+/**
+ * "Placement points: 5 · Bonus points: 5", for the email and the rating page. Empty
+ * without a bonus, where it would only repeat the total.
+ */
+export function pointsBreakdown({ placementPoints, bonusPoints }: { placementPoints: number; bonusPoints: number }) {
+  if (bonusPoints <= 0) return '';
+  return [...(placementPoints > 0 ? [`Placement points: ${placementPoints}`] : []), `Bonus points: ${bonusPoints}`].join(' · ');
+}
+
 const STARS = [1, 2, 3, 4, 5];
 const starName = (n: number) => `${n} ${n === 1 ? 'star' : 'stars'}`;
 
@@ -46,10 +56,11 @@ export function renderResultEmail(email: ResultEmail) {
   const points = result.points > 0 ? ` · +${result.points} ${result.points === 1 ? 'pt' : 'pts'}` : '';
   const finished = `finished ${ordinal(result.placement)} of ${result.players}${points}`;
   const name = email.playerName ? oneLine(email.playerName) : '';
+  const breakdown = pointsBreakdown(result);
   const headline = name ? `${name}, you ${finished}` : `You ${finished}`;
   const season = oneLine(standing?.season ?? '');
-  const rank = standing && `${ordinal(standing.rank)} of ${standing.players}`;
-  const total = standing && `${standing.points} ${standing.points === 1 ? 'pt' : 'pts'}`;
+  const rank = standing && `${ordinal(standing.rank)} place`;
+  const total = standing && `${standing.points} ${standing.points === 1 ? 'point' : 'points'}`;
   const subject = `${email.isTest ? '[Test] ' : ''}${league}: you ${finished}`;
   const testNote = `Test: this is the email ${name || 'a player'} would get. It went only to you. Stars you tap here are not counted.`;
   const why = `You get this email because you played in ${league} and your account has this email address.`;
@@ -57,53 +68,47 @@ export function renderResultEmail(email: ResultEmail) {
 
   const text = [
     ...(email.isTest ? [testNote] : []),
-    `${headline}\n${game}`,
+    [headline, breakdown, game].filter(Boolean).join('\n'),
     `See full results: ${resultsUrl}`,
-    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total} in all\n${standing.url}`] : []),
+    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total}\n${standing.url}`] : []),
     `How was tonight?\n${[...STARS].reverse().map((n) => `${starName(n)}: ${starUrl(n)}`).join('\n')}`,
     `Your name and your answers are shown to the owners of ${league}.`,
     `--\n${why}\nUnsubscribe: ${unsubscribeUrl}`,
   ].join('\n\n');
 
   const e = escapeHtml;
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${e(subject)}</title>
-</head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.5; color: #1f2937; max-width: 600px; margin: 0 auto; padding: 16px;">
-${email.isTest ? `  <p style="margin: 0 0 12px; padding: 10px 14px; background-color: #fef3c7; color: #78350f; border-radius: 8px; font-size: 14px; overflow-wrap: anywhere;">${e(testNote)}</p>\n` : ''}  <div style="background-color: #1e40af; padding: 16px 24px; border-radius: 10px 10px 0 0; text-align: center;">
-    <p style="color: #ffffff; margin: 0; font-size: 18px; font-weight: 600; overflow-wrap: anywhere;">${e(league)}</p>
-  </div>
-  <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px; text-align: center;">
-    <p style="margin: 0; color: #4b5563; font-size: 14px; overflow-wrap: anywhere;">${e(game)}</p>
-    <h1 style="margin: 4px 0 20px; font-size: 22px; overflow-wrap: anywhere;">${e(headline)}</h1>
-    <a href="${e(resultsUrl)}" style="display: inline-block; background-color: #1d4ed8; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 8px; font-weight: 600;">See full results</a>${
+  const { indigo, muted } = COLORS;
+  const strong = (html: string, style = '') => `<span style="color: ${indigo};${style}">${html}</span>`;
+  const muteLine = (text: string, margin: string, size = 14) =>
+    `<p style="margin: ${margin}; color: ${muted}; font-size: ${size}px; overflow-wrap: anywhere;">${e(text)}</p>`;
+  const html = emailLayout({
+    title: subject,
+    header: league,
+    align: 'center',
+    testNote: email.isTest ? testNote : null,
+    body: `${muteLine(game, '0')}
+    <h1 style="margin: 4px 0 0; font-size: 26px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere;">${e(name ? `${name}, you` : 'You')} finished <span style="white-space: nowrap;">${strong(e(ordinal(result.placement)))} of ${result.players}</span></h1>${
+      result.points > 0 ? `\n    <p style="margin: 6px 0 0; color: ${indigo}; font-size: 16px; font-weight: 700;">+${result.points} ${result.points === 1 ? 'pt' : 'pts'}</p>` : ''
+    }${breakdown ? `\n    ${muteLine(breakdown, '2px 0 0', 13)}` : ''}
+    <p style="margin: 24px 0 0;">${button('See full results', resultsUrl)}</p>${
       standing
         ? `
-    <div style="margin: 24px 0 0; padding: 14px 16px; background-color: #eff6ff; border-radius: 8px;">
-      <p style="margin: 0; color: #4b5563; font-size: 14px; overflow-wrap: anywhere;">Your ${e(season)} ranking, with these points</p>
-      <p style="margin: 2px 0; font-size: 20px; font-weight: 700;">${rank} · ${total}</p>
-      <a href="${e(standing.url)}" style="color: #1d4ed8; font-size: 14px;">See the rankings</a>
-    </div>`
+    ${panel(`<p style="margin: 0; color: ${muted}; font-size: 14px; overflow-wrap: anywhere;">Your ${e(season)} ranking, with these points</p>
+      <p style="margin: 2px 0; font-size: 20px; font-weight: 700;">${e(rank!)} · ${strong(e(total!))}</p>
+      ${textLink('See the rankings', standing.url, ' font-size: 14px;')}`)}`
         : ''
     }
-    <h2 style="margin: 32px 0 4px; font-size: 20px;">How was tonight?</h2>
+    <h2 style="margin: 32px 0 4px; font-size: 20px; font-weight: 700;">How was tonight?</h2>
     <table role="presentation" align="center" cellpadding="0" cellspacing="0" style="margin: 0 auto; border-collapse: collapse;">
       <tr>
         ${STARS.map(
           (n) =>
-            `<td><a href="${e(starUrl(n))}" aria-label="${starName(n)}" title="${starName(n)}" style="display: block; padding: 4px 8px; font-size: 38px; line-height: 44px; color: #1d4ed8; text-decoration: none;">&#9734;</a></td>`
+            `<td bgcolor="${COLORS.card}" style="background-color: ${COLORS.card};"><a href="${e(starUrl(n))}" aria-label="${starName(n)}" title="${starName(n)}" style="display: block; padding: 4px 8px; font-size: 38px; line-height: 44px; color: ${indigo}; text-decoration: none;">&#9734;</a></td>`
         ).join('\n        ')}
       </tr>
     </table>
-    <p style="margin: 4px 0 0; color: #4b5563; font-size: 13px;">Tap a star. No login needed. Your name and your answers are shown to the owners of ${e(league)}.</p>
-    <p style="margin: 28px 0 0; padding-top: 16px; border-top: 1px solid #e5e7eb; color: #4b5563; font-size: 13px;">${e(why)} <a href="${e(unsubscribeUrl)}" style="color: #1d4ed8;">Unsubscribe</a></p>
-  </div>
-</body>
-</html>
-`;
+    ${muteLine(`Tap a star. No login needed. Your name and your answers are shown to the owners of ${league}.`, '4px 0 0', 13)}
+    ${footer(`${e(why)} ${textLink('Unsubscribe', unsubscribeUrl)}`)}`,
+  });
   return { subject, text, html };
 }

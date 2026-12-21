@@ -94,6 +94,10 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
   });
   if (!league || !player || !draft) return null;
 
+  // The game's bonus for everyone, plus this player's bonus triggers
+  const bonus =
+    (game?.bonus_points ?? 0) +
+    (game?.game_trigger_awards.reduce((sum, a) => sum + (a.player_uid === player.uid ? a.total_points : 0), 0) ?? 0);
   const own = game?.appearances.find((a) => a.player_id === player.id);
   return {
     leagueName: league.name,
@@ -111,8 +115,9 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
             placement: own.placement,
             players: game.appearances.length,
             // The same sum as on the results page (see "Points Calculation Reference" in CLAUDE.md)
-            points:
-              (own.points ?? 0) + game.bonus_points + game.game_trigger_awards.reduce((sum, a) => sum + (a.player_uid === player.uid ? a.total_points : 0), 0),
+            points: (own.points ?? 0) + bonus,
+            placementPoints: own.points ?? 0,
+            bonusPoints: bonus,
           }
         : null,
     answer: {

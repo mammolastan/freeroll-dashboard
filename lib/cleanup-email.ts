@@ -1,4 +1,5 @@
 import { FINDING_TEXT, StoredFinding } from '@/lib/cleanup-findings';
+import { button, COLORS, emailLayout, escapeHtml, footer, oneLine, paragraph, textLink } from '@/lib/email-layout';
 
 /** The weekly cleanup email. Pure text work: nothing is read or sent here. */
 
@@ -21,23 +22,11 @@ export interface CleanupEmail {
   isTest?: boolean;
 }
 
-export const escapeHtml = (text: string) =>
-  text
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-
-/** On one line: a name must not add lines to the email or its subject. */
-// eslint-disable-next-line no-control-regex
-export const oneLine = (text: string) => text.replace(/[\u0000-\u001f\u007f\s]+/g, ' ').trim();
-
 export function renderCleanupEmail({ findings, dashboardUrl, settingsPage, pageOf, hasAssistant, isTest, ...rest }: CleanupEmail) {
   const league = oneLine(rest.leagueName);
   const count = findings.length;
   const things = `${count} ${count === 1 ? 'thing' : 'things'} to clean up`;
-  const subject = `${isTest ? 'Test: ' : ''}${league}: ${count ? `${things} this week` : 'nothing to clean up'}`;
+  const subject = `${isTest ? '[Test] ' : ''}${league}: ${count ? `${things} this week` : 'nothing to clean up'}`;
 
   const groups = [
     { title: 'Look at these first', items: findings.filter((f) => f.severity === 'medium') },
@@ -77,44 +66,34 @@ export function renderCleanupEmail({ findings, dashboardUrl, settingsPage, pageO
     .join('\n\n');
 
   const e = escapeHtml;
-  const p = (content: string | null, style = '') => (content ? `<p style="margin: 0 0 16px;${style}">${e(content)}</p>` : '');
-  const html = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>${e(subject)}</title>
-</head>
-<body style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; line-height: 1.5; color: #1f2937; max-width: 600px; margin: 0 auto; padding: 16px;">
-  <div style="background-color: #1e40af; padding: 20px 24px; border-radius: 10px 10px 0 0;">
-    <h1 style="color: #ffffff; margin: 0; font-size: 20px; overflow-wrap: anywhere;">${e(league)}</h1>
-  </div>
-  <div style="background: #ffffff; padding: 24px; border: 1px solid #e5e7eb; border-top: none; border-radius: 0 0 10px 10px;">
-    ${p(testNote, ' color: #6b7280; font-size: 14px;')}
-    ${p(intro)}
+  const { line: border } = COLORS;
+  const p = (content: string | null) => (content ? paragraph(content) : '');
+  const html = emailLayout({
+    title: subject,
+    header: league,
+    align: 'left',
+    testNote,
+    body: `${p(intro)}
     ${groups
       .map(
-        ({ title, items }) => `<h2 style="font-size: 16px; margin: 24px 0 8px;">${e(title)}</h2>
+        ({ title, items }) => `<h2 style="font-size: 20px; font-weight: 700; margin: 24px 0 8px;">${e(title)}</h2>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse: collapse;">
       ${items
         .map(line)
         .map(
           (item) => `<tr>
-        <td style="padding: 10px 12px 10px 0; border-top: 1px solid #e5e7eb;">${e(item.text)}</td>
-        <td style="padding: 10px 0; border-top: 1px solid #e5e7eb; text-align: right; vertical-align: top;"><a href="${e(item.url)}" style="color: #2563eb;">${e(item.page)}</a></td>
+        <td bgcolor="${COLORS.card}" style="background-color: ${COLORS.card}; padding: 10px 12px 10px 0; border-top: 1px solid ${border}; color: ${COLORS.ink}; font-size: 16px;">${e(item.text)}</td>
+        <td bgcolor="${COLORS.card}" style="background-color: ${COLORS.card}; padding: 10px 0; border-top: 1px solid ${border}; text-align: right; vertical-align: top; font-size: 16px;">${textLink(item.page, item.url)}</td>
       </tr>`
         )
         .join('\n      ')}
     </table>`
       )
       .join('\n    ')}
-    ${count ? `<p style="margin: 24px 0;"><a href="${e(dashboardUrl)}" style="display: inline-block; background-color: #2563eb; color: #ffffff; padding: 12px 20px; text-decoration: none; border-radius: 8px; font-weight: 600;">See the details</a></p>` : ''}
+    ${count ? `<p style="margin: 28px 0;">${button('See the details', dashboardUrl)}</p>` : ''}
     ${p(ask)}
     ${p(onPurpose)}
-    <p style="margin: 24px 0 0; padding-top: 16px; border-top: 1px solid #e5e7eb; color: #6b7280; font-size: 13px;">${e(why)} <a href="${e(settingsPage.url)}" style="color: #2563eb;">${e(settingsPage.name)} page</a>.</p>
-  </div>
-</body>
-</html>
-`;
+    ${footer(`${e(why)} ${textLink(`${settingsPage.name} page`, settingsPage.url)}.`)}`,
+  });
   return { subject, text, html };
 }
