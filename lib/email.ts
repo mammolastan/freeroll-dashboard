@@ -3,10 +3,14 @@
 import nodemailer from "nodemailer";
 import { button, COLORS, emailLayout, footer, oneLine, paragraph, textLink } from "@/lib/email-layout";
 
+const port = parseInt(process.env.SMTP_PORT || "587");
+
+// Gmail: smtp.gmail.com, port 587. Cloudflare: smtp.mx.cloudflare.net, port 465 only,
+// user "api_token", an API token as the password, and SMTP_FROM on its own domain.
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || "smtp.gmail.com",
-  port: parseInt(process.env.SMTP_PORT || "587"),
-  secure: false, // true for 465, false for other ports
+  port,
+  secure: port === 465, // Encrypted from the start on 465, switched on after connecting elsewhere
   auth: {
     user: process.env.SMTP_USER,
     pass: process.env.SMTP_PASSWORD,

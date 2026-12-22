@@ -55,7 +55,7 @@ export const paragraph = (text: string, style = '') =>
 
 /** The one main action of an email. */
 export const button = (label: string, url: string) =>
-  `<a href="${e(url)}" style="display: inline-block; background-color: ${COLORS.indigo}; color: ${COLORS.indigoInk}; padding: 12px 24px; font-size: 16px; font-weight: 700; text-decoration: none; border-radius: 10px; box-shadow: 0 0 18px rgba(129,140,248,.35);">${e(label)}</a>`;
+  `<a href="${e(url)}" style="display: inline-block; background-color: ${COLORS.indigo}; color: ${COLORS.indigoInk}; padding: 12px 24px; font-size: 16px; font-weight: 700; text-decoration: none; border-radius: 10px;">${e(label)}</a>`;
 
 /** Every other action. */
 export const textLink = (label: string, url: string, style = '') =>
