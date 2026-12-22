@@ -188,7 +188,7 @@ export function FeedbackForm({ token, leagueName, saved, isOpen, tapped }: Props
             <button
               type="submit"
               disabled={status === 'saving' || status === 'sent'}
-              className="mt-4 min-h-12 w-full rounded-lg bg-[#818cf8] px-4 font-bold text-[#14123a] shadow-[0_0_18px_rgba(129,140,248,.35)] hover:bg-[#a5b4fc] disabled:bg-[#1e293b] disabled:text-[#f1f5f9] disabled:shadow-none"
+              className="mt-4 min-h-12 w-full rounded-lg bg-[#818cf8] px-4 font-bold text-[#14123a] hover:bg-[#a5b4fc] disabled:bg-[#1e293b] disabled:text-[#f1f5f9]"
             >
               {status === 'sent' ? 'Sent' : 'Send feedback'}
             </button>

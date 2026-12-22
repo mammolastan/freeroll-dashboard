@@ -39,7 +39,7 @@ export function EmailChoice({ token, leagueName, ...initial }: { token: string; 
         type="button"
         disabled={isSaving}
         onClick={() => choose(isOut ? 'in' : 'out')}
-        className="mt-6 min-h-12 w-full rounded-lg bg-[#818cf8] px-4 font-bold text-[#14123a] shadow-[0_0_18px_rgba(129,140,248,.35)] hover:bg-[#a5b4fc] disabled:bg-[#1e293b] disabled:text-[#f1f5f9] disabled:shadow-none"
+        className="mt-6 min-h-12 w-full rounded-lg bg-[#818cf8] px-4 font-bold text-[#14123a] hover:bg-[#a5b4fc] disabled:bg-[#1e293b] disabled:text-[#f1f5f9]"
       >
         {isSaving ? 'Saving…' : isOut ? 'Get the emails again' : 'Unsubscribe'}
       </button>
