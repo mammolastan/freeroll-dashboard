@@ -1031,7 +1031,7 @@ export function FullAdminScreen({
 
 This will:
 • Delete all entries from the main database for this tournament
-• Remove any new players that were created (if they don't appear in other tournaments)
+• Keep all players, including new ones
 • Restore the tournament to draft status for editing
 • Allow you to make changes and re-integrate
 
@@ -1061,7 +1061,6 @@ Players: ${players.length}`;
         alert(`Integration reverted successfully!
 
 Deleted ${result.entriesDeleted} main database entries
-Removed ${result.newPlayersRemoved} new players
 Tournament restored to draft status
 
 You can now edit the tournament and re-integrate when ready.`);

@@ -450,17 +450,8 @@ test('mail trouble: tried again only if nothing can have left', async () => {
   assert.deepEqual([tries, await statuses()], [1, { ann: 'failed' }]);
 });
 
-test('on the site: finalizing and reopening a real tournament, and the profile switch', async () => {
-  const password_hash = await bcrypt.hash('only-a-test', 4);
-  await person('boss', { password_hash });
-  await person('ann');
-  await person('bob');
-  await db.league_roles.create({ data: { league_id: 1, player_uid: 'boss', role: 'owner' } });
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
-  const game = await play(['ann'], today);
-  await join(game, 'bob', { knockedout_at: new Date(), hitman_name: 'ann', hitman_uid: 'ann' });
-  await play(['bob'], today);
-
+/** The owner, signed in on the site. */
+async function signIn() {
   const jar = new Map<string, string>();
   const call = async (url: string, init: RequestInit = {}) => {
     const response = await fetch(ON + url, { redirect: 'manual', ...init, headers: { ...init.headers, cookie: [...jar].map((c) => c.join('=')).join('; ') } });
@@ -478,6 +469,21 @@ test('on the site: finalizing and reopening a real tournament, and the profile s
     const response = await call(url, { method: 'POST' });
     assert.equal(response.status, 200, `${url}: ${await response.clone().text()}`);
   };
+  return { call, post };
+}
+
+test('on the site: finalizing and reopening a real tournament, and the profile switch', async () => {
+  const password_hash = await bcrypt.hash('only-a-test', 4);
+  await person('boss', { password_hash });
+  await person('ann');
+  await person('bob');
+  await db.league_roles.create({ data: { league_id: 1, player_uid: 'boss', role: 'owner' } });
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const game = await play(['ann'], today);
+  await join(game, 'bob', { knockedout_at: new Date(), hitman_name: 'ann', hitman_uid: 'ann' });
+  await play(['bob'], today);
+
+  const { call, post } = await signIn();
   await post(`/api/tournament-drafts/${game}/integrate/`);
   assert.deepEqual(await statuses(), { ann: 'queued', bob: 'other_game' });
   await post(`/api/tournament-drafts/${game}/revert/`);
@@ -485,7 +491,6 @@ test('on the site: finalizing and reopening a real tournament, and the profile s
   // Reopening deletes the game, so its id is gone; finalizing again fills in the new one
   const gameIds = async () => (await db.gameFeedback.findMany()).map((r) => r.game_id);
   assert.deepEqual(await gameIds(), [null]);
-  for (const uid of ['ann', 'bob']) await person(uid); // Reopening also removed them: they have no other results
   await post(`/api/tournament-drafts/${game}/integrate/`);
   const { id } = await db.games.findFirstOrThrow({ where: { tournament_draft_id: game } });
   assert.deepEqual(await gameIds(), [id, id]);
@@ -500,4 +505,49 @@ test('on the site: finalizing and reopening a real tournament, and the profile s
   assert.equal(await choice(), 'out');
   assert.equal((await patch({ email_contact_status: 'maybe' })).status, 400);
   assert.ok(!/@players\.test/.test(log.split('\n').filter((l) => l.includes('[result-email]')).join()));
+});
+
+test('on the site: reopening keeps every player, and finalizing again uses the same ones', async () => {
+  await person('boss', { password_hash: await bcrypt.hash('only-a-test', 4) });
+  await db.league_roles.create({ data: { league_id: 1, player_uid: 'boss', role: 'owner' } });
+  await person('registered', { password_hash: 'theirs' });
+  await person('existing', { email: null });
+  await person('regular', { email: null });
+  // Checking in as a new player already creates the player (lib/tournament/addPlayer.ts)
+  await person('walkin', { email: null });
+  await person('claimed', { password_hash: 'theirs' }); // was new, has registered since
+  await finalize(await play(['regular']), EVENING);
+  const game = await play(['registered', 'existing', 'regular']);
+  const out = (minutes: number) => ({ knockedout_at: at(minutes), hitman_name: 'registered', hitman_uid: 'registered' });
+  await db.tournamentDraftPlayer.updateMany({ where: { tournament_draft_id: game, player_uid: { not: 'registered' } }, data: out(1) });
+  await join(game, 'walkin', { is_new_player: true, ...out(2) });
+  await join(game, 'claimed', { is_new_player: true, ...out(3) });
+  // An entry without a player yet: finalizing creates that one
+  await db.tournamentDraftPlayer.create({ data: { tournament_draft_id: game, player_name: 'Late Larry', is_new_player: true, t_assign: 1, ...out(4) } });
+  const other = await play(['existing', 'walkin']);
+
+  const players = () => db.players_v2.findMany({ orderBy: { id: 'asc' }, select: { id: true, uid: true, first_name: true, email: true, password_hash: true } });
+  const entries = (id: number) => db.tournamentDraftPlayer.findMany({ where: { tournament_draft_id: id }, orderBy: { id: 'asc' }, select: { player_name: true, player_uid: true, is_new_player: true } });
+  const results = async () => (await db.appearances.findMany({ where: { games: { tournament_draft_id: game } }, orderBy: { placement: 'asc' } })).map((a) => [a.player_id, a.placement, a.points]);
+  const knockouts = async () => (await db.knockouts.findMany({ where: { games: { tournament_draft_id: game } }, orderBy: { id: 'asc' } })).map((k) => [k.hitman, k.victim]);
+
+  const before = await players();
+  const { post } = await signIn();
+  await post(`/api/tournament-drafts/${game}/integrate/`);
+  const finalized = { players: await players(), entries: await entries(game), other: await entries(other), results: await results(), knockouts: await knockouts() };
+  assert.equal(finalized.players.length, before.length + 1, 'only Larry is created');
+  assert.deepEqual([finalized.results.length, finalized.knockouts.length], [6, 5]);
+
+  for (let round = 0; round < 2; round++) {
+    await post(`/api/tournament-drafts/${game}/revert/`);
+    assert.deepEqual(await players(), finalized.players);
+    assert.deepEqual([await entries(game), await entries(other)], [finalized.entries, finalized.other]);
+    assert.deepEqual([await results(), await knockouts()], [[], []]);
+    assert.equal(await db.games.count({ where: { tournament_draft_id: game } }), 0);
+    await post(`/api/tournament-drafts/${game}/integrate/`);
+    assert.deepEqual(
+      { players: await players(), entries: await entries(game), other: await entries(other), results: await results(), knockouts: await knockouts() },
+      finalized
+    );
+  }
 });
