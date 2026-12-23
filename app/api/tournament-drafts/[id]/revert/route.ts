@@ -95,35 +95,10 @@ export async function POST(
         `Found ${integratedEntries.length} integrated entries to revert`
       );
 
-      // 3. Find new players by checking which players in this tournament
-      //    don't exist in any OTHER game
-      const newPlayersToRemove: string[] = [];
-
-      for (const entry of integratedEntries) {
-        // Check if this player appears in any other games
-        const otherGamesCount = await tx.appearances.count({
-          where: {
-            player_id: entry.id,
-            game_id: { not: game.id }
-          }
-        });
-
-        if (otherGamesCount === 0) {
-          // This player only exists in this tournament, so they must be new
-          newPlayersToRemove.push(entry.uid);
-          console.log(
-            `NEW PLAYER identified: ${entry.name} (${entry.uid}) - only exists in this tournament`
-          );
-        } else {
-          console.log(
-            `Existing player: ${entry.name} (${entry.uid}) - found in ${otherGamesCount} other tournaments`
-          );
-        }
-      }
-
-      console.log(`Found ${newPlayersToRemove.length} new players to remove`);
-
-      // 4. Delete knockouts, appearances, then the game record
+      // 3. Delete knockouts, appearances, then the game record.
+      // The players stay, also those whose only game this was: they may have an
+      // account or be in another tournament, and new players exist from check-in
+      // on. The draft keeps pointing to them, so finalizing again reuses them.
       // (Schema doesn't have cascade delete, so we must delete manually)
       await tx.knockouts.deleteMany({
         where: { game_id: game.id }
@@ -148,61 +123,7 @@ export async function POST(
       console.log(`Deleted game record`);
       const deleteResult = integratedEntries.length; // For backward compat with audit log
 
-      // 5. Remove new players that don't appear in any other tournaments
-      let playersRemoved = 0;
-      for (const playerUID of newPlayersToRemove) {
-        try {
-          // Check if player still exists (safety check)
-          const playerExists = await tx.players_v2.findUnique({
-            where: { uid: playerUID }
-          });
-
-          if (!playerExists) {
-            console.log(`Player ${playerUID} does not exist - skipping`);
-            continue;
-          }
-
-          const playerName = `${playerExists.first_name || ''} ${playerExists.last_name || ''}`.trim();
-          console.log(
-            `Attempting to delete player: ${playerName} (${playerUID})`
-          );
-
-          // First, delete any badge entries for this player (foreign key constraint)
-          const badgeDeleteResult = await tx.$executeRaw`
-            DELETE FROM player_badges WHERE player_uid = ${playerUID}
-          `;
-
-          if (badgeDeleteResult > 0) {
-            console.log(
-              `Deleted ${badgeDeleteResult} badge entries for player ${playerUID}`
-            );
-          }
-
-          // Now delete the player from players_v2
-          await tx.players_v2.delete({
-            where: { uid: playerUID }
-          });
-
-          playersRemoved++;
-          console.log(
-            `✓ Successfully removed new player: ${playerName} (${playerUID})`
-          );
-        } catch (deleteError) {
-          console.error(`Error deleting player ${playerUID}:`, deleteError);
-        }
-      }
-
-      // 6. Clear the player_uid for new players in the draft table (so they can be re-integrated)
-      await tx.$queryRaw`
-        UPDATE tournament_draft_players 
-        SET player_uid = NULL
-        WHERE tournament_draft_id = ${draftId} 
-        AND is_new_player = true
-      `;
-
-      console.log("Cleared player_uid for new players in draft table");
-
-      // 7. Reset tournament draft status and clear integration fields
+      // 4. Reset tournament draft status and clear integration fields
       await tx.$queryRaw`
         UPDATE tournament_drafts
         SET
@@ -218,8 +139,6 @@ export async function POST(
         success: true,
         message: "Tournament integration reverted successfully",
         entriesDeleted: deleteResult,
-        newPlayersRemoved: playersRemoved,
-        newPlayersFound: newPlayersToRemove.length,
         revertedFrom: {
           gameUID: draft.game_uid,
         },
@@ -227,7 +146,6 @@ export async function POST(
         _auditData: {
           leagueId: game.league_id,
           integratedEntries,
-          newPlayersRemoved: newPlayersToRemove,
         },
       };
     });
@@ -241,7 +159,7 @@ export async function POST(
     const session = await getAuditSession();
     const actor = getActorFromSession(session);
     try {
-      // Build the list of players that were removed
+      // Build the list of players whose result was removed
       const playersRemoved = result._auditData.integratedEntries.map(
         (e: { id: number; name: string; uid: string; placement: number; knockouts: number }) => ({
           playerUid: e.uid,
@@ -284,7 +202,6 @@ export async function POST(
         },
         metadata: withActorMetadata(actor, {
           playersRemoved,
-          newPlayersDeleted: result._auditData.newPlayersRemoved,
           entriesDeleted: result.entriesDeleted,
         }),
         ipAddress,
