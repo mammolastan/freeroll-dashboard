@@ -272,11 +272,11 @@ test('bonus points are shown apart, quietly, and only when there are some', asyn
   assert.ok(!/Bonus points/.test(await (await fetch(/http\S+\/feedback\/[\w.-]+\//.exec(emails[0].text)![0])).text()));
 });
 
-test('two games in a night: one email, for the game that ends last', async () => {
+test('two games in a night: one email, when the last one is finalized', async () => {
   await person('ann');
   await person('bob');
   const early = await play(['ann', 'bob']);
-  const late = await play(['ann']);
+  const late = await play(['ann']); // 1st in both, more points in neither: the last one
   await finalize(early, EVENING);
   await send(15);
   assert.deepEqual(sentTo(), ['bob']);
@@ -284,6 +284,69 @@ test('two games in a night: one email, for the game that ends last', async () =>
   await send(135);
   assert.deepEqual(sentTo(), ['ann', 'bob']);
   assert.match(emails[1].subject, /1st of 1/);
+});
+
+test('two games in a night: the email is for the better place, whichever was finalized first', async () => {
+  for (const uid of ['ann', 'bob', 'cat']) await person(uid);
+  const good = await play(['ann', 'bob', 'cat']); // ann 1st, bob 2nd, cat 3rd
+  const bad = await play(['cat', 'bob', 'ann']); // cat 1st, bob 2nd, ann 3rd
+  await finalize(good, EVENING);
+  await send(15);
+  assert.equal(emails.length, 0);
+  await finalize(bad, at(60));
+  await db.games.updateMany({ where: { tournament_draft_id: good }, data: { bonus_points: 5 } });
+  await Promise.all([send(75), send(75)]);
+  await send(90);
+  const subjects = Object.fromEntries(emails.map((e) => [e.to.split('@')[0], e.subject.split(': ')[1]]));
+  // bob came 2nd in both, so the points decide
+  assert.deepEqual(subjects, { ann: 'you finished 1st of 3 · +15 pts', bob: 'you finished 2nd of 3 · +14 pts', cat: 'you finished 1st of 3 · +10 pts' });
+  assert.equal(emails.length, 3);
+  const sent = await db.gameFeedback.findMany({ where: { email_status: 'sent' } });
+  assert.deepEqual(Object.fromEntries(sent.map((r) => [r.player_uid, r.tournament_draft_id])), { ann: good, bob: good, cat: bad });
+  assert.equal(await db.gameFeedback.count({ where: { email_status: 'other_game' } }), 3);
+  // The stars in the email rate that game
+  const link = /http\S+\/feedback\/([\w.-]+)\//.exec(emails.find((e) => e.to.startsWith('ann'))!.text)![1];
+  await fetch(`${ON}/api/feedback/${link}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"rating":5}' });
+  assert.equal((await db.gameFeedback.findFirstOrThrow({ where: { rating: 5 } })).tournament_draft_id, good);
+
+  // A correction of either game sends nobody a second one
+  for (const [id, minutes] of [[bad, 120], [good, 150]]) {
+    await reopen(id);
+    await finalize(id, at(minutes));
+    await send(minutes + 15);
+  }
+  assert.equal(emails.length, 3);
+});
+
+test('two games in a night: three games, another night, and a result that is too old', async () => {
+  await person('ann');
+  await person('bob');
+  await person('cat');
+  const games = [await play(['bob', 'ann']), await play(['ann']), await play(['cat', 'bob', 'ann'])];
+  for (const [i, id] of games.entries()) await finalize(id, at(i * 10));
+  await send(60);
+  assert.match(emails.find((e) => e.to.startsWith('ann'))!.subject, /1st of 1/);
+  assert.equal(emails.length, 3);
+
+  // Skipped the night before and never sent: that is not this night
+  emails = [];
+  await db.gameFeedback.deleteMany();
+  const before = await play(['ann'], '2026-12-17');
+  const open = await play(['ann'], '2026-12-17');
+  await finalize(before, EVENING);
+  await db.tournamentDraft.delete({ where: { id: open } });
+  await finalize(await play(['bob', 'ann']), at(30));
+  await send(45);
+  assert.match(emails.find((e) => e.to.startsWith('ann'))!.subject, /2nd of 2/);
+
+  // The better result has waited for more than a day: the other one rather than none
+  emails = [];
+  await db.gameFeedback.deleteMany();
+  const [early, late] = [await play(['ann']), await play(['bob', 'ann'])];
+  await finalize(early, EVENING);
+  await finalize(late, at(25 * 60));
+  await send(25 * 60 + 15);
+  assert.match(emails.find((e) => e.to.startsWith('ann'))!.subject, /2nd of 2/);
 });
 
 test('both games finalized within the 15 minutes: still one email', async () => {
