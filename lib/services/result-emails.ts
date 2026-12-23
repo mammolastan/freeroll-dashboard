@@ -85,10 +85,17 @@ async function inAnotherGame(draftId: number, playerUids: string[], now: Date, t
 /** Call after a tournament is finalized. Never throws: the results are already saved. */
 export async function queueResultEmails(draftId: number, now = new Date()): Promise<void> {
   try {
+    await linkToGame(draftId);
     if (canSendAutomaticEmail()) await queue(draftId, now);
   } catch (error) {
     console.error(`[result-email] Could not queue the emails of tournament ${draftId} (${errorCode(error)})`);
   }
+}
+
+/** Finalizing again after a correction makes a new game: what players said before belongs to that one now. */
+async function linkToGame(draftId: number) {
+  const game = await prisma.games.findFirst({ where: { tournament_draft_id: draftId }, orderBy: { id: 'desc' }, select: { id: true } });
+  if (game) await prisma.gameFeedback.updateMany({ where: { tournament_draft_id: draftId }, data: { game_id: game.id } });
 }
 
 async function queue(draftId: number, now: Date) {
@@ -96,6 +103,7 @@ async function queue(draftId: number, now: Date) {
     where: { tournament_draft_id: draftId },
     orderBy: { id: 'desc' },
     select: {
+      id: true,
       date: true,
       league_id: true,
       leagues: { select: { slug: true, league_settings: true } },
@@ -112,7 +120,7 @@ async function queue(draftId: number, now: Date) {
     if (!player_uid || !(await isLeagueOwner(player_uid, game.league_id))) return;
     try {
       await prisma.gameFeedback.create({
-        data: { league_id: game.league_id, tournament_draft_id: draftId, player_uid, email_status: 'test_queued', ...times },
+        data: { league_id: game.league_id, game_id: game.id, tournament_draft_id: draftId, player_uid, email_status: 'test_queued', ...times },
       });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -130,7 +138,7 @@ async function queue(draftId: number, now: Date) {
     const key = { tournament_draft_id: draftId, player_uid: uid };
     try {
       await prisma.gameFeedback.create({
-        data: { ...key, league_id: game.league_id, email_status, ...times },
+        data: { ...key, league_id: game.league_id, game_id: game.id, email_status, ...times },
       });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;

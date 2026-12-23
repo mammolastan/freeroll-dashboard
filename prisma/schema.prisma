@@ -319,6 +319,7 @@ model games {
   tournament_drafts   TournamentDraft?      @relation(fields: [tournament_draft_id], references: [id], onUpdate: Restrict, map: "fk_games_draft")
   leagues             leagues               @relation(fields: [league_id], references: [id], onUpdate: Restrict, map: "fk_games_league")
   venues              venues                @relation(fields: [venue_id], references: [id], onUpdate: Restrict, map: "fk_games_venue")
+  gameFeedback        GameFeedback[]
   knockouts           knockouts[]
 
   @@index([date], map: "idx_games_date")
@@ -815,6 +816,9 @@ model McpCleanupEmail {
 model GameFeedback {
   id                  Int       @id @default(autoincrement())
   league_id           Int
+  /// The game that was rated. Empty while its tournament is reopened: that deletes the game, and finalizing makes a new one
+  game_id             Int?
+  /// Finds the row again after a correction. Old tournaments are cleaned up, so it can point to one that is gone
   tournament_draft_id Int
   player_uid          String    @db.VarChar(50)
   email_status        String    @default("queued") @db.VarChar(20)
@@ -832,7 +836,10 @@ model GameFeedback {
   changed_at          DateTime? @db.DateTime(0)
   created_at          DateTime  @default(now()) @db.DateTime(0)
 
+  games               games?    @relation(fields: [game_id], references: [id], onDelete: SetNull, onUpdate: Restrict, map: "fk_feedback_game_game")
+
   @@unique([tournament_draft_id, player_uid], name: "draft_player", map: "uq_feedback_game_once")
+  @@index([game_id], map: "idx_feedback_game_game")
   @@index([player_uid], map: "idx_feedback_game_player")
   @@index([email_status, email_due_at], map: "idx_feedback_game_email")
   @@index([league_id, answered_at], map: "idx_feedback_game_league")

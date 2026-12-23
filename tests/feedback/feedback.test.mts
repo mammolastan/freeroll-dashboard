@@ -59,7 +59,7 @@ async function night(fields: object = {}) {
   await db.appearances.createMany({ data: Array.from({ length: 12 }, (_, i) => ({ game_id: game.id, player_id: i + 1, placement: i + 1, points: i === 3 ? 5 : 0 })) });
   await db.game_trigger_awards.create({ data: { game_id: game.id, player_uid: 'p4', trigger_type_id: 1, total_points: 5 } });
   const row = await db.gameFeedback.create({
-    data: { league_id: 1, tournament_draft_id: draft.id, player_uid: 'p4', email_due_at: new Date(), answer_until: new Date(Date.now() + 7 * 24 * HOUR), ...fields },
+    data: { league_id: 1, game_id: game.id, tournament_draft_id: draft.id, player_uid: 'p4', email_due_at: new Date(), answer_until: new Date(Date.now() + 7 * 24 * HOUR), ...fields },
   });
   return { row, game, token: feedbackToken(row) };
 }
@@ -130,6 +130,10 @@ test('the result shown is the current one, also after a tournament is reopened a
   await db.appearances.create({ data: { game_id: again.id, player_id: 4, placement: 1, points: 10 } });
   const view = await service.getFeedback('aces', token);
   assert.deepEqual([view.result!.gameUid, view.result!.placement, view.answer.rating], ['again', 1, 3]);
+  // The tournament is cleaned up later: the link still shows the night
+  await db.gameFeedback.update({ where: { id: row.id }, data: { game_id: again.id } });
+  await db.tournamentDraft.delete({ where: { id: row.tournament_draft_id } });
+  assert.deepEqual((await service.getFeedback('aces', token)).result, view.result);
 });
 
 test('on the site: opening a link saves nothing, posting does, and bad input is refused', async () => {

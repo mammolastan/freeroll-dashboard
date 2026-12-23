@@ -43,40 +43,42 @@ function lastMonths(now: Date, timeZone: string) {
 export async function getFeedbackReport(leagueId: number, now = new Date()) {
   const config = await getLeagueConfig(leagueId);
   const months = lastMonths(now, config.timezone);
+  const since = new Date(`${months[0]}-01T00:00:00Z`);
   const drafts = await prisma.tournamentDraft.findMany({
-    where: { league_id: leagueId, tournament_date: { gte: new Date(`${months[0]}-01T00:00:00Z`) } },
+    where: { league_id: leagueId, tournament_date: { gte: since } },
     select: { id: true, tournament_date: true, title: true, venue: true, venue_id: true },
   });
-  const inDrafts = { tournament_draft_id: { in: drafts.map((draft) => draft.id) } };
-  const [rows, games] = await Promise.all([
-    prisma.gameFeedback.findMany({
-      where: { league_id: leagueId, ...inDrafts, NOT: { email_status: { startsWith: 'test_' } }, OR: [{ rating: { not: null } }, { email_status: 'sent' }] },
-      select: {
-        id: true, tournament_draft_id: true, player_uid: true, rating: true, tags: true,
-        comment: true, contact_ok: true, answered_at: true,
-      },
-    }),
-    prisma.games.findMany({
-      where: { league_id: leagueId, ...inDrafts },
-      orderBy: { id: 'asc' },
-      select: { tournament_draft_id: true, date: true, title: true, venue_id: true, venues: { select: { name: true } } },
-    }),
-  ]);
+  const rows = await prisma.gameFeedback.findMany({
+    where: {
+      league_id: leagueId,
+      NOT: { email_status: { startsWith: 'test_' } },
+      AND: [
+        // By the game, because old tournaments are cleaned up. By the tournament only while it is reopened and has no game
+        { OR: [{ games: { date: { gte: since } } }, { game_id: null, tournament_draft_id: { in: drafts.map((draft) => draft.id) } }] },
+        { OR: [{ rating: { not: null } }, { email_status: 'sent' }] },
+      ],
+    },
+    select: {
+      id: true, tournament_draft_id: true, player_uid: true, rating: true, tags: true,
+      comment: true, contact_ok: true, answered_at: true,
+      games: { select: { date: true, title: true, venue_id: true, venues: { select: { name: true } } } },
+    },
+  });
 
-  // A finalized game can have been corrected since. None while it is reopened; the newest one counts
-  const gameOf = new Map(games.map((game) => [game.tournament_draft_id, game]));
+  // One night per tournament. Its number stays the same when a game is corrected, and is never used again
+  const draftOf = new Map(drafts.map((draft) => [draft.id, draft]));
   const nightOf = new Map(
-    drafts.map((draft) => {
-      const game = gameOf.get(draft.id);
-      const venue = game?.venues.name ?? draft.venue;
+    rows.map(({ tournament_draft_id: id, games: game }) => {
+      const draft = draftOf.get(id);
+      const venue = game?.venues.name ?? draft!.venue;
       return [
-        draft.id,
+        id,
         {
-          id: draft.id,
-          date: (game?.date ?? draft.tournament_date).toISOString().slice(0, 10),
-          title: game?.title || draft.title || null,
+          id,
+          date: (game?.date ?? draft!.tournament_date).toISOString().slice(0, 10),
+          title: game?.title || draft?.title || null,
           venue,
-          venueKey: String(game?.venue_id ?? draft.venue_id ?? venue),
+          venueKey: String(game?.venue_id ?? draft?.venue_id ?? venue),
         },
       ];
     })

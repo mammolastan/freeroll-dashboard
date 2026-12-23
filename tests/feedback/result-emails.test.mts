@@ -309,13 +309,14 @@ test('two games in a night: the email is for the better place, whichever was fin
   await fetch(`${ON}/api/feedback/${link}/`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"rating":5}' });
   assert.equal((await db.gameFeedback.findFirstOrThrow({ where: { rating: 5 } })).tournament_draft_id, good);
 
-  // A correction of either game sends nobody a second one
+  // Each row names its game, also after a correction, and that sends nobody a second email
   for (const [id, minutes] of [[bad, 120], [good, 150]]) {
     await reopen(id);
     await finalize(id, at(minutes));
     await send(minutes + 15);
   }
   assert.equal(emails.length, 3);
+  for (const row of await db.gameFeedback.findMany({ include: { games: true } })) assert.equal(row.games?.tournament_draft_id, row.tournament_draft_id);
 });
 
 test('two games in a night: three games, another night, and a result that is too old', async () => {
@@ -481,6 +482,13 @@ test('on the site: finalizing and reopening a real tournament, and the profile s
   assert.deepEqual(await statuses(), { ann: 'queued', bob: 'other_game' });
   await post(`/api/tournament-drafts/${game}/revert/`);
   assert.deepEqual(await statuses(), { bob: 'other_game' });
+  // Reopening deletes the game, so its id is gone; finalizing again fills in the new one
+  const gameIds = async () => (await db.gameFeedback.findMany()).map((r) => r.game_id);
+  assert.deepEqual(await gameIds(), [null]);
+  for (const uid of ['ann', 'bob']) await person(uid); // Reopening also removed them: they have no other results
+  await post(`/api/tournament-drafts/${game}/integrate/`);
+  const { id } = await db.games.findFirstOrThrow({ where: { tournament_draft_id: game } });
+  assert.deepEqual(await gameIds(), [id, id]);
 
   const patch = (body: object) => call('/api/profile/', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const choice = async () => (await (await call('/api/profile/')).json()).email_contact_status;

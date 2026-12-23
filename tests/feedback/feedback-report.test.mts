@@ -44,9 +44,9 @@ const night = async (date: string, league_id = 1, gameVenue: number | null = lea
   if (gameVenue) await db.games.create({ data: { uid: `g${id}`, league_id, venue_id: gameVenue, date: new Date(date), tournament_draft_id: id } });
   return id;
 };
-const row = (tournament_draft_id: number, player_uid: string, rating: number | null, fields: object = {}, league_id = 1) =>
+const row = async (tournament_draft_id: number, player_uid: string, rating: number | null, fields: object = {}, league_id = 1) =>
   db.gameFeedback.create({
-    data: { league_id, tournament_draft_id, player_uid, rating, email_status: 'sent', email_due_at: NOW, answer_until: NOW, answered_at: rating ? NOW : null, ...fields },
+    data: { league_id, game_id: (await db.games.findFirst({ where: { tournament_draft_id } }))?.id, tournament_draft_id, player_uid, rating, email_status: 'sent', email_due_at: NOW, answer_until: NOW, answered_at: rating ? NOW : null, ...fields },
   });
 
 test('averages per night and per venue and month, and only this league', async () => {
@@ -72,6 +72,13 @@ test('averages per night and per venue and month, and only this league', async (
   assert.deepEqual(r.venues.map((v) => [v.name, v.total.answers, v.months[5].answers, v.months[0].average]), [['aces hall', 3, 3, null], ['Moved to', 1, 0, 4]]);
   // Someone's address only if they said the league may contact them
   assert.deepEqual(r.comments.map((c) => [c.player, c.comment, c.email]), [['bob', null, 'bob@players.test'], ['ann', 'Great <b>night</b>', null]]);
+});
+
+test('old tournaments are cleaned up: the feedback stays', async () => {
+  const now = await report(1, NOW);
+  const open = await db.tournamentDraft.findFirstOrThrow({ where: { tournament_date: new Date('2026-12-10') } });
+  await db.tournamentDraft.deleteMany({ where: { league_id: 1, id: { not: open.id } } });
+  assert.deepEqual(await report(1, NOW), now);
 });
 
 test('the month is the one in the league, not in UTC', async () => {
