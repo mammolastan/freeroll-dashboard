@@ -336,7 +336,7 @@ export const leagueConfigSchema = z.object({
       'Emails every player of a game about 15 minutes after its tournament is finalized: their place and points, a link to the results, their new place in the season, and five stars to rate the night. A star opens a page where they can add what was good or bad, a comment, and whether the league may contact them. No login needed. Owners read the answers on the Feedback page.',
     whenToUseIt: 'When the league wants players to see their result right away and wants to hear how the nights are going.',
     affects:
-      'Only players with an email address on their account who did not unsubscribe. Someone who is also checked in to another active game gets no email for this one, but when that other game is finalized, so people who play two games in a night usually get one email. Games finalized more than 3 days after their date send nothing. Players see that their name and answers are shown to the owners. It starts with the next tournament that is finalized.',
+      'Only players with an email address on their account who did not unsubscribe. People who play two games in a night usually get one email: nothing is sent while they are checked in to another active game, and once the last one is finalized they get the email for the game they placed better in. Games finalized more than 3 days after their date send nothing. Players see that their name and answers are shown to the owners. It starts with the next tournament that is finalized.',
     risk: 'medium',
     adminPage: 'settings',
   }),

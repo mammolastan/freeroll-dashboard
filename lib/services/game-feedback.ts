@@ -72,9 +72,10 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
       where: { id: row.tournament_draft_id },
       select: { tournament_date: true, venue_id: true, venue: true, title: true },
     }),
-    // Missing while a tournament is reopened to correct it; the newest one counts
+    // Missing while a tournament is reopened to correct it. The tournament itself is
+    // missing once it has been cleaned up, so the game comes first
     prisma.games.findFirst({
-      where: { tournament_draft_id: row.tournament_draft_id },
+      where: row.game_id ? { id: row.game_id } : { tournament_draft_id: row.tournament_draft_id },
       orderBy: { id: 'desc' },
       select: {
         uid: true,
@@ -92,7 +93,8 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
     where: shown ? { id: shown.player_id } : { uid: row.player_uid },
     select: { id: true, uid: true, first_name: true, nickname: true },
   });
-  if (!league || !player || !draft) return null;
+  const night = game ? { date: game.date, venue: game.venues.name } : draft && { date: draft.tournament_date, venue: draft.venue };
+  if (!league || !player || !night) return null;
 
   // The game's bonus for everyone, plus this player's bonus triggers
   const bonus =
@@ -105,9 +107,9 @@ export async function viewFeedback(row: GameFeedback, now = new Date()) {
     playerUid: player.uid,
     isTest: isTest(row),
     playerName: player.nickname?.trim() || player.first_name?.trim() || null,
-    date: (game?.date ?? draft.tournament_date).toISOString().slice(0, 10),
-    title: game?.title || draft.title || null,
-    venue: game?.venues.name ?? draft.venue,
+    date: night.date.toISOString().slice(0, 10),
+    title: game?.title || draft?.title || null,
+    venue: night.venue,
     result:
       game && own?.placement
         ? {

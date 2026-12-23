@@ -1,4 +1,4 @@
-import type { Prisma } from '@prisma/client';
+import type { GameFeedback, Prisma } from '@prisma/client';
 import { canSendAutomaticEmail, isEmailAddress, sendEmail, wasSurelyNotSent } from '@/lib/email';
 import { feedbackToken } from '@/lib/feedback-token';
 import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
@@ -17,9 +17,10 @@ import { ANSWER_DAYS, isTest, viewFeedback } from '@/lib/services/game-feedback'
  * not unsubscribe. They go out DELAY_MINUTES later, so a quick correction is in.
  *
  * One email a night for people who play two games: a player who is also checked in
- * to another active game gets none for this one. They get it when that other game
- * is finalized. Checked when the email is queued and again before it is sent,
- * because players often join the next game in between.
+ * to another active game gets none for this one. Checked when the email is queued
+ * and again before it is sent, because players often join the next game in between.
+ * Once their last game of the night is finalized they get the email for the game
+ * they placed best in, whichever game was finalized first (see bestOfNight).
  *
  * Trial: while it is off, one owner can get a test email per game (resultEmailTestFor),
  * as the player in 4th place would see it. No player gets anything. Its status has
@@ -84,10 +85,17 @@ async function inAnotherGame(draftId: number, playerUids: string[], now: Date, t
 /** Call after a tournament is finalized. Never throws: the results are already saved. */
 export async function queueResultEmails(draftId: number, now = new Date()): Promise<void> {
   try {
+    await linkToGame(draftId);
     if (canSendAutomaticEmail()) await queue(draftId, now);
   } catch (error) {
     console.error(`[result-email] Could not queue the emails of tournament ${draftId} (${errorCode(error)})`);
   }
+}
+
+/** Finalizing again after a correction makes a new game: what players said before belongs to that one now. */
+async function linkToGame(draftId: number) {
+  const game = await prisma.games.findFirst({ where: { tournament_draft_id: draftId }, orderBy: { id: 'desc' }, select: { id: true } });
+  if (game) await prisma.gameFeedback.updateMany({ where: { tournament_draft_id: draftId }, data: { game_id: game.id } });
 }
 
 async function queue(draftId: number, now: Date) {
@@ -95,6 +103,7 @@ async function queue(draftId: number, now: Date) {
     where: { tournament_draft_id: draftId },
     orderBy: { id: 'desc' },
     select: {
+      id: true,
       date: true,
       league_id: true,
       leagues: { select: { slug: true, league_settings: true } },
@@ -111,7 +120,7 @@ async function queue(draftId: number, now: Date) {
     if (!player_uid || !(await isLeagueOwner(player_uid, game.league_id))) return;
     try {
       await prisma.gameFeedback.create({
-        data: { league_id: game.league_id, tournament_draft_id: draftId, player_uid, email_status: 'test_queued', ...times },
+        data: { league_id: game.league_id, game_id: game.id, tournament_draft_id: draftId, player_uid, email_status: 'test_queued', ...times },
       });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -129,7 +138,7 @@ async function queue(draftId: number, now: Date) {
     const key = { tournament_draft_id: draftId, player_uid: uid };
     try {
       await prisma.gameFeedback.create({
-        data: { ...key, league_id: game.league_id, email_status, ...times },
+        data: { ...key, league_id: game.league_id, game_id: game.id, email_status, ...times },
       });
     } catch (error) {
       if (!isUniqueViolation(error)) throw error;
@@ -150,6 +159,8 @@ async function requeue(key: { tournament_draft_id: number; player_uid: string },
     select: { id: true },
   });
   if (later) return false;
+  // The email can also be for an earlier game of the night, where they placed better
+  if ((await sameNight(row)).some((other) => HAD_EMAIL.includes(other.email_status))) return false;
   const { count } = await prisma.gameFeedback.updateMany({
     where: { id: row.id, email_status: 'other_game' },
     data: { email_status, email_due_at: due, email_attempts: 0 },
@@ -168,6 +179,42 @@ export async function cancelResultEmails(draftId: number): Promise<void> {
 
 const wantsEmail = (player: { email: string | null; email_contact_status: 'in' | 'out' | null }) =>
   isEmailAddress(player.email?.trim()) && player.email_contact_status !== 'out';
+
+// ---------------------------------------------------------------- two games in a night
+
+/** They have this email, may have it, or it is on its way. */
+const HAD_EMAIL = ['queued', 'sending', 'sent', 'failed'];
+
+/** The player's rows for the other finalized games of the same date. */
+async function sameNight(row: GameFeedback) {
+  const own = await prisma.tournamentDraft.findUnique({ where: { id: row.tournament_draft_id }, select: { tournament_date: true } });
+  if (!own) return [];
+  const others = await prisma.gameFeedback.findMany({ where: { player_uid: row.player_uid, league_id: row.league_id, id: { not: row.id } } });
+  const drafts = await prisma.tournamentDraft.findMany({
+    where: { id: { in: others.map((other) => other.tournament_draft_id) }, tournament_date: own.tournament_date, status: 'integrated' },
+    select: { id: true },
+  });
+  return others.filter((other) => drafts.some((draft) => draft.id === other.tournament_draft_id));
+}
+
+/**
+ * The game of the night to write about: where the player placed best, then where they
+ * got the most points, then the one finalized last. Only games they were skipped for
+ * can take the place of this one, and only if no email of that night went out before.
+ */
+async function bestOfNight(row: GameFeedback, now: Date): Promise<GameFeedback> {
+  const others = await sameNight(row);
+  if (others.some((other) => HAD_EMAIL.includes(other.email_status))) return row;
+  const skipped = others.filter((other) => other.email_status === 'other_game' && !isTooLate(other, now));
+  if (!skipped.length) return row;
+  const games = await Promise.all(
+    [row, ...skipped].map(async (game) => ({ game, result: (await viewFeedback(game, now))?.result }))
+  );
+  const [best] = games
+    .flatMap(({ game, result }) => (result ? [{ game, result }] : []))
+    .sort((a, b) => a.result.placement - b.result.placement || b.result.points - a.result.points || b.game.id - a.game.id);
+  return best?.game ?? row;
+}
 
 // ---------------------------------------------------------------- sending
 
@@ -236,6 +283,10 @@ export async function sendDueResultEmails(clock: () => Date = () => new Date()):
       await save({ email_status: email });
       continue;
     }
+    if ('instead' in email) {
+      if (email.instead) due.push(email.instead); // In this same round
+      continue;
+    }
     try {
       await sendEmail(email);
     } catch (error) {
@@ -252,10 +303,13 @@ const retryOrFail = (attempts: number, now: Date): { email_status: Status; email
     ? { email_status: 'failed' }
     : { email_status: 'queued', email_due_at: new Date(now.getTime() + RETRY_MINUTES * MINUTE) };
 
-/** The email as things are now, or the reason there is none. */
-async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date, rankings: Rankings) {
-  // Counted from when it was queued: a retry moves email_due_at
-  if (now.getTime() - row.answer_until.getTime() + ANSWER_DAYS * DAY > MAX_LATE_HOURS * 60 * MINUTE) return 'too_late';
+/** Counted from when it was queued: a retry moves email_due_at. */
+const isTooLate = (row: GameFeedback, now: Date) =>
+  now.getTime() - row.answer_until.getTime() + ANSWER_DAYS * DAY > MAX_LATE_HOURS * 60 * MINUTE;
+
+/** The email as things are now, the reason there is none, or the row of the game to write about instead. */
+async function prepare(row: GameFeedback, now: Date, rankings: Rankings) {
+  if (isTooLate(row, now)) return 'too_late';
   const [config, player, draft] = await Promise.all([
     getLeagueConfig(row.league_id),
     prisma.players_v2.findUnique({ where: { uid: row.player_uid }, select: { uid: true, email: true, email_contact_status: true } }),
@@ -270,6 +324,18 @@ async function prepare(row: Prisma.GameFeedbackGetPayload<object>, now: Date, ra
   if (draft?.status !== 'integrated') return 'reopened';
   if (!player || !wantsEmail(player)) return 'no_email';
   if (!test && (await inAnotherGame(row.tournament_draft_id, [player.uid], now, config.timezone)).size > 0) return 'other_game';
+  const best = test ? row : await bestOfNight(row, now);
+  if (best.id !== row.id) {
+    // The two change places, so the ratings and the Feedback page stay with the right game
+    await prisma.$transaction([
+      prisma.gameFeedback.updateMany({ where: { id: row.id }, data: { email_status: 'other_game' } }),
+      prisma.gameFeedback.updateMany({
+        where: { id: best.id, email_status: 'other_game' },
+        data: { email_status: 'queued', email_due_at: now, email_attempts: 0 },
+      }),
+    ]);
+    return { instead: await prisma.gameFeedback.findFirst({ where: { id: best.id, email_status: 'queued' } }) };
+  }
   const view = await viewFeedback(row, now);
   if (!view?.result) return 'reopened';
 

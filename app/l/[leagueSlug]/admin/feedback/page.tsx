@@ -47,7 +47,7 @@ export default async function FeedbackPage({ params }: { params: Promise<{ leagu
             <span className="text-3xl font-bold text-white">{total.average === null ? '–' : total.average.toFixed(1)}</span>{' '}
             out of 5 from {count(total.answers, 'answer')} to {count(emailed, 'email')}
           </p>
-          <Nights report={report} leagueSlug={leagueSlug} />
+          <Nights report={report} />
           <Venues report={report} />
           <Comments report={report} />
         </>
@@ -78,24 +78,17 @@ const Stars = ({ rating }: { rating: number }) => (
   </span>
 );
 
-function Nights({ report, leagueSlug }: { report: FeedbackReport; leagueSlug: string }) {
+function Nights({ report }: { report: FeedbackReport }) {
   return (
-    <Card title="Nights" note="The average of each night. With only a few answers, one player can swing it.">
+    <Card title="Nights">
       <ul className="divide-y divide-white/10">
         {report.nights.map((night) => (
           <li key={night.id} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
             <div className="min-w-0">
               <p className="break-words font-medium text-white">
-                {night.gameUid ? (
-                  <Link href={`/l/${leagueSlug}/games/${night.gameUid}`} className="hover:underline">{night.title ?? night.venue}</Link>
-                ) : (
-                  (night.title ?? night.venue)
-                )}
+                {[...new Set([night.title ?? night.venue, night.venue])].join(' · ')}
               </p>
-              <p className="break-words text-sm text-white/60">
-                {longDate(night.date)}
-                {night.title && ` · ${night.venue}`}
-              </p>
+              <p className="text-sm text-white/60">{longDate(night.date)}</p>
               {night.topics.length > 0 && (
                 <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
                   {night.topics.map(({ label, isGood, count: times }) => (
