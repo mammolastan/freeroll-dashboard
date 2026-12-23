@@ -59,7 +59,7 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
     prisma.games.findMany({
       where: { league_id: leagueId, ...inDrafts },
       orderBy: { id: 'asc' },
-      select: { uid: true, tournament_draft_id: true, date: true, title: true, venue_id: true, venues: { select: { name: true } } },
+      select: { tournament_draft_id: true, date: true, title: true, venue_id: true, venues: { select: { name: true } } },
     }),
   ]);
 
@@ -73,7 +73,6 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
         draft.id,
         {
           id: draft.id,
-          gameUid: game?.uid ?? null,
           date: (game?.date ?? draft.tournament_date).toISOString().slice(0, 10),
           title: game?.title || draft.title || null,
           venue,
