@@ -3,7 +3,7 @@ title: Feature: Player Feedback
 released: 2026-12-20
 for: League owners
 summary: Players get an email with their result after every game, and can rate the night with one tap. League owners see it all in one place.
-image: /images/blog/player-feedback/feedback-page.png
+image: /images/blog/player-feedback/thumbnail.png
 draft: true
 ---
 
