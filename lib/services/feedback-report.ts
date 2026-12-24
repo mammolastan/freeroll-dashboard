@@ -126,18 +126,22 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
     .sort((a, b) => (b.answered_at?.getTime() ?? 0) - (a.answered_at?.getTime() ?? 0) || b.id - a.id);
   const shown = written.slice(0, MAX_COMMENTS);
   const players = await prisma.players_v2.findMany({
-    where: { uid: { in: shown.map((answer) => answer.player_uid) } },
+    where: { uid: { in: [...new Set(answers.map((answer) => answer.player_uid))] } },
     select: { uid: true, first_name: true, last_name: true, nickname: true, email: true },
   });
   const playerOf = new Map(players.map((player) => [player.uid, player]));
-  const comments = shown.map((answer) => {
-    const player = playerOf.get(answer.player_uid);
+  const nameOf = (uid: string) => {
+    const player = playerOf.get(uid);
     const fullName = [player?.first_name, player?.last_name].map((part) => part?.trim()).filter(Boolean).join(' ');
     const nickname = player?.nickname?.trim();
+    return fullName && nickname && nickname !== fullName ? `${fullName} (${nickname})` : fullName || nickname || 'Unknown player';
+  };
+  const comments = shown.map((answer) => {
+    const player = playerOf.get(answer.player_uid);
     return {
       id: answer.id,
       night: nightOf.get(answer.tournament_draft_id)!,
-      player: fullName && nickname && nickname !== fullName ? `${fullName} (${nickname})` : fullName || nickname || 'Unknown player',
+      player: nameOf(answer.player_uid),
       rating: answer.rating,
       topics: readTags(answer.tags).map((key) => topicLabel(key, answer.rating)),
       comment: answer.comment,
@@ -152,7 +156,14 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
     months,
     total: score(answers.map((answer) => answer.rating)),
     emailed: rows.length,
-    nights: nights.slice(0, MAX_NIGHTS),
+    nights: nights.slice(0, MAX_NIGHTS).map((night) => ({
+      ...night,
+      /** Who rated the night, best rating first. */
+      ratings: answers
+        .filter((answer) => answer.tournament_draft_id === night.id)
+        .map((answer) => ({ id: answer.id, player: nameOf(answer.player_uid), rating: answer.rating }))
+        .sort((a, b) => b.rating - a.rating || a.player.localeCompare(b.player)),
+    })),
     moreNights: Math.max(0, nights.length - MAX_NIGHTS),
     venues,
     comments,
