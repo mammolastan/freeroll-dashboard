@@ -170,7 +170,7 @@ test('a section links every page where its answers can be changed', async () => 
   const pages = async (section) => (await status({ section })).current.adminPages.map((p) => p.name);
   assert.deepEqual(await pages('game_format'), ['Game Defaults', 'Blind Schedules']);
   assert.deepEqual(await pages('extras'), ['Bonus Triggers', 'Badges']);
-  assert.deepEqual(await pages('branding_and_screens'), ['Branding', 'Identity', 'Featured']);
+  assert.deepEqual(await pages('branding_and_screens'), ['Branding', 'Identity', 'TV screen layout']);
 });
 
 test('every tool a section names exists', async () => {

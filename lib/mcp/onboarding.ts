@@ -151,7 +151,7 @@ const SECTIONS: Record<OnboardingSection, Section> = {
     tools: [],
     goodToKnow: ['The app icon and the league image are pictures, so the owner uploads them on the Identity page.'],
     ifSkipped: 'The league uses the standard look.',
-    pages: ['branding', 'settings', 'featured'],
+    pages: ['branding', 'settings', 'tv-screen-layout'],
   },
 };
 

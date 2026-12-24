@@ -75,7 +75,7 @@ export default function AdminSidebar({
       icon: ListOrdered,
     },
     { href: `${base}/badges`, label: "Badges", icon: Star },
-    { href: `${base}/featured`, label: "Featured", icon: Sparkles },
+    { href: `${base}/tv-screen-layout`, label: "TV screen layout", icon: Sparkles },
     { href: `${base}/members`, label: "Players", icon: Users },
     { href: `${base}/help`, label: "Help & Training", icon: BookOpen },
   ];

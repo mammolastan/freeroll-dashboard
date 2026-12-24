@@ -50,7 +50,7 @@ export const ADMIN_PAGES = {
   venues: 'Venues',
   badges: 'Badges',
   navigation: 'Navigation',
-  featured: 'Featured',
+  'tv-screen-layout': 'TV screen layout',
   sms: 'SMS',
   tournaments: 'Tournaments',
   'tournament-entry': 'Tournament Entry',
@@ -209,7 +209,7 @@ export const leagueConfigSchema = z.object({
       'Shows or hides badges everywhere players can see them: profiles, season rankings, the Badges page and its link, and the Recent Badges slide on the TV screen. It covers all badges at once; single badges cannot be switched off.',
     whenToUseIt: 'Switch it off when the league does not give out badges.',
     affects:
-      'When off, it wins over the Badges tile on the Navigation page and Recent Badges on the Featured page. When on, those two still decide for their own place. TV screens follow the next time they are opened or reloaded. Admins can still award badges. Badges already awarded are kept and come back when it is switched on again.',
+      'When off, it wins over the Badges tile on the Navigation page and Recent Badges on the TV screen layout page. When on, those two still decide for their own place. TV screens follow the next time they are opened or reloaded. Admins can still award badges. Badges already awarded are kept and come back when it is switched on again.',
     risk: 'low',
     adminPage: 'badges',
   }),
@@ -296,7 +296,7 @@ export const leagueConfigSchema = z.object({
       adminPage: 'game-defaults',
     }),
     defaultTDMessage: working(z.string(), {
-      area: 'game_defaults',
+      area: 'tv_screen',
       label: 'Default TD Message',
       whatItDoes:
         'The text on the TV screen while the tournament director has not posted a message in that game. Markdown formatting works.',
@@ -304,7 +304,7 @@ export const leagueConfigSchema = z.object({
       affects:
         'The TV screen of every game without messages, including games already running. It disappears from a game as soon as the director posts a message or photo there.',
       risk: 'low',
-      adminPage: 'game-defaults',
+      adminPage: 'tv-screen-layout',
     }),
   }),
   smsEnabled: working(z.boolean(), {
@@ -383,11 +383,11 @@ export const leagueConfigSchema = z.object({
       area: 'tv_screen',
       label: 'Slide Duration',
       whatItDoes:
-        'How long each slide stays on the TV screen. One setting for both moving columns: messages and chat, and ads and featured content. The admin page offers 5, 10, 15, 20, 30, 45 or 60 seconds.',
+        'How long each slide stays on the TV screen. One setting for both moving columns: messages and chat, and ads and other slides. The admin page offers 5, 10, 15, 20, 30, 45 or 60 seconds.',
       whenToUseIt: 'Longer when slides have much text to read.',
       affects: 'All TV screens the next time they are opened or reloaded.',
       risk: 'low',
-      adminPage: 'featured',
+      adminPage: 'tv-screen-layout',
     }),
     featuredModules: z.object({
       otherActiveGames: working(z.boolean(), {
@@ -398,7 +398,7 @@ export const leagueConfigSchema = z.object({
         affects:
           'TV screens the next time they are opened or reloaded. Directors can change it for a single game. Nothing shows when no other game has started.',
         risk: 'low',
-        adminPage: 'featured',
+        adminPage: 'tv-screen-layout',
       }),
       recentBadges: working(z.boolean(), {
         area: 'tv_screen',
@@ -408,7 +408,7 @@ export const leagueConfigSchema = z.object({
         affects:
           'TV screens the next time they are opened or reloaded. Directors can change it for a single game. It only shows while Display Badges is also on.',
         risk: 'low',
-        adminPage: 'featured',
+        adminPage: 'tv-screen-layout',
       }),
     }),
   }),

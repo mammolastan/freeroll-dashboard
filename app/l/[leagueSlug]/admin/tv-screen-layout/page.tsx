@@ -1,4 +1,4 @@
-// app/l/[leagueSlug]/admin/featured/page.tsx
+// app/l/[leagueSlug]/admin/tv-screen-layout/page.tsx
 
 "use client";
 
@@ -10,6 +10,7 @@ import {
   X,
   Check,
   Image as ImageIcon,
+  Megaphone,
   Monitor,
   Users,
   Upload,
@@ -36,10 +37,18 @@ interface TVScreenSettings {
   };
 }
 
-export default function FeaturedAdminPage() {
+const MODULE_NAMES: Record<keyof TVScreenSettings["featuredModules"], string> = {
+  otherActiveGames: "Other Active Games",
+  recentBadges: "Recent Badges",
+};
+
+export default function TVScreenLayoutPage() {
   const { leagueSlug } = useParams();
   const [ads, setAds] = useState<Ad[]>([]);
   const [tvSettings, setTvSettings] = useState<TVScreenSettings | null>(null);
+  const [tdMessage, setTdMessage] = useState("");
+  const [savedTdMessage, setSavedTdMessage] = useState("");
+  const [savingTdMessage, setSavingTdMessage] = useState(false);
   const [badgesEnabled, setBadgesEnabled] = useState(true);
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
@@ -141,6 +150,9 @@ export default function FeaturedAdminPage() {
       const data = await res.json();
       setBadgesEnabled(data.config.badgesEnabled);
       setTvSettings(data.config.tvScreenSettings);
+      const message = data.config.gameDefaults.defaultTDMessage || "";
+      setTdMessage(message);
+      setSavedTdMessage(message);
     } catch (error) {
       console.error("Error fetching TV settings:", error);
     }
@@ -330,7 +342,7 @@ export default function FeaturedAdminPage() {
         showToast("Failed to update setting", "error");
       } else {
         showToast(
-          `Other Active Games ${newValue ? "enabled" : "disabled"}`,
+          `${MODULE_NAMES[module]} ${newValue ? "enabled" : "disabled"}`,
           "success"
         );
       }
@@ -390,6 +402,30 @@ export default function FeaturedAdminPage() {
     }
   };
 
+  const handleSaveTdMessage = async () => {
+    setSavingTdMessage(true);
+    try {
+      const res = await fetch(`/api/${leagueSlug}/admin/config`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gameDefaults: { defaultTDMessage: tdMessage } }),
+      });
+
+      if (res.ok) {
+        setSavedTdMessage(tdMessage);
+        showToast("Default TD Message saved", "success");
+      } else {
+        const err = await res.json().catch(() => null);
+        showToast(err?.error || "Failed to save message", "error");
+      }
+    } catch (error) {
+      console.error("Error saving default TD message:", error);
+      showToast("Failed to save message", "error");
+    } finally {
+      setSavingTdMessage(false);
+    }
+  };
+
   // Separate active and inactive ads
   const activeAds = ads.filter((a) => a.isActive);
   const inactiveAds = ads.filter((a) => !a.isActive);
@@ -397,9 +433,9 @@ export default function FeaturedAdminPage() {
   if (loading) {
     return (
       <div className="max-w-3xl">
-        <h2 className="text-xl font-bold text-white mb-1">Featured Content</h2>
+        <h2 className="text-xl font-bold text-white mb-1">TV screen layout</h2>
         <p className="text-white/40 text-sm mb-8">
-          Manage ads and featured modules for TV screens
+          Choose what TV screens show, and manage ads
         </p>
         <div className="bg-white/5 border border-white/10 rounded-xl p-8 text-center">
           <p className="text-white/40 text-sm">Loading...</p>
@@ -423,9 +459,9 @@ export default function FeaturedAdminPage() {
 
       {/* Header */}
       <div className="mb-8">
-        <h2 className="text-xl font-bold text-white mb-1">Featured Content</h2>
+        <h2 className="text-xl font-bold text-white mb-1">TV screen layout</h2>
         <p className="text-white/40 text-sm">
-          Manage ads and featured modules for TV screens
+          Choose what TV screens show, and manage ads
         </p>
       </div>
 
@@ -434,12 +470,12 @@ export default function FeaturedAdminPage() {
         <div className="px-4 py-3 border-b border-white/10">
           <h3 className="text-sm font-medium text-white/70 uppercase tracking-wider flex items-center gap-2">
             <Monitor size={16} />
-            Featured Modules (League Defaults)
+            Slides (League Defaults)
           </h3>
         </div>
         <div className="p-4 space-y-4">
           <p className="text-white/50 text-sm">
-            These settings control which modules appear by default on TV screens.
+            These settings control which slides appear by default on TV screens.
             TDs can override these settings for individual games.
           </p>
 
@@ -534,6 +570,38 @@ export default function FeaturedAdminPage() {
               />
             </button>
           </div>
+        </div>
+      </div>
+
+      {/* Default TD Message */}
+      <div className="bg-white/5 border border-white/10 rounded-xl overflow-hidden mb-6">
+        <div className="px-4 py-3 border-b border-white/10">
+          <h3 className="text-sm font-medium text-white/70 uppercase tracking-wider flex items-center gap-2">
+            <Megaphone size={16} />
+            <label htmlFor="default-td-message">Default TD Message</label>
+          </h3>
+        </div>
+        <div className="p-4 space-y-4">
+          <p className="text-white/50 text-sm">
+            Shown on the TV screen of a game until its TD posts a message or
+            photo. Supports markdown formatting.
+          </p>
+          <textarea
+            id="default-td-message"
+            value={tdMessage}
+            onChange={(e) => setTdMessage(e.target.value)}
+            disabled={!tvSettings || savingTdMessage}
+            placeholder="Welcome to tonight's tournament! Good luck everyone..."
+            rows={4}
+            className="w-full px-3 py-2 bg-white/10 border border-white/20 rounded-lg text-white text-sm placeholder-white/30 focus:outline-none focus:border-emerald-500 resize-y disabled:opacity-50"
+          />
+          <button
+            onClick={handleSaveTdMessage}
+            disabled={!tvSettings || savingTdMessage || tdMessage === savedTdMessage}
+            className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {savingTdMessage ? "Saving..." : "Save message"}
+          </button>
         </div>
       </div>
 

@@ -26,7 +26,7 @@ const USED_FOR: Record<AdminPage, string> = {
   scoring: 'points for each place',
   'game-defaults': 'what new games start with',
   navigation: 'homepage tiles and menu links',
-  featured: 'ads and slides on the TV screen',
+  'tv-screen-layout': 'slides, ads and the default message on the TV screen',
   sms: 'text messages',
   settings: 'league name, time zone, league image, app icon, weekly cleanup email, result emails to players',
   branding: 'color theme',

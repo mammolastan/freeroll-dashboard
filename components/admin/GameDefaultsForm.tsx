@@ -15,7 +15,6 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig, blindSched
   const [form, setForm] = useState({
     allowChat: initialConfig.gameDefaults.allowChat,
     allowSelfCheckIn: initialConfig.gameDefaults.allowSelfCheckIn,
-    defaultTDMessage: initialConfig.gameDefaults.defaultTDMessage || '',
     defaultStartPoints: String(initialConfig.gameDefaults.defaultStartPoints),
     // '' = nothing chosen; also used when the saved schedule has since been deleted
     defaultBlindScheduleId: blindSchedules.some(s => s.id === savedScheduleId)
@@ -32,7 +31,7 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig, blindSched
   }
 
   function handleTextChange(
-    field: 'defaultTDMessage' | 'defaultStartPoints' | 'defaultBlindScheduleId',
+    field: 'defaultStartPoints' | 'defaultBlindScheduleId',
     value: string
   ) {
     setForm(prev => ({ ...prev, [field]: value }));
@@ -43,11 +42,11 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig, blindSched
     setSaving(true);
     setError(null);
     try {
-      const patch: Partial<LeagueConfig> = {
+      // The Default TD Message is saved on the TV screen layout page; keys left out keep their value
+      const patch = {
         gameDefaults: {
           allowChat: form.allowChat,
           allowSelfCheckIn: form.allowSelfCheckIn,
-          defaultTDMessage: form.defaultTDMessage,
           defaultStartPoints: Number(form.defaultStartPoints || 0),
           defaultBlindScheduleId: form.defaultBlindScheduleId
             ? Number(form.defaultBlindScheduleId)
@@ -173,25 +172,6 @@ export default function GameDefaultsForm({ leagueSlug, initialConfig, blindSched
           className="w-32 px-3 py-2 bg-gray-800 border border-white/20 rounded-lg text-white
                      focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
         />
-      </div>
-
-      {/* Default TD Message */}
-      <div className="bg-white/5 border border-white/10 rounded-xl p-6">
-        <div>
-          <h3 className="text-white font-medium">Default TD Message</h3>
-          <p className="text-white/40 text-sm mt-1 mb-4">
-            Displayed on the TV screen when there are no TD messages.
-            Supports markdown formatting.
-          </p>
-          <textarea
-            value={form.defaultTDMessage}
-            onChange={(e) => handleTextChange('defaultTDMessage', e.target.value)}
-            placeholder="Welcome to tonight's tournament! Good luck everyone..."
-            rows={4}
-            className="w-full px-3 py-2 bg-gray-800 border border-white/20 rounded-lg text-white placeholder-white/30
-                       focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent resize-y"
-          />
-        </div>
       </div>
 
       {/* Save Button */}

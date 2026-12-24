@@ -799,7 +799,7 @@ export function TDMessagesScreen({
                   TV Screen Modules
                 </h2>
                 <p className="text-gray-400 text-xs">
-                  Control what appears in the Featured section
+                  Choose which slides the TV screen shows for this game
                 </p>
               </div>
             </div>
