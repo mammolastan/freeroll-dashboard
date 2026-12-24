@@ -69,6 +69,8 @@ test('averages per night and per venue and month, and only this league', async (
     ['2026-12-18', 3.5, 2, 3], ['2026-12-10', 3, 1, 1], ['2026-07-01', 4, 1, 1],
   ]);
   assert.deepEqual(r.nights[0].topics.map((t) => [t.label, t.count]), [['Venue problems', 1], ['Venue', 1], ['Host / dealer', 1]]);
+  // Everyone who rated the night, best first; not those who were asked and said nothing
+  assert.deepEqual(r.nights.map((n) => n.ratings.map((a) => [a.player, a.rating])), [[['ann', 5], ['bob', 2]], [['bob', 3]], [['ann', 4]]]);
   assert.deepEqual(r.venues.map((v) => [v.name, v.total.answers, v.months[5].answers, v.months[0].average]), [['aces hall', 3, 3, null], ['Moved to', 1, 0, 4]]);
   // Someone's address only if they said the league may contact them
   assert.deepEqual(r.comments.map((c) => [c.player, c.comment, c.email]), [['bob', null, 'bob@players.test'], ['ann', 'Great <b>night</b>', null]]);

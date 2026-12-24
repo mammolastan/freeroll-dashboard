@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import { getServerSession } from 'next-auth';
 import Link from 'next/link';
@@ -78,37 +79,65 @@ const Stars = ({ rating }: { rating: number }) => (
   </span>
 );
 
+type Night = FeedbackReport['nights'][number];
+
+function NightLine({ night }: { night: Night }) {
+  return (
+    <div className="flex min-w-0 flex-1 items-start justify-between gap-4">
+      <div className="min-w-0">
+        <p className="break-words font-medium text-white">
+          {[...new Set([night.venue, night.title ?? night.venue])].join(' · ')}
+        </p>
+        <p className="text-sm text-white/60">{longDate(night.date)}</p>
+        {night.topics.length > 0 && (
+          <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
+            {night.topics.map(({ label, isGood, count: times }) => (
+              <li
+                key={label}
+                className={`rounded-full px-2 py-0.5 ${isGood ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/20 text-red-200'}`}
+              >
+                {label}
+                {times > 1 && ` × ${times}`}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+      <div className="shrink-0 text-right">
+        <p className="text-xl font-bold text-white">
+          {night.average === null ? <span className="text-white/60">–</span> : <>{night.average.toFixed(1)} <span aria-hidden className="text-base text-amber-400">★</span></>}
+        </p>
+        <p className="text-xs text-white/60">{night.answers} of {night.emailed} answered</p>
+      </div>
+    </div>
+  );
+}
+
 function Nights({ report }: { report: FeedbackReport }) {
   return (
-    <Card title="Nights">
+    <Card title="Nights" note="Click a night to see who rated it.">
       <ul className="divide-y divide-white/10">
         {report.nights.map((night) => (
-          <li key={night.id} className="flex items-start justify-between gap-4 py-3 first:pt-0 last:pb-0">
-            <div className="min-w-0">
-              <p className="break-words font-medium text-white">
-                {[...new Set([night.title ?? night.venue, night.venue])].join(' · ')}
-              </p>
-              <p className="text-sm text-white/60">{longDate(night.date)}</p>
-              {night.topics.length > 0 && (
-                <ul className="mt-2 flex flex-wrap gap-1.5 text-xs">
-                  {night.topics.map(({ label, isGood, count: times }) => (
-                    <li
-                      key={label}
-                      className={`rounded-full px-2 py-0.5 ${isGood ? 'bg-emerald-500/15 text-emerald-200' : 'bg-red-500/20 text-red-200'}`}
-                    >
-                      {label}
-                      {times > 1 && ` × ${times}`}
+          <li key={night.id}>
+            {night.ratings.length === 0 ? (
+              // Nothing to open; as far in as the nights with an arrow
+              <div className="flex py-3 pl-6"><NightLine night={night} /></div>
+            ) : (
+              <details className="group">
+                <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg py-3 hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+                  <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-white/60 transition-transform group-open:rotate-90" />
+                  <NightLine night={night} />
+                </summary>
+                <ul className="mb-3 ml-6 space-y-2 rounded-lg bg-white/5 p-3 text-sm">
+                  {night.ratings.map(({ id, player, rating }) => (
+                    <li key={id} className="flex items-baseline justify-between gap-4">
+                      <span className="min-w-0 break-words text-white/90">{player}</span>
+                      <Stars rating={rating} />
                     </li>
                   ))}
                 </ul>
-              )}
-            </div>
-            <div className="shrink-0 text-right">
-              <p className="text-xl font-bold text-white">
-                {night.average === null ? <span className="text-white/60">–</span> : <>{night.average.toFixed(1)} <span aria-hidden className="text-base text-amber-400">★</span></>}
-              </p>
-              <p className="text-xs text-white/60">{night.answers} of {night.emailed} answered</p>
-            </div>
+              </details>
+            )}
           </li>
         ))}
       </ul>
