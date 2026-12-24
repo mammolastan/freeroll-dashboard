@@ -2,8 +2,11 @@
 import Link from "next/link";
 import FeaturesSection from "./FeaturesSection";
 import VideosSection from "./VideosSection";
+import LatestPostsSection from "./LatestPostsSection";
+import { getPosts } from "@/lib/blog/posts";
 
 export default function LandingPage() {
+  const posts = getPosts();
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-900 to-slate-800">
       {/* Leagues Section - Most Prominent */}
@@ -63,10 +66,20 @@ export default function LandingPage() {
 
       <VideosSection />
 
+      {posts.length > 0 && <LatestPostsSection posts={posts.slice(0, 3)} />}
+
       {/* Footer */}
       <footer className="py-8 px-4 text-center text-slate-500">
         <p>Open Bar League</p>
         <p className="mt-2 text-sm">
+          {posts.length > 0 && (
+            <>
+              <Link href="/blog/" className="hover:text-slate-300 underline">
+                Blog
+              </Link>
+              {" · "}
+            </>
+          )}
           <Link href="/privacy-policy" className="hover:text-slate-300 underline">
             Privacy Policy
           </Link>
