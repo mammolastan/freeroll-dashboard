@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { ClientUnavailableError, getMcpClient, McpClient } from '@/lib/mcp/clients';
-import { getMcpLeagueByResource, issuer, McpLeague, SCOPE, SCOPES } from '@/lib/mcp/config';
+import { getMcpTarget, issuer, McpAccess, McpLeague, SCOPES } from '@/lib/mcp/config';
 
 export interface AuthorizationRequest {
   client: McpClient;
   league: McpLeague;
+  access: McpAccess;
   redirectUri: string;
   codeChallenge: string;
   state?: string;
@@ -75,19 +76,20 @@ export async function checkAuthorizationRequest(
   if (get('code_challenge_method') !== 'S256' || !/^[\w-]{43}$/.test(codeChallenge ?? '')) {
     return fail('invalid_request', 'PKCE with S256 is required');
   }
-  // Other scopes are ignored rather than refused; both of ours are always granted together
-  const scope = get('scope');
-  if (scope && !scope.split(' ').some((s) => SCOPES.includes(s))) {
-    return fail('invalid_scope', `The available scopes are ${SCOPE}`);
-  }
-  const league = await getMcpLeagueByResource(get('resource') ?? '');
-  if (!league) {
+  const target = await getMcpTarget(get('resource') ?? '');
+  if (!target) {
     return fail('invalid_target', 'The resource parameter must be a league address');
+  }
+  // The address decides what is granted. Other scopes are ignored rather than refused
+  const scope = get('scope');
+  const available = SCOPES[target.access];
+  if (scope && !scope.split(' ').some((s) => available.includes(s))) {
+    return fail('invalid_scope', `The available scopes are ${available.join(' ')}`);
   }
 
   return {
     ok: true,
-    request: { client, league, redirectUri, codeChallenge: codeChallenge!, state },
+    request: { client, ...target, redirectUri, codeChallenge: codeChallenge!, state },
   };
 }
 
@@ -138,6 +140,7 @@ export function isSameOrigin(request: Request): boolean {
 export interface ApprovalForm {
   clientId: string;
   leagueId: number;
+  access: McpAccess;
   redirectUri: string;
   codeChallenge: string;
   state?: string;

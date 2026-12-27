@@ -4,11 +4,13 @@ import { prisma } from '@/lib/prisma';
 import { logMcp } from '@/lib/mcp/http';
 import {
   ACCESS_TOKEN_SECONDS,
+  accessOf,
   APPROVED_ACCESS,
   CODE_SECONDS,
   getMcpLeague,
-  getMcpLeagueByResource,
-  isLeagueOwner,
+  getMcpTarget,
+  mayConnect,
+  McpAccess,
   McpLeague,
   REFRESH_TOKEN_SECONDS,
   SCOPES,
@@ -19,16 +21,17 @@ const hash = (secret: string) => createHash('sha256').update(secret).digest('hex
 const newSecret = (prefix: string) => `${prefix}_${randomBytes(32).toString('base64url')}`;
 const inSeconds = (seconds: number) => new Date(Date.now() + seconds * 1000);
 
-/** Records the owner's approval and returns the one-time code for the assistant. */
+/** Records the person's approval and returns the one-time code for the assistant. */
 export async function createConnection(approval: {
   playerUid: string;
   leagueId: number;
+  access: McpAccess;
   clientId: string;
   clientName: string;
   redirectUri: string;
   codeChallenge: string;
 }): Promise<string> {
-  // Drop this owner's earlier approvals that were never completed
+  // Drop this person's earlier approvals that were never completed
   await prisma.mcpConnection.deleteMany({
     where: {
       player_uid: approval.playerUid,
@@ -45,7 +48,7 @@ export async function createConnection(approval: {
       client_id: approval.clientId,
       client_name: approval.clientName,
       redirect_uri: approval.redirectUri,
-      scope: APPROVED_ACCESS,
+      scope: APPROVED_ACCESS[approval.access],
       code_hash: hash(code),
       code_challenge: approval.codeChallenge,
       code_expires_at: inSeconds(CODE_SECONDS),
@@ -71,25 +74,32 @@ interface ConnectionRow {
   revoked_at: Date | null;
 }
 
+interface Usable {
+  league: McpLeague;
+  access: McpAccess;
+}
+
 /**
- * The league this connection may read right now, or null. Checked on every use:
- * the league must still be switched on, the person must still be its owner, and
- * they must have approved everything the tools share today. Someone who lost the
- * role, or approved less, is disconnected for good and has to approve again.
+ * What this connection may read right now, or null. Checked on every use: the
+ * league must still be switched on, the person must still be its owner (or, for
+ * their own results, still have Stats Plus), and they must have approved
+ * everything the tools share today. Someone who lost that, or approved less, is
+ * disconnected for good and has to approve again.
  */
-async function getUsableLeague(connection: ConnectionRow): Promise<McpLeague | null> {
+async function getUsable(connection: ConnectionRow): Promise<Usable | null> {
   if (connection.revoked_at) return null;
   const league = await getMcpLeague({ id: connection.league_id });
   if (!league) return null;
-  if (connection.scope !== APPROVED_ACCESS) {
+  const access = accessOf(connection.scope);
+  if (connection.scope !== APPROVED_ACCESS[access]) {
     await revokeConnection(connection.id, 'approved before more was shared');
     return null;
   }
-  if (!(await isLeagueOwner(connection.player_uid, league.id))) {
-    await revokeConnection(connection.id, 'no longer league owner');
-    return null;
+  const allowed = await mayConnect(access, connection.player_uid, league);
+  if (allowed === 'no') {
+    await revokeConnection(connection.id, access === 'owner' ? 'no longer league owner' : 'no longer has Stats Plus');
   }
-  return league;
+  return allowed === 'yes' ? { league, access } : null;
 }
 
 export interface VerifiedAccess {
@@ -97,16 +107,17 @@ export interface VerifiedAccess {
   clientId: string;
   /** The assistant's name as stored at approval, e.g. Claude */
   clientName: string;
-  /** The owner who approved the connection */
+  /** The person who approved the connection */
   playerUid: string;
   league: McpLeague;
   expiresAt: Date;
 }
 
-/** Checks an access token presented at `leagueSlug`'s address. */
+/** Checks an access token presented at one of `leagueSlug`'s two addresses. */
 export async function verifyAccessToken(
   token: string,
-  leagueSlug: string
+  leagueSlug: string,
+  access: McpAccess
 ): Promise<VerifiedAccess | null> {
   const row = await prisma.mcpToken.findUnique({
     where: { token_hash: hash(token) },
@@ -114,8 +125,8 @@ export async function verifyAccessToken(
   });
   if (!row || row.kind !== 'access' || row.expires_at <= new Date()) return null;
 
-  const league = await getUsableLeague(row.connection);
-  if (!league || league.slug !== leagueSlug) return null;
+  const usable = await getUsable(row.connection);
+  if (!usable || usable.league.slug !== leagueSlug || usable.access !== access) return null;
 
   await prisma.mcpConnection.updateMany({
     where: { id: row.connection_id },
@@ -126,7 +137,7 @@ export async function verifyAccessToken(
     clientId: row.connection.client_id,
     clientName: row.connection.client_name,
     playerUid: row.connection.player_uid,
-    league,
+    league: usable.league,
     expiresAt: row.expires_at,
   };
 }
@@ -151,10 +162,11 @@ export async function revokeByToken(token: string, clientId: string): Promise<vo
  * the whole connection ends, as OAuth 2.1 recommends.
  */
 export function createTokenServer(resource: string | undefined): OAuth2Server {
-  const checkResource = async (league: McpLeague) => {
-    // Optional here (the code is already tied to a league), but it must not disagree
+  const checkResource = async ({ league, access }: Usable) => {
+    // Optional here (the code is already tied to a league and kind), but it must not disagree
     if (resource === undefined) return;
-    if ((await getMcpLeagueByResource(resource))?.id !== league.id) {
+    const target = await getMcpTarget(resource);
+    if (target?.league.id !== league.id || target.access !== access) {
       throw new OAuth2Server.OAuthError('The resource does not match this connection', {
         code: 400,
         name: 'invalid_target',
@@ -184,14 +196,14 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
           await revokeConnection(connection.id, 'sign-in code used twice');
           return null;
         }
-        const league = await getUsableLeague(connection);
-        if (!league) return null;
-        await checkResource(league);
+        const usable = await getUsable(connection);
+        if (!usable) return null;
+        await checkResource(usable);
         return {
           authorizationCode: code,
           expiresAt: connection.code_expires_at,
           redirectUri: connection.redirect_uri,
-          scope: SCOPES,
+          scope: SCOPES[usable.access],
           codeChallenge: connection.code_challenge,
           codeChallengeMethod: 'S256',
           client: clientOf(connection.client_id),
@@ -218,13 +230,13 @@ export function createTokenServer(resource: string | undefined): OAuth2Server {
           await revokeConnection(row.connection_id, 'refresh token used twice');
           return null;
         }
-        const league = await getUsableLeague(row.connection);
-        if (!league) return null;
-        await checkResource(league);
+        const usable = await getUsable(row.connection);
+        if (!usable) return null;
+        await checkResource(usable);
         return {
           refreshToken,
           refreshTokenExpiresAt: row.expires_at,
-          scope: SCOPES,
+          scope: SCOPES[usable.access],
           client: clientOf(row.connection.client_id),
           user: { connectionId: row.connection_id },
         };

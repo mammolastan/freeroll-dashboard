@@ -1011,9 +1011,10 @@ const handle = app.getRequestHandler();
 app.prepare().then(async () => {
   try {
     const httpServer = createServer((req, res) => {
-      // next.config.js has trailingSlash on, so Next answers /api/mcp/<league> with a
-      // redirect. Claude and ChatGPT need that exact address to answer directly.
-      req.url = req.url?.replace(/^(\/api\/mcp\/[^/?]+)(?=\?|$)/, "$1/");
+      // next.config.js has trailingSlash on, so Next answers /api/mcp/<league> and
+      // /api/mcp/<league>/me with a redirect. Claude and ChatGPT need those exact
+      // addresses to answer directly.
+      req.url = req.url?.replace(/^(\/api\/mcp\/[^/?]+(?:\/me)?)(?=\?|$)/, "$1/");
       return handle(req, res);
     });
     const io = new Server(httpServer, {
