@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { authOptions } from '@/lib/auth';
 import { ApprovalForm, callbackUrl, isSameOrigin, verifyForm } from '@/lib/mcp/authorize';
 import { getMcpClient } from '@/lib/mcp/clients';
-import { getMcpLeague, isLeagueOwner, isMcpEnabled } from '@/lib/mcp/config';
+import { getMcpLeague, isMcpEnabled, mayConnect } from '@/lib/mcp/config';
 import { createConnection } from '@/lib/mcp/connections';
 import { clientIp, isRateLimited, logMcp, notFound, plainText, readForm, tooManyRequests } from '@/lib/mcp/http';
 
@@ -47,16 +47,17 @@ export async function POST(request: Request) {
     getMcpClient(approval.clientId),
   ]);
   if (!league || !client?.redirectUris.includes(approval.redirectUri)) return expired();
-  if (!(await isLeagueOwner(uid, league.id))) return back({ error: 'access_denied' });
+  if ((await mayConnect(approval.access, uid, league)) !== 'yes') return back({ error: 'access_denied' });
 
   const code = await createConnection({
     playerUid: uid,
     leagueId: league.id,
+    access: approval.access,
     clientId: client.id,
     clientName: client.name,
     redirectUri: approval.redirectUri,
     codeChallenge: approval.codeChallenge,
   });
-  logMcp('connection approved', { client: client.id, league: league.slug });
+  logMcp('connection approved', { access: approval.access, client: client.id, league: league.slug });
   return back({ code });
 }

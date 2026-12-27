@@ -14,7 +14,7 @@ export async function POST(request: Request) {
   if (!form) return json({ error: 'invalid_request' }, 400);
 
   const { resource, ...body } = form;
-  delete body.scope; // there is one scope, fixed when the owner approved
+  delete body.scope; // fixed when the person approved
 
   const oauthRequest = new OAuth2Server.Request({
     method: 'POST',

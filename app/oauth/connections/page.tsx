@@ -4,31 +4,37 @@ import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { signForm } from '@/lib/mcp/authorize';
 import {
+  accessOf,
   APPROVED_ACCESS,
   getMcpLeague,
   isLeagueOwner,
   isMcpEnabled,
+  mayConnect,
   REFRESH_TOKEN_SECONDS,
   resourceUrl,
 } from '@/lib/mcp/config';
 import { AssistantCard } from '../AssistantCard';
+import { ConnectSteps } from '../ConnectSteps';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Connected assistants', robots: { index: false } };
 
 const formatDate = (date: Date) => date.toLocaleDateString('en-US', { dateStyle: 'medium' });
 
-/** The league this account owns, if an assistant can be connected to it. */
-async function getOwnedLeague(uid: string) {
+/** This account's league, if assistants can be connected to it, and what for. */
+async function getOwnLeague(uid: string) {
   const player = await prisma.players_v2.findUnique({
     where: { uid },
     select: { league_id: true },
   });
   const league = player ? await getMcpLeague({ id: player.league_id }) : null;
-  return league && (await isLeagueOwner(uid, league.id)) ? league : null;
+  return {
+    owned: league && (await isLeagueOwner(uid, league.id)) ? league : null,
+    played: league && (await mayConnect('player', uid, league)) === 'yes' ? league : null,
+  };
 }
 
-/** Where an owner finds their league's address and sees, and ends, the connections they approved. */
+/** Where people find their addresses and see, and end, the connections they approved. */
 export default async function ConnectionsPage() {
   if (!isMcpEnabled()) notFound();
 
@@ -61,7 +67,7 @@ export default async function ConnectionsPage() {
       last_used_at: true,
     },
   });
-  const league = await getOwnedLeague(uid);
+  const { owned: league, played } = await getOwnLeague(uid);
 
   return (
     <AssistantCard title="Connected assistants">
@@ -75,10 +81,13 @@ export default async function ConnectionsPage() {
             <div>
               <p className="font-medium text-gray-800">{connection.client_name}</p>
               <p className="text-sm">
+                {accessOf(connection.scope) === 'owner' ? 'Helps you run the league' : 'Reads your own stats'}
+              </p>
+              <p className="text-sm">
                 Connected {formatDate(connection.created_at)}
                 {connection.last_used_at && `, last used ${formatDate(connection.last_used_at)}`}
               </p>
-              {connection.scope !== APPROVED_ACCESS && (
+              {connection.scope !== APPROVED_ACCESS[accessOf(connection.scope)] && (
                 <p className="text-sm text-amber-700">
                   Needs your approval again, because assistants can now do more. Reconnect it in{' '}
                   {connection.client_name}.
@@ -115,32 +124,32 @@ export default async function ConnectionsPage() {
           <div className="text-sm">
             <p>Your league&apos;s connection address:</p>
             <code className="block mt-1 p-2 bg-gray-100 text-gray-800 rounded break-all select-all">
-              {resourceUrl(league.slug)}
+              {resourceUrl(league.slug, 'owner')}
             </code>
           </div>
-          <div className="text-sm">
-            <h3 className="font-medium text-gray-800">In Claude</h3>
-            <ol className="list-decimal pl-5 mt-1">
-              <li>Open the Connectors page and choose &quot;Add custom connector&quot;.</li>
-              <li>Paste the address, add it and choose Connect.</li>
-              <li>Sign in to your league here and choose Allow.</li>
-            </ol>
-          </div>
-          <div className="text-sm">
-            <h3 className="font-medium text-gray-800">In ChatGPT</h3>
-            <ol className="list-decimal pl-5 mt-1">
-              <li>On the ChatGPT website, turn on Developer mode in the settings.</li>
-              <li>In the apps settings, create an app and paste the address. Choose OAuth.</li>
-              <li>Sign in to your league here and choose Allow.</li>
-            </ol>
-          </div>
-          <p className="text-sm">
-            Menu names in Claude and ChatGPT change now and then, and some plans don&apos;t include
-            this.
-          </p>
+          <ConnectSteps />
           <p className="text-sm">
             <a href={`/l/${league.slug}/admin/`} className="text-blue-600 hover:underline">
               Back to the league admin area
+            </a>
+          </p>
+        </section>
+      )}
+      {played && (
+        <section className="border-t border-gray-200 pt-4 space-y-3">
+          <h2 className="font-bold text-gray-800">Ask about your own stats</h2>
+          <p className="text-sm">
+            {league
+              ? 'A separate connection that only reads your own results. Add it the same way, with this address:'
+              : `Connect an assistant that only reads your own results in ${played.name}. Your address:`}
+          </p>
+          <code className="block p-2 text-sm bg-gray-100 text-gray-800 rounded break-all select-all">
+            {resourceUrl(played.slug, 'player')}
+          </code>
+          {!league && <ConnectSteps />}
+          <p className="text-sm">
+            <a href={`/l/${played.slug}/stats/`} className="text-blue-600 hover:underline">
+              Back to Stats Plus
             </a>
           </p>
         </section>

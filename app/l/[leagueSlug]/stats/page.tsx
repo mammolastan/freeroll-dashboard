@@ -4,6 +4,8 @@ import { getLeagueIdBySlug } from "@/lib/league-utils";
 import { prisma } from "@/lib/prisma";
 import Link from "next/link";
 import { Trophy, User } from "lucide-react";
+import { getMcpLeague, isOpenToPlayers, mayConnect, resourceUrl } from "@/lib/mcp/config";
+import { AssistantConnect } from "./AssistantConnect";
 
 interface PageProps {
   params: Promise<{ leagueSlug: string }>;
@@ -104,7 +106,12 @@ export default async function StatsPage({ params }: PageProps) {
     return null;
   }
 
-  const quickStats = await getQuickStats(session.user.uid, leagueId);
+  const [quickStats, mcpLeague] = await Promise.all([
+    getQuickStats(session.user.uid, leagueId),
+    getMcpLeague({ id: leagueId }),
+  ]);
+  const canConnect =
+    mcpLeague !== null && (await mayConnect("player", session.user.uid, mcpLeague)) === "yes";
 
   return (
     <div className="container mx-auto px-4 py-8">
@@ -187,6 +194,12 @@ export default async function StatsPage({ params }: PageProps) {
         </Link>
       </div>
 
+      {canConnect && (
+        <AssistantConnect
+          address={resourceUrl(mcpLeague.slug, "player")}
+          ownersOnly={!isOpenToPlayers(mcpLeague.slug)}
+        />
+      )}
     </div>
   );
 }

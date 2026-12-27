@@ -11,7 +11,7 @@ export default async function StatsLayout({ children, params }: StatsLayoutProps
   const { leagueSlug } = await params;
   const session = await getServerSession(authOptions);
 
-  // Premium user = signed-in user (will change to paid user later)
+  // Premium user = signed-in user (will change to paid user later: see lib/stats-plus.ts)
   if (!session?.user?.uid) {
     redirect(`/l/${leagueSlug}/login?callbackUrl=/l/${leagueSlug}/stats`);
   }
