@@ -85,7 +85,7 @@ async function fetchPeriodRankings(leagueId: number, periodId: number) {
     AND g.league_id = ${leagueId}
     GROUP BY p.id, p.uid, p.first_name, p.last_name, p.nickname, p.photo_url
     HAVING gamesPlayed >= 1
-    ORDER BY totalPoints DESC
+    ORDER BY totalPoints DESC, p.id -- the same order for equal points as lib/rankings-data.ts
   `;
 
   // Serialize the results and add rankings

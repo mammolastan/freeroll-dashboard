@@ -14,7 +14,7 @@ export interface ResultEmail {
   /** points = placementPoints + bonusPoints (the game's bonus and the player's bonus triggers) */
   result: { placement: number; players: number; points: number; placementPoints: number; bonusPoints: number };
   /** Where the player now stands in the season this game counts in, if it counts in one. */
-  standing: { rank: number; players: number; points: number; season: string; url: string } | null;
+  standing: { rank: number; players: number; points: number; season: string; url: string; /** Places won with this game; 0 for none, or if not known. */ movedUp: number } | null;
   resultsUrl: string;
   /** Ends in a slash. A star adds ?r=1 to ?r=5. */
   feedbackUrl: string;
@@ -61,6 +61,7 @@ export function renderResultEmail(email: ResultEmail) {
   const season = oneLine(standing?.season ?? '');
   const rank = standing && `${ordinal(standing.rank)} place`;
   const total = standing && `${standing.points} ${standing.points === 1 ? 'point' : 'points'}`;
+  const moved = standing && standing.movedUp > 0 ? `You moved up ${standing.movedUp} ${standing.movedUp === 1 ? 'spot' : 'spots'} in the rankings.` : '';
   const subject = `${email.isTest ? '[Test] ' : ''}${league}: you ${finished}`;
   const testNote = `Test: this is the email ${name || 'a player'} would get. It went only to you. Stars you tap here are not counted.`;
   const why = `You get this email because you played in ${league} and your account has this email address.`;
@@ -70,7 +71,7 @@ export function renderResultEmail(email: ResultEmail) {
     ...(email.isTest ? [testNote] : []),
     [headline, breakdown, game].filter(Boolean).join('\n'),
     `See full results: ${resultsUrl}`,
-    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total}\n${standing.url}`] : []),
+    ...(standing ? [`Your ${season} ranking, with these points: ${rank} · ${total}\n${moved && `${moved}\n`}${standing.url}`] : []),
     `How was tonight?\n${[...STARS].reverse().map((n) => `${starName(n)}: ${starUrl(n)}`).join('\n')}`,
     `Your name and your answers are shown to the owners of ${league}.`,
     `--\n${why}\nUnsubscribe: ${unsubscribeUrl}`,
@@ -94,7 +95,8 @@ export function renderResultEmail(email: ResultEmail) {
       standing
         ? `
     ${panel(`<p style="margin: 0; color: ${muted}; font-size: 14px; overflow-wrap: anywhere;">Your ${e(season)} ranking, with these points</p>
-      <p style="margin: 2px 0; font-size: 20px; font-weight: 700;">${e(rank!)} · ${strong(e(total!))}</p>
+      <p style="margin: 2px 0; font-size: 20px; font-weight: 700;">${e(rank!)} · ${strong(e(total!))}</p>${moved && `
+      <p style="margin: 0 0 4px; font-size: 14px;">${e(moved)}</p>`}
       ${textLink('See the rankings', standing.url, ' font-size: 14px;')}`)}`
         : ''
     }
