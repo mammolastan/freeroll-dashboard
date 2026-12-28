@@ -62,9 +62,11 @@ test('averages per night and per venue and month, and only this league', async (
   await row(await night('2026-12-10', 1, null), 'bob', 3); // reopened at the moment
   await row(await night('2026-12-18', 2), 'king', 1, { comment: 'secret' }, 2);
 
+  await row(await night('2026-12-17'), 'ann', null); // nobody answered: not in the list, but counted as an email
+
   const r = await report(1, NOW);
   assert.deepEqual(r.months, ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12']);
-  assert.deepEqual([r.total, r.emailed, r.isOn], [{ average: 3.5, answers: 4 }, 5, false]);
+  assert.deepEqual([r.total, r.emailed, r.isOn], [{ average: 3.5, answers: 4 }, 6, false]);
   assert.deepEqual(r.nights.map((n) => [n.date, n.average, n.answers, n.emailed]), [
     ['2026-12-18', 3.5, 2, 3], ['2026-12-10', 3, 1, 1], ['2026-07-01', 4, 1, 1],
   ]);

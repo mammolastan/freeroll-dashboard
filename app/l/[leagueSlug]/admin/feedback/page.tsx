@@ -48,7 +48,7 @@ export default async function FeedbackPage({ params }: { params: Promise<{ leagu
             <span className="text-3xl font-bold text-white">{total.average === null ? '–' : total.average.toFixed(1)}</span>{' '}
             out of 5 from {count(total.answers, 'answer')} to {count(emailed, 'email')}
           </p>
-          <Nights report={report} />
+          {report.nights.length > 0 && <Nights report={report} />}
           <Venues report={report} />
           <Comments report={report} />
         </>
@@ -105,7 +105,7 @@ function NightLine({ night }: { night: Night }) {
       </div>
       <div className="shrink-0 text-right">
         <p className="text-xl font-bold text-white">
-          {night.average === null ? <span className="text-white/60">–</span> : <>{night.average.toFixed(1)} <span aria-hidden className="text-base text-amber-400">★</span></>}
+          {night.average!.toFixed(1)} <span aria-hidden className="text-base text-amber-400">★</span>
         </p>
         <p className="text-xs text-white/60">{night.answers} of {night.emailed} answered</p>
       </div>
@@ -119,25 +119,20 @@ function Nights({ report }: { report: FeedbackReport }) {
       <ul className="divide-y divide-white/10">
         {report.nights.map((night) => (
           <li key={night.id}>
-            {night.ratings.length === 0 ? (
-              // Nothing to open; as far in as the nights with an arrow
-              <div className="flex py-3 pl-6"><NightLine night={night} /></div>
-            ) : (
-              <details className="group">
-                <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg py-3 hover:bg-white/5 [&::-webkit-details-marker]:hidden">
-                  <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-white/60 transition-transform group-open:rotate-90" />
-                  <NightLine night={night} />
-                </summary>
-                <ul className="mb-3 ml-6 space-y-2 rounded-lg bg-white/5 p-3 text-sm">
-                  {night.ratings.map(({ id, player, rating }) => (
-                    <li key={id} className="flex items-baseline justify-between gap-4">
-                      <span className="min-w-0 break-words text-white/90">{player}</span>
-                      <Stars rating={rating} />
-                    </li>
-                  ))}
-                </ul>
-              </details>
-            )}
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-start gap-2 rounded-lg py-3 hover:bg-white/5 [&::-webkit-details-marker]:hidden">
+                <ChevronRight aria-hidden className="mt-1 h-4 w-4 shrink-0 text-white/60 transition-transform group-open:rotate-90" />
+                <NightLine night={night} />
+              </summary>
+              <ul className="mb-3 ml-6 space-y-2 rounded-lg bg-white/5 p-3 text-sm">
+                {night.ratings.map(({ id, player, rating }) => (
+                  <li key={id} className="flex items-baseline justify-between gap-4">
+                    <span className="min-w-0 break-words text-white/90">{player}</span>
+                    <Stars rating={rating} />
+                  </li>
+                ))}
+              </ul>
+            </details>
           </li>
         ))}
       </ul>
