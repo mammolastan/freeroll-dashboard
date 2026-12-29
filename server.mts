@@ -4,7 +4,8 @@ console.log("Server.mts is running");
 import { createServer } from "node:http";
 import next from "next";
 import { Server } from "socket.io";
-import { PrismaClient } from "@prisma/client";
+// Must come before any other import that uses the database: it makes the shared client
+import { prisma, keepConnectionsOpen } from "./lib/db-client.mjs";
 import { decode } from "next-auth/jwt";
 import { resolveBlindSchedule, BlindLevel } from "./lib/blindLevels.mjs";
 import { TypedServer } from "./types/socket.js";
@@ -25,15 +26,6 @@ interface SocketUser {
 type LeagueRole = 'owner' | 'admin' | null;
 
 const DEFAULT_LEAGUE_CONFIG = DEFAULT_LEAGUE_CONFIG_MJS as LeagueConfig;
-
-// Initialize Prisma Client
-const globalForPrisma = globalThis as unknown as {
-  prisma: PrismaClient | undefined;
-};
-
-const prisma = globalForPrisma.prisma ?? new PrismaClient();
-
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
 
 // Configure web-push for push notifications
 if (process.env.VAPID_SUBJECT && process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY && process.env.VAPID_PRIVATE_KEY) {
@@ -1094,6 +1086,8 @@ app.prepare().then(async () => {
 
     // Make Socket.IO instance available globally for API routes
     global.socketIoInstance = io as unknown as TypedServer;
+
+    keepConnectionsOpen();
 
     // Recover active timers from database on startup
     await recoverActiveTimers();
