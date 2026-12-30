@@ -3,9 +3,12 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
+import Image from 'next/image';
 import { X } from 'lucide-react';
 import styles from './WhosHereScreen.module.css';
 import { PlayerActionsModal } from './components/PlayerActionsModal';
+import { DisplaySettingsMenu } from './components/DisplaySettingsMenu';
+import { DisplaySettings, loadSettings, saveSettings } from './displaySettings';
 import MoveKnockoutModal from '../../components/MoveKnockoutModal';
 
 interface TournamentDraft {
@@ -35,6 +38,7 @@ interface Player {
   checked_in_at?: string;
   player_nickname?: string | null;
   knockedout_at?: string | null;
+  photo_url?: string | null;
 }
 
 interface WhosHereScreenProps {
@@ -52,6 +56,30 @@ function getShortName(name: string): string {
   return name;
 }
 
+// Earliest check-in first; anyone without a check-in time goes last, A to Z.
+function compareByCheckIn(a: Player, b: Player): number {
+  const aTime = a.checked_in_at ? Date.parse(a.checked_in_at) : Infinity;
+  const bTime = b.checked_in_at ? Date.parse(b.checked_in_at) : Infinity;
+  if (aTime === bTime) return a.player_name.localeCompare(b.player_name);
+  return aTime < bTime ? -1 : 1;
+}
+
+function PlayerPhoto({ url }: { url: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <Image
+      src={url}
+      alt=""
+      width={96}
+      height={96}
+      unoptimized
+      className={styles.photo}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 function getCountCategory(count: number): string {
   if (count <= 20) return 'small';
   if (count <= 35) return 'medium';
@@ -67,6 +95,13 @@ export function WhosHereScreen({
   bonusPointsEnabled = false,
   leagueSlug = '',
 }: WhosHereScreenProps) {
+  const [settings, setSettings] = useState<DisplaySettings>(loadSettings);
+
+  const handleSettingsChange = (next: DisplaySettings) => {
+    setSettings(next);
+    saveSettings(next);
+  };
+
   // Selected player for actions modal
   const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
 
@@ -86,14 +121,18 @@ export function WhosHereScreen({
   const { stillIn, knockedOut } = useMemo(() => {
     const stillIn = players
       .filter(p => p.ko_position === null)
-      .sort((a, b) => a.player_name.localeCompare(b.player_name));
+      .sort(
+        settings.sort === 'checkin'
+          ? compareByCheckIn
+          : (a, b) => a.player_name.localeCompare(b.player_name)
+      );
 
     const knockedOut = players
       .filter(p => p.ko_position !== null)
       .sort((a, b) => (b.ko_position ?? 0) - (a.ko_position ?? 0));
 
     return { stillIn, knockedOut };
-  }, [players]);
+  }, [players, settings.sort]);
 
   // Handle showing toast
   const showToast = (message: string, type: 'success' | 'warning') => {
@@ -153,6 +192,25 @@ export function WhosHereScreen({
   const totalCount = stillIn.length + knockedOut.length;
   const countCategory = getCountCategory(totalCount);
 
+  // The bigger cards have room for the full name
+  const showFullName = settings.size === 'large' || settings.size === 'xlarge';
+
+  const renderPlayerDetails = (player: Player) => (
+    <>
+      {settings.showPhotos && player.photo_url?.trim() && (
+        <PlayerPhoto key={player.photo_url} url={player.photo_url} />
+      )}
+      <span className={styles.names}>
+        <span className={styles.realName}>
+          {showFullName ? player.player_name : getShortName(player.player_name)}
+        </span>
+        {player.player_nickname && (
+          <span className={styles.nickname}>{player.player_nickname}</span>
+        )}
+      </span>
+    </>
+  );
+
   return (
     <div className={styles.container}>
       {/* Toast Notification */}
@@ -193,10 +251,16 @@ export function WhosHereScreen({
         <div className={styles.badgeOut}>
           {knockedOut.length} KO&apos;d
         </div>
+        <DisplaySettingsMenu settings={settings} onChange={handleSettingsChange} />
       </div>
 
       <div className={styles.gridWrapper}>
-        <div className={styles.grid} data-count={countCategory}>
+        <div
+          className={styles.grid}
+          data-size={settings.size}
+          data-count={settings.size === 'auto' ? countCategory : undefined}
+          data-photos={settings.showPhotos}
+        >
           {/* Still in players first */}
           {stillIn.map((player) => (
             <button
@@ -205,10 +269,7 @@ export function WhosHereScreen({
               title={player.player_name}
               onClick={() => setSelectedPlayer(player)}
             >
-              <span className={styles.realName}>{getShortName(player.player_name)}</span>
-              {player.player_nickname && (
-                <span className={styles.nickname}>{player.player_nickname}</span>
-              )}
+              {renderPlayerDetails(player)}
             </button>
           ))}
           {/* KO'd players second */}
@@ -226,10 +287,7 @@ export function WhosHereScreen({
                 {dynamicPlacement && (
                   <span className={styles.placementBadge}>{dynamicPlacement}</span>
                 )}
-                <span className={styles.realName}>{getShortName(player.player_name)}</span>
-                {player.player_nickname && (
-                  <span className={styles.nickname}>{player.player_nickname}</span>
-                )}
+                {renderPlayerDetails(player)}
               </button>
             );
           })}

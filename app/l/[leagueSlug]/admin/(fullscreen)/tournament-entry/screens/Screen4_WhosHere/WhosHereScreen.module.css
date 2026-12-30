@@ -50,8 +50,10 @@
 }
 
 .header {
+  position: relative; /* Anchors the display settings menu */
   flex-shrink: 0;
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 12px;
   padding: 8px 0;
@@ -151,18 +153,26 @@
   border-radius: 6px;
   padding: 4px;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   text-align: center;
-  gap: 1px;
+  gap: 6px;
   /* Fixed height so all cards match - no gaps */
-  min-height: 32px;
+  min-height: var(--card-height, 32px);
+}
+
+.names {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 @media (min-width: 768px) {
   .playerCard {
-    min-height: 36px;
+    min-height: var(--card-height, 36px);
   }
 }
 
@@ -187,27 +197,27 @@
 .realName {
   font-weight: 600;
   color: white;
-  font-size: 13px;
+  font-size: var(--name-size, 13px);
   line-height: 1.2;
 }
 
 @media (min-width: 768px) {
   .realName {
-    font-size: 14px;
+    font-size: var(--name-size, 14px);
   }
 }
 
 .nickname {
   font-weight: 400;
   color: rgba(147, 197, 253, 0.9);
-  font-size: 11px;
+  font-size: var(--nickname-size, 11px);
   font-style: italic;
   line-height: 1.2;
 }
 
 @media (min-width: 768px) {
   .nickname {
-    font-size: 12px;
+    font-size: var(--nickname-size, 12px);
   }
 }
 
@@ -267,6 +277,106 @@
 
   .grid[data-count="xxlarge"] .playerCard {
     font-size: 12px;
+  }
+}
+
+/* Card sizes picked in the display settings menu ('auto' uses data-count above) */
+.grid {
+  --photo-size: 24px;
+}
+
+.grid[data-size="small"] {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  --name-size: 11px;
+  --nickname-size: 10px;
+  --photo-size: 20px;
+}
+
+.grid[data-size="medium"] {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  --card-height: 48px;
+  --name-size: 14px;
+  --nickname-size: 12px;
+  --photo-size: 32px;
+}
+
+.grid[data-size="large"] {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  --card-height: 76px;
+  --name-size: 18px;
+  --nickname-size: 14px;
+  --photo-size: 52px;
+}
+
+.grid[data-size="xlarge"] {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  --card-height: 120px;
+  --name-size: 28px;
+  --nickname-size: 20px;
+  --photo-size: 96px;
+}
+
+@media (min-width: 768px) {
+  .grid[data-size="small"] {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    --name-size: 13px;
+    --nickname-size: 11px;
+    --photo-size: 24px;
+  }
+
+  .grid[data-size="medium"] {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+    --name-size: 16px;
+    --nickname-size: 13px;
+  }
+
+  .grid[data-size="large"] {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    --card-height: 88px;
+    --name-size: 22px;
+    --nickname-size: 16px;
+    --photo-size: 64px;
+  }
+
+  .grid[data-size="xlarge"] {
+    --card-height: 136px;
+    --name-size: 40px;
+    --nickname-size: 26px;
+    --photo-size: 112px;
+  }
+}
+
+.photo {
+  flex-shrink: 0;
+  width: var(--photo-size);
+  height: var(--photo-size);
+  border-radius: 9999px;
+  object-fit: cover;
+}
+
+.playerCard.knockedOut .photo {
+  opacity: 0.4;
+}
+
+/* Keep the finishing place clear of the photo */
+.grid[data-photos="true"] .placementBadge {
+  left: auto;
+  right: 5px;
+}
+
+/* Four across on a phone: photo above the name, finishing place above both */
+@media (max-width: 767px) {
+  .grid[data-photos="true"][data-size="small"] .playerCard,
+  .grid[data-photos="true"][data-count="xxlarge"] .playerCard {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .grid[data-size="small"] .knockedOut,
+  .grid[data-photos="true"][data-count="xxlarge"] .knockedOut {
+    padding-top: 14px;
   }
 }
 
