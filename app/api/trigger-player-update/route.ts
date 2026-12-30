@@ -17,6 +17,7 @@ type PlayerQueryResult = {
   player_uid: string | null;
   is_new_player: boolean;
   checked_in_at: Date | null;
+  arrival_status: "already_here" | "omw" | null;
   created_at: Date;
   ko_position: number | null;
   placement: number | null;
@@ -45,6 +46,7 @@ async function getCheckedInPlayers(tournamentDraftId: number) {
       uid: p.player_uid || null,
       is_new_player: p.is_new_player,
       checked_in_at: p.checked_in_at || null,
+      arrival_status: p.arrival_status || null,
       created_at: p.created_at || null,
       is_active: p.ko_position === null,
       eliminated_at: p.knockedout_at || null,

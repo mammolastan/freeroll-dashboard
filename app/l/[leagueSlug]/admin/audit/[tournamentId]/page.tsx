@@ -43,6 +43,11 @@ const ACTION_TYPE_CONFIG: Record<
     color: "bg-yellow-100 text-yellow-800",
     icon: "◀️",
   },
+  ARRIVAL_STATUS_CHANGED: {
+    label: "Arrival",
+    color: "bg-amber-100 text-amber-800",
+    icon: "~",
+  },
   KNOCKOUT_RECORDED: {
     label: "Knockout",
     color: "bg-orange-100 text-orange-800",
@@ -346,6 +351,12 @@ export default function AuditLogViewerPage() {
         return `${target || "A player"} checked in`;
       case "PLAYER_CHECK_IN_REVERSED":
         return `${actor} reversed check-in for ${target || "a player"}`;
+      case "ARRIVAL_STATUS_CHANGED": {
+        const here =
+          (log.newValue as Record<string, unknown>)?.arrivalStatus ===
+          "already_here";
+        return `${actor} marked ${target || "a player"} as ${here ? "here" : "on the way"}`;
+      }
       case "KNOCKOUT_RECORDED": {
         const knockedOutBy =
           (log.newValue as Record<string, unknown>)?.knockedOutByName ||

@@ -969,6 +969,7 @@ async function getCheckedInPlayers(tournamentDraftId: number) {
       uid: p.player_uid ? String(p.player_uid) : null,
       is_new_player: Boolean(p.is_new_player),
       checked_in_at: p.checked_in_at || null,
+      arrival_status: p.arrival_status || null,
       created_at: p.created_at || null,
       is_active: p.ko_position === null, // Active if no ko_position
       eliminated_at: p.knockedout_at || null,

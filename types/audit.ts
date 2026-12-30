@@ -7,6 +7,7 @@ export type AuditActionType =
     | 'PLAYER_REMOVED'
     | 'PLAYER_CHECKED_IN'
     | 'PLAYER_CHECK_IN_REVERSED'
+    | 'ARRIVAL_STATUS_CHANGED'
 
     // Tournament Entry Updates
     | 'KNOCKOUT_RECORDED'
