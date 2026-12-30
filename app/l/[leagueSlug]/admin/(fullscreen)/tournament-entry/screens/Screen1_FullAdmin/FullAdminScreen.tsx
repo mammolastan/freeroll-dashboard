@@ -1061,27 +1061,26 @@ export function FullAdminScreen({
             title={`Self checked-in at ${player.checked_in_at ? new Date(player.checked_in_at).toLocaleTimeString() : "unknown time"}`}
           ></span>
         )}
-        {player.arrival_status === "omw" && (
-          <span
-            className="inline-block px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded ml-2"
-            title="Player is on their way"
-          >
-            OTW
-          </span>
-        )}
         {player.arrival_status === "omw" &&
-          currentDraft?.status === "in_progress" && (
+          (currentDraft?.status === "in_progress" ? (
             <button
               type="button"
               onClick={() => updateArrivalStatus(player, "already_here")}
               disabled={savingArrivalIds.includes(player.id)}
-              className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white text-xs font-medium rounded hover:bg-green-700 disabled:opacity-50"
-              title={`Mark ${player.player_name} as here`}
+              className="inline-block px-2.5 py-1 bg-amber-100 text-amber-700 text-xs font-medium rounded border border-amber-300 hover:bg-amber-200 disabled:opacity-50 ml-2"
+              title={`${player.player_name} is on their way. Tap when they are here.`}
+              aria-label={`Mark ${player.player_name} as here`}
             >
-              <Check size={12} />
-              Mark here
+              OTW
             </button>
-          )}
+          ) : (
+            <span
+              className="inline-block px-1.5 py-0.5 bg-amber-100 text-amber-700 text-xs rounded ml-2"
+              title="Player is on their way"
+            >
+              OTW
+            </span>
+          ))}
       </>
     );
   };
