@@ -6,13 +6,18 @@ export type CardSize = 'auto' | 'small' | 'medium' | 'large' | 'xlarge';
 
 export interface DisplaySettings {
   sort: SortOrder;
+  sortReversed: boolean;
   size: CardSize;
   showPhotos: boolean;
 }
 
-export const SORT_OPTIONS: { value: SortOrder; label: string }[] = [
-  { value: 'alphabetical', label: 'A to Z' },
-  { value: 'checkin', label: 'Check-in time' },
+export const SORT_OPTIONS: { value: SortOrder; name: string; reversedName: string }[] = [
+  { value: 'alphabetical', name: 'A to Z', reversedName: 'Z to A' },
+  {
+    value: 'checkin',
+    name: 'Check-in time, earliest first',
+    reversedName: 'Check-in time, latest first',
+  },
 ];
 
 // 'auto' picks the number of columns from the player count.
@@ -26,6 +31,7 @@ export const SIZE_OPTIONS: { value: CardSize; label: string; name: string }[] = 
 
 export const DEFAULT_SETTINGS: DisplaySettings = {
   sort: 'alphabetical',
+  sortReversed: false,
   size: 'auto',
   showPhotos: false,
 };
@@ -38,6 +44,7 @@ export function loadSettings(): DisplaySettings {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) ?? '{}') ?? {};
     return {
       sort: SORT_OPTIONS.some(o => o.value === saved.sort) ? saved.sort : DEFAULT_SETTINGS.sort,
+      sortReversed: typeof saved.sortReversed === 'boolean' ? saved.sortReversed : DEFAULT_SETTINGS.sortReversed,
       size: SIZE_OPTIONS.some(o => o.value === saved.size) ? saved.size : DEFAULT_SETTINGS.size,
       showPhotos: typeof saved.showPhotos === 'boolean' ? saved.showPhotos : DEFAULT_SETTINGS.showPhotos,
     };

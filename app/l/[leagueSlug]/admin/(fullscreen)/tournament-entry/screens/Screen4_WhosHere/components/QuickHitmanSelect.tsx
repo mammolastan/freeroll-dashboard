@@ -18,6 +18,14 @@ interface QuickHitmanSelectProps {
   hideUnknown?: boolean;
 }
 
+// Fewer choices get bigger buttons; a full field stays at the standard size.
+function getButtonSize(choiceCount: number): string {
+  if (choiceCount <= 2) return "xlarge";
+  if (choiceCount <= 5) return "large";
+  if (choiceCount <= 9) return "medium";
+  return "standard";
+}
+
 export function QuickHitmanSelect({
   players,
   excludePlayerId,
@@ -29,6 +37,8 @@ export function QuickHitmanSelect({
   const availableHitmen = players
     .filter((p) => p.id !== excludePlayerId)
     .sort((a, b) => a.player_name.localeCompare(b.player_name));
+
+  const buttonSize = getButtonSize(availableHitmen.length);
 
   // Split players into two halves for flowing around the center button
   const midpoint = Math.ceil(availableHitmen.length / 2);
@@ -54,7 +64,7 @@ export function QuickHitmanSelect({
   // When hideUnknown is true, show all players in a single grid (no split)
   if (hideUnknown) {
     return (
-      <div className={styles.hitmanFlowLayout}>
+      <div className={styles.hitmanFlowLayout} data-size={buttonSize}>
         {availableHitmen.length > 0 ? (
           <div className={styles.hitmanFlowGrid}>
             {availableHitmen.map(renderPlayerButton)}
@@ -69,7 +79,7 @@ export function QuickHitmanSelect({
   }
 
   return (
-    <div className={styles.hitmanFlowLayout}>
+    <div className={styles.hitmanFlowLayout} data-size={buttonSize}>
       {/* Top half of players */}
       {topHalf.length > 0 && (
         <div className={styles.hitmanFlowGrid}>
