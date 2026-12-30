@@ -56,12 +56,14 @@ function getShortName(name: string): string {
   return name;
 }
 
-// Earliest check-in first; anyone without a check-in time goes last, A to Z.
-function compareByCheckIn(a: Player, b: Player): number {
-  const aTime = a.checked_in_at ? Date.parse(a.checked_in_at) : Infinity;
-  const bTime = b.checked_in_at ? Date.parse(b.checked_in_at) : Infinity;
+// Anyone without a check-in time goes last in either direction. Ties go A to Z.
+function compareByCheckIn(a: Player, b: Player, reversed: boolean): number {
+  const aTime = a.checked_in_at ? Date.parse(a.checked_in_at) : null;
+  const bTime = b.checked_in_at ? Date.parse(b.checked_in_at) : null;
   if (aTime === bTime) return a.player_name.localeCompare(b.player_name);
-  return aTime < bTime ? -1 : 1;
+  if (aTime === null) return 1;
+  if (bTime === null) return -1;
+  return reversed ? bTime - aTime : aTime - bTime;
 }
 
 function PlayerPhoto({ url }: { url: string }) {
@@ -121,18 +123,20 @@ export function WhosHereScreen({
   const { stillIn, knockedOut } = useMemo(() => {
     const stillIn = players
       .filter(p => p.ko_position === null)
-      .sort(
-        settings.sort === 'checkin'
-          ? compareByCheckIn
-          : (a, b) => a.player_name.localeCompare(b.player_name)
-      );
+      .sort((a, b) => {
+        if (settings.sort === 'checkin') {
+          return compareByCheckIn(a, b, settings.sortReversed);
+        }
+        const order = a.player_name.localeCompare(b.player_name);
+        return settings.sortReversed ? -order : order;
+      });
 
     const knockedOut = players
       .filter(p => p.ko_position !== null)
       .sort((a, b) => (b.ko_position ?? 0) - (a.ko_position ?? 0));
 
     return { stillIn, knockedOut };
-  }, [players, settings.sort]);
+  }, [players, settings.sort, settings.sortReversed]);
 
   // Handle showing toast
   const showToast = (message: string, type: 'success' | 'warning') => {

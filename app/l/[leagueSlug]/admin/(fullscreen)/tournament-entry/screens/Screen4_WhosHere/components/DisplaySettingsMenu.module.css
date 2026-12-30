@@ -76,6 +76,14 @@
   cursor: pointer;
 }
 
+.sortOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 16px;
+}
+
 .option:hover {
   background: #1e293b;
 }
