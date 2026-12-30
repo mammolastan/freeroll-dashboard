@@ -369,6 +369,7 @@
   gap: 12px;
   min-height: 280px;
   justify-content: center;
+  padding: 0 12px;
 }
 
 /* Grid of player names flowing above/below Unknown */
@@ -385,35 +386,93 @@
   }
 }
 
-/* Compact player buttons for the flow grid */
+/* Player buttons for the flow grid. Sizes come from data-size on the layout,
+   which QuickHitmanSelect sets from the number of choices. */
+.hitmanFlowLayout {
+  --hitman-name: 0.9375rem;
+  --hitman-nickname: 0.75rem;
+  --hitman-padding: 10px 14px;
+}
+
+.hitmanFlowLayout[data-size="medium"] {
+  --hitman-name: 1.125rem;
+  --hitman-nickname: 0.875rem;
+  --hitman-padding: 14px 18px;
+}
+
+.hitmanFlowLayout[data-size="large"] {
+  --hitman-name: 1.375rem;
+  --hitman-nickname: 1rem;
+  --hitman-padding: 18px 26px;
+}
+
+.hitmanFlowLayout[data-size="xlarge"] {
+  --hitman-name: 1.875rem;
+  --hitman-nickname: 1.25rem;
+  --hitman-padding: 30px 24px;
+}
+
+@media (min-width: 768px) {
+  .hitmanFlowLayout {
+    --hitman-name: 1.0625rem;
+    --hitman-nickname: 0.875rem;
+    --hitman-padding: 14px 20px;
+  }
+
+  .hitmanFlowLayout[data-size="medium"] {
+    --hitman-name: 1.375rem;
+    --hitman-nickname: 1rem;
+    --hitman-padding: 18px 28px;
+  }
+
+  .hitmanFlowLayout[data-size="large"] {
+    --hitman-name: 1.75rem;
+    --hitman-nickname: 1.25rem;
+    --hitman-padding: 26px 40px;
+  }
+
+  .hitmanFlowLayout[data-size="xlarge"] {
+    --hitman-name: 2.5rem;
+    --hitman-nickname: 1.5rem;
+    --hitman-padding: 48px 40px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .hitmanFlowLayout[data-size="standard"] {
+    --hitman-name: 1.125rem;
+    --hitman-padding: 16px 24px;
+  }
+}
+
+.hitmanFlowLayout[data-size="large"] .hitmanFlowGrid,
+.hitmanFlowLayout[data-size="xlarge"] .hitmanFlowGrid {
+  gap: 12px;
+}
+
 .hitmanButtonCompact {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 8px 12px;
+  justify-content: center;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: var(--hitman-padding);
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 6px;
+  border-radius: 8px;
   color: white;
-  font-size: 0.8125rem;
+  font-size: var(--hitman-name);
+  line-height: 1.25;
   cursor: pointer;
   transition: all 0.15s;
   text-align: center;
 }
 
-@media (min-width: 768px) {
-  .hitmanButtonCompact {
-    padding: 12px 18px;
-    font-size: 0.9375rem;
-    border-radius: 8px;
-  }
-}
-
-@media (min-width: 1024px) {
-  .hitmanButtonCompact {
-    padding: 14px 22px;
-    font-size: 1rem;
-  }
+/* Two choices fill the space: stacked on a phone, side by side when wider */
+.hitmanFlowLayout[data-size="xlarge"] .hitmanButtonCompact {
+  flex: 1 1 280px;
+  border-radius: 12px;
 }
 
 .hitmanButtonCompact:hover:not(:disabled) {
@@ -428,13 +487,7 @@
 
 .hitmanButtonCompact .hitmanNickname {
   margin-left: 0;
-  font-size: 0.6875rem;
-}
-
-@media (min-width: 768px) {
-  .hitmanButtonCompact .hitmanNickname {
-    font-size: 0.8125rem;
-  }
+  font-size: var(--hitman-nickname);
 }
 
 /* Centered Unknown button */
