@@ -20,6 +20,7 @@ export interface Player {
   uid: string | null;
   is_new_player: boolean;
   checked_in_at: Date | null;
+  arrival_status?: 'already_here' | 'omw' | null;
   created_at: Date;
   is_active: boolean;
   eliminated_at: Date | null;

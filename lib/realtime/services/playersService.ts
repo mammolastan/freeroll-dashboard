@@ -22,6 +22,7 @@ export class PlayersService {
         uid: p.player_uid as string | null,
         is_new_player: p.is_new_player as boolean,
         checked_in_at: p.checked_in_at as Date | null,
+        arrival_status: p.arrival_status as 'already_here' | 'omw' | null,
         created_at: p.created_at as Date,
         is_active: p.ko_position === null, // Active if no ko_position
         eliminated_at: null,

@@ -178,6 +178,9 @@ export function FullAdminScreen({
     undoAction?: () => void;
   } | null>(null);
 
+  // Players whose arrival status is being saved
+  const [savingArrivalIds, setSavingArrivalIds] = useState<number[]>([]);
+
   // Calculate ko_positions based on knockedout_at timestamps
   const koPositionsMap = useMemo(
     () => calculateKoPositions(displayPlayers),
@@ -998,6 +1001,56 @@ export function FullAdminScreen({
     }
   }, [currentDraft?.id, onDataChange]);
 
+  // Mark a player who was on the way as here, with an undo for mis-taps
+  const updateArrivalStatus = async (
+    player: Player,
+    arrivalStatus: "already_here" | "omw",
+  ) => {
+    if (!currentDraft || savingArrivalIds.includes(player.id)) return;
+    const name = player.player_nickname || player.player_name;
+
+    setSavingArrivalIds((prev) => [...prev, player.id]);
+    try {
+      const response = await fetch(
+        `/api/tournament-drafts/${currentDraft.id}/players/${player.id}/arrival-status`,
+        {
+          method: "PATCH",
+          headers: {
+            "Content-Type": "application/json",
+            "X-Admin-Screen": "FullAdmin",
+          },
+          body: JSON.stringify({ arrival_status: arrivalStatus }),
+        },
+      );
+      if (!response.ok) throw new Error(`Status ${response.status}`);
+
+      onDataChangeRef.current();
+      if (arrivalStatus === "already_here") {
+        const hereToast = {
+          message: `${name} is here`,
+          type: "success" as const,
+          undoAction: () => {
+            setToast(null);
+            updateArrivalStatus(player, "omw");
+          },
+        };
+        setToast(hereToast);
+        // Only clear this toast, not a newer one
+        setTimeout(() => {
+          setToast((current) => (current === hereToast ? null : current));
+        }, 5000);
+      }
+    } catch (error) {
+      console.error("Error updating arrival status:", error);
+      setToast({
+        message: `Could not update ${name}. Please try again.`,
+        type: "warning",
+      });
+    } finally {
+      setSavingArrivalIds((prev) => prev.filter((id) => id !== player.id));
+    }
+  };
+
   // Render player indicator
   const renderPlayerIndicator = (player: Player) => {
     return (
@@ -1016,6 +1069,19 @@ export function FullAdminScreen({
             OTW
           </span>
         )}
+        {player.arrival_status === "omw" &&
+          currentDraft?.status === "in_progress" && (
+            <button
+              type="button"
+              onClick={() => updateArrivalStatus(player, "already_here")}
+              disabled={savingArrivalIds.includes(player.id)}
+              className="inline-flex items-center gap-1 px-2 py-1 bg-green-600 text-white text-xs font-medium rounded hover:bg-green-700 disabled:opacity-50"
+              title={`Mark ${player.player_name} as here`}
+            >
+              <Check size={12} />
+              Mark here
+            </button>
+          )}
       </>
     );
   };

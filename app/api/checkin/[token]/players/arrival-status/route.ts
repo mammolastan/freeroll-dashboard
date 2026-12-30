@@ -2,6 +2,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { RawQueryResult } from "@/types";
+import { emitPlayerJoined } from "@/lib/socketServer";
 
 // Update arrival status for a checked-in player
 export async function PUT(
@@ -49,6 +50,9 @@ export async function PUT(
       SET arrival_status = ${arrival_status}
       WHERE tournament_draft_id = ${tournamentId} AND player_uid = ${player_uid}
     `;
+
+    // Show the new status on the TD's screen right away
+    emitPlayerJoined(tournamentId, { id: 0, player_name: "", player_uid });
 
     return NextResponse.json({ success: true });
   } catch (error) {
