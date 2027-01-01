@@ -62,7 +62,8 @@ export const FINDING_TEXT: Record<CheckName, { says: (count: number) => string; 
   },
   duplicate_players: {
     says: (c) => `${n(c, 'pair')} of players who may be the same person`,
-    whatToDo: 'Compare them on the Members page. The AI assistant can show and merge them, if your league has it.',
+    // The dashboard says more: it depends on who is looking (lib/services/cleanup-dashboard.ts)
+    whatToDo: 'If two players are one person, they can only be merged through the AI Assistant.',
   },
   unused_bonus_triggers: {
     says: (c) => `${n(c, 'bonus trigger')} never used`,
