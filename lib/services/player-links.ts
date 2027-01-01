@@ -72,6 +72,7 @@ export const PLAYER_LINKS: PlayerLink[] = [
   { table: 'mcp_connections', column: 'player_uid', holds: 'uid', on: 'move', background: true },
   // Who made a change stays as it was written
   { table: 'mcp_change_log', column: 'player_uid', holds: 'uid', on: 'history' },
+  { table: 'mcp_cleanup_dismissals', column: 'dismissed_by', holds: 'uid', on: 'history' },
   { table: 'mcp_player_merges', column: 'kept_uid', holds: 'uid', on: 'history' },
   { table: 'mcp_player_merges', column: 'merged_uid', holds: 'uid', on: 'history' },
 ];

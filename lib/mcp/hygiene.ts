@@ -1,9 +1,11 @@
+import { createHash } from 'node:crypto';
 import { mergeBonusTriggers } from '@/lib/bonus-triggers';
 import { getLeagueConfig } from '@/lib/league-config';
 import { adminPageLink } from '@/lib/mcp/admin-pages';
 import type { McpLeague } from '@/lib/mcp/config';
 import { DUPLICATE_REASONS, findDuplicatePlayers } from '@/lib/mcp/players';
 import { prisma } from '@/lib/prisma';
+import { isDismissed, loadDismissals } from '@/lib/services/cleanup-dismissals';
 import type { AdminPage } from '@/types/settings-catalog';
 
 /**
@@ -29,6 +31,8 @@ export type CheckName = (typeof CHECK_NAMES)[number];
 /** Thresholds, calibrated against real leagues in December 2026. */
 export const LIMITS = {
   examples: 10,
+  /** The weekly check describes more, so that others take the place of dismissed ones. */
+  storedExamples: 100,
   /** Season gaps are looked for this far ahead. */
   calendarDays: 28,
   /** A season ending this soon with nothing after it is flagged. */
@@ -68,9 +72,27 @@ interface Season {
   is_active: boolean;
 }
 
+/** One thing a check found. */
+export interface FoundItem {
+  /**
+   * Says which problem this is, the same in every run, so that an owner can dismiss
+   * it. It changes when the problem does: then it is reported again.
+   */
+  key: string;
+  severity: Severity;
+}
+
+interface Listing {
+  items: FoundItem[];
+  /** One example for each of these items, in the same order. */
+  describe: (items: FoundItem[]) => Promise<object[]>;
+}
+
 export interface Found {
   severity: Severity;
   count: number;
+  items: FoundItem[];
+  /** The first items, described. */
   examples: object[];
 }
 
@@ -79,10 +101,35 @@ interface Check {
   whatItLooksFor: string;
   suggestedFix: string;
   page: AdminPage;
-  run: (context: Context) => Promise<Found | null>;
+  /** Everything it found, or null. */
+  run: (context: Context) => Promise<Listing | null>;
 }
 
 // ------------------------------------------------------------- helpers
+
+/** Keys are stored in 100 characters; a longer one is replaced by its hash. */
+const makeKey = (parts: (string | number)[]) => {
+  const key = parts.join(':');
+  return key.length <= 100 ? key : createHash('sha256').update(key).digest('hex');
+};
+
+/** What a check returns: each thing with its key, and how to describe some of them. */
+function listing<T>(
+  things: T[],
+  keyOf: (thing: T) => (string | number)[],
+  severity: Severity | ((thing: T) => Severity),
+  describe: (things: T[]) => object[] | Promise<object[]>
+): Listing | null {
+  if (things.length === 0) return null;
+  const byKey = new Map(things.map((thing) => [makeKey(keyOf(thing)), thing]));
+  return {
+    items: [...byKey].map(([key, thing]) => ({
+      key,
+      severity: typeof severity === 'string' ? severity : severity(thing),
+    })),
+    describe: async (items) => describe(items.map((item) => byKey.get(item.key)!)),
+  };
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 /** Stored dates have no time, so the UTC day is the real day. */
@@ -171,20 +218,20 @@ const CHECKS: Record<CheckName, Check> = {
         const season = byId.get(Number(row.period_id));
         if (season) missing.set(Number(row.game_id), [...(missing.get(Number(row.game_id)) ?? []), season]);
       }
-      const gameIds = [...missing.keys()];
-      const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
-      return {
-        severity: 'medium',
-        count: gameIds.length,
-        examples: games.map((game) => ({
-          ...game,
-          missingSeasons: missing.get(game.gameId)!.map(({ id, name, period_type }) => ({
-            id,
-            name,
-            type: period_type,
-          })),
-        })),
-      };
+      return listing(
+        [...missing.keys()],
+        (id) => ['game', id, ...missing.get(id)!.map((season) => season.id).sort((a, b) => a - b)],
+        'medium',
+        async (gameIds) =>
+          (await describeGames(league, gameIds)).map((game) => ({
+            ...game,
+            missingSeasons: missing.get(game.gameId)!.map(({ id, name, period_type }) => ({
+              id,
+              name,
+              type: period_type,
+            })),
+          }))
+      );
     },
   },
 
@@ -207,24 +254,25 @@ const CHECKS: Record<CheckName, Check> = {
       if (rows.length === 0) return null;
 
       const byId = new Map(seasons.map((season) => [season.id, season]));
-      const wrong = new Map<number, (Season | undefined)[]>();
+      const wrong = new Map<number, number[]>();
       for (const row of rows) {
         const id = Number(row.game_id);
-        wrong.set(id, [...(wrong.get(id) ?? []), byId.get(Number(row.period_id))]);
+        wrong.set(id, [...(wrong.get(id) ?? []), Number(row.period_id)]);
       }
-      const gameIds = [...wrong.keys()];
-      const games = await describeGames(league, gameIds.slice(0, LIMITS.examples));
-      return {
-        severity: 'medium',
-        count: gameIds.length,
-        examples: games.map((game) => ({
-          ...game,
-          // Seasons of another league are never named
-          wrongSeasons: wrong.get(game.gameId)!.map((season) =>
-            season ? seasonRef(season) : { name: 'a season of another league' }
-          ),
-        })),
-      };
+      return listing(
+        [...wrong.keys()],
+        (id) => ['game', id, ...[...wrong.get(id)!].sort((a, b) => a - b)],
+        'medium',
+        async (gameIds) =>
+          (await describeGames(league, gameIds)).map((game) => ({
+            ...game,
+            // Seasons of another league are never named
+            wrongSeasons: wrong.get(game.gameId)!.map((seasonId) => {
+              const season = byId.get(seasonId);
+              return season ? seasonRef(season) : { name: 'a season of another league' };
+            }),
+          }))
+      );
     },
   },
 
@@ -240,7 +288,7 @@ const CHECKS: Record<CheckName, Check> = {
       const types = new Set(
         seasons.filter((s) => s.is_active || s.end_date >= recent).map((s) => s.period_type)
       );
-      const examples: object[] = [];
+      const problems: { key: (string | number)[]; example: object }[] = [];
 
       for (const type of [...types].sort()) {
         const active = seasons
@@ -261,11 +309,18 @@ const CHECKS: Record<CheckName, Check> = {
           );
           if (!endingSoon) {
             const next = active.find((s) => s.start_date > gapStart!);
-            examples.push({
-              kind: 'gap',
-              type,
-              from: day(gapStart),
-              ...(next ? { until: day(addDays(next.start_date, -1)), nextSeason: seasonRef(next) } : {}),
+            // Named by the seasons around it: an open gap starts a day later every day
+            const previous = seasons
+              .filter((s) => s.period_type === type && s.end_date < gapStart!)
+              .sort((a, b) => b.end_date.getTime() - a.end_date.getTime() || b.id - a.id)[0];
+            problems.push({
+              key: ['gap', type, previous?.id ?? 'none', next?.id ?? 'none'],
+              example: {
+                kind: 'gap',
+                type,
+                from: day(gapStart),
+                ...(next ? { until: day(addDays(next.start_date, -1)), nextSeason: seasonRef(next) } : {}),
+              },
             });
           }
         }
@@ -274,17 +329,15 @@ const CHECKS: Record<CheckName, Check> = {
           for (let j = i + 1; j < active.length; j++) {
             const [a, b] = [active[i], active[j]];
             if (a.start_date <= b.end_date && b.start_date <= a.end_date) {
-              examples.push({ kind: 'overlap', type, seasons: [seasonRef(a), seasonRef(b)] });
+              problems.push({
+                key: ['overlap', Math.min(a.id, b.id), Math.max(a.id, b.id)],
+                example: { kind: 'overlap', type, seasons: [seasonRef(a), seasonRef(b)] },
+              });
             }
           }
         }
       }
-      if (examples.length === 0) return null;
-      return {
-        severity: 'medium',
-        count: examples.length,
-        examples: examples.slice(0, LIMITS.examples),
-      };
+      return listing(problems, (p) => p.key, 'medium', (some) => some.map((p) => p.example));
     },
   },
 
@@ -295,16 +348,12 @@ const CHECKS: Record<CheckName, Check> = {
       'Create the next season of the same type before its first game: the assistant can propose it with propose_next_seasons for the owner to confirm, or the owner clicks New Season on the Seasons page. The guide "How to start a new season" has the steps.',
     page: 'seasons',
     async run({ seasons, today }) {
-      const soon = endingSoonSeasons(seasons, today);
-      if (soon.length === 0) return null;
-      return {
-        severity: 'medium',
-        count: soon.length,
-        examples: soon.slice(0, LIMITS.examples).map((season) => ({
-          ...seasonRef(season),
-          daysLeft: daysBetween(today, season.end_date),
-        })),
-      };
+      return listing(
+        endingSoonSeasons(seasons, today),
+        (season) => ['season', season.id, day(season.end_date)],
+        'medium',
+        (soon) => soon.map((season) => ({ ...seasonRef(season), daysLeft: daysBetween(today, season.end_date) }))
+      );
     },
   },
 
@@ -335,20 +384,19 @@ const CHECKS: Record<CheckName, Check> = {
             )
           ORDER BY d.tournament_date DESC, d.id DESC`,
       ]);
-      const stuck = [...ids(orphans), ...ids(open)];
-      if (stuck.length === 0) return null;
       const orphanIds = new Set(ids(orphans));
-      const shown = await describeDrafts(league, stuck.slice(0, LIMITS.examples));
-      return {
-        severity: 'medium',
-        count: stuck.length,
-        examples: shown.map((draft) => ({
-          ...draft,
-          problem: orphanIds.has(draft.tournamentId)
-            ? 'Marked as finalized, but its game is missing. Contact Open Bar League support.'
-            : 'Never finalized',
-        })),
-      };
+      return listing(
+        [...orphanIds, ...ids(open)],
+        (id) => ['draft', id, orphanIds.has(id) ? 'no-game' : 'open'],
+        'medium',
+        async (stuck) =>
+          (await describeDrafts(league, stuck)).map((draft) => ({
+            ...draft,
+            problem: orphanIds.has(draft.tournamentId)
+              ? 'Marked as finalized, but its game is missing. Contact Open Bar League support.'
+              : 'Never finalized',
+          }))
+      );
     },
   },
 
@@ -406,14 +454,13 @@ const CHECKS: Record<CheckName, Check> = {
           });
         }
       }
-      if (problems.size === 0) return null;
-      const flagged = [...problems.keys()];
-      const shown = await describeGames(league, flagged.slice(0, LIMITS.examples));
-      return {
-        severity: [...problems.values()].some((p) => p.serious) ? 'medium' : 'low',
-        count: flagged.length,
-        examples: shown.map((game) => ({ ...game, problem: problems.get(game.gameId)!.problem })),
-      };
+      return listing(
+        [...problems.keys()],
+        (id) => ['game', id, problems.get(id)!.problem],
+        (id) => (problems.get(id)!.serious ? 'medium' : 'low'),
+        async (gameIds) =>
+          (await describeGames(league, gameIds)).map((game) => ({ ...game, problem: problems.get(game.gameId)!.problem }))
+      );
     },
   },
 
@@ -450,43 +497,50 @@ const CHECKS: Record<CheckName, Check> = {
       const lastGame = new Map(lastGames.map((row) => [row.venue_id, row._max.date]));
       const hasUpcoming = new Set(upcoming.map((row) => row.venue_id));
 
-      const examples: object[] = [
-        ...(await describeDrafts(league, ids(unlinked))).map((draft) => ({
+      const problems: { key: (string | number)[]; severity: Severity; example: object }[] = (
+        await describeDrafts(league, ids(unlinked))
+      ).map((draft) => ({
+        key: ['draft', draft.tournamentId, 'typed-venue'],
+        severity: 'medium',
+        example: {
           kind: 'typed venue',
           ...draft,
           problem: 'The venue was typed and is not linked to one of your venues',
-        })),
-      ];
+        },
+      }));
       for (const venue of venues) {
         const last = lastGame.get(venue.id);
         const quiet =
           (!last || last < quietSince) && venue.created < quietSince && !hasUpcoming.has(venue.id);
         if (quiet) {
-          examples.push({
-            kind: 'quiet venue',
-            venueId: venue.id,
-            venue: venue.name,
-            lastGame: last ? day(last) : null,
-            problem: last ? `No game since ${day(last)}` : 'No games yet',
+          problems.push({
+            key: ['venue', venue.id, 'quiet', last ? day(last) : 'never'],
+            severity: 'low',
+            example: {
+              kind: 'quiet venue',
+              venueId: venue.id,
+              venue: venue.name,
+              lastGame: last ? day(last) : null,
+              problem: last ? `No game since ${day(last)}` : 'No games yet',
+            },
           });
         }
       }
       for (const venue of venues) {
         if (venue.latitude === null || venue.longitude === null) {
-          examples.push({
-            kind: 'no location',
-            venueId: venue.id,
-            venue: venue.name,
-            problem: 'No Venue Location, so the TV screen shows no weather',
+          problems.push({
+            key: ['venue', venue.id, 'no-location'],
+            severity: 'low',
+            example: {
+              kind: 'no location',
+              venueId: venue.id,
+              venue: venue.name,
+              problem: 'No Venue Location, so the TV screen shows no weather',
+            },
           });
         }
       }
-      if (examples.length === 0) return null;
-      return {
-        severity: unlinked.length > 0 ? 'medium' : 'low',
-        count: examples.length,
-        examples: examples.slice(0, LIMITS.examples),
-      };
+      return listing(problems, (p) => p.key, (p) => p.severity, (some) => some.map((p) => p.example));
     },
   },
 
@@ -501,9 +555,8 @@ const CHECKS: Record<CheckName, Check> = {
       'Ask the owner whether each pair is one person. Show the two side by side, one pair at a time. For a pair the owner says is one person, call propose_player_merge: it shows what would move and merges only after the owner says yes to that exact pair, and it can be undone for 30 days. If they are two people, the owner can make the names easier to tell apart on the Members page. Never merge on the likeness of the names alone.',
     page: 'members',
     async run({ league }) {
-      const { count, pairs } = await findDuplicatePlayers(league, LIMITS.examples);
-      if (count === 0) return null;
-      return { severity: 'low', count, examples: pairs };
+      const pairs = await findDuplicatePlayers(league);
+      return listing(pairs, (pair) => ['players', ...pair.ids], 'low', (some) => some.map((pair) => pair.describe()));
     },
   },
 
@@ -551,17 +604,14 @@ const CHECKS: Record<CheckName, Check> = {
             t.created_at < lastGame.date &&
             !usedNames.has(t.name.toLowerCase())
         );
-      if (unused.length === 0) return null;
-      return {
-        severity: 'low',
-        count: unused.length,
-        examples: unused.slice(0, LIMITS.examples).map((t) => ({
+      return listing(unused, (t) => ['trigger', t.id], 'low', (some) =>
+        some.map((t) => ({
           triggerId: t.id,
           name: t.name,
           points: t.points,
           providedBy: t.league_id === null ? 'Open Bar League' : 'this league',
-        })),
-      };
+        }))
+      );
     },
   },
 };
@@ -598,13 +648,23 @@ async function describeDrafts(league: McpLeague, draftIds: number[]) {
       },
     ])
   );
-  return draftIds.flatMap((id) => byId.get(id) ?? []);
+  // One deleted a moment ago still gets its line
+  return draftIds.map(
+    (id) => byId.get(id) ?? { tournamentId: id, date: 'unknown date', venue: null, status: 'deleted' }
+  );
 }
 
 // ------------------------------------------------------------- the report
 
 /** The admin page where the owner acts on a check's findings. */
 export const checkPage = (name: CheckName): AdminPage => CHECKS[name].page;
+
+interface Result {
+  check: CheckName;
+  found: Found | null;
+  /** Also found, but dismissed by an owner. */
+  dismissedCount: number;
+}
 
 export type CheckFindings = Awaited<ReturnType<typeof findProblemsIn>>;
 
@@ -615,7 +675,20 @@ export type CheckFindings = Awaited<ReturnType<typeof findProblemsIn>>;
  */
 export async function findProblemsIn(
   league: McpLeague,
-  { only, oneAtATime = false }: { only?: CheckName[]; /** Slower, but light on the database. */ oneAtATime?: boolean } = {}
+  {
+    only,
+    oneAtATime = false,
+    examples = LIMITS.examples,
+    dismissed = null,
+  }: {
+    only?: CheckName[];
+    /** Slower, but light on the database. */
+    oneAtATime?: boolean;
+    /** How many to describe per check. */
+    examples?: number;
+    /** Left out, and only counted. */
+    dismissed?: Set<string> | null;
+  } = {}
 ) {
   const wanted = only?.length ? CHECK_NAMES.filter((name) => only.includes(name)) : [...CHECK_NAMES];
   const [config, seasons] = await Promise.all([
@@ -631,8 +704,23 @@ export async function findProblemsIn(
     bonusPointsEnabled: config.bonusPointsEnabled,
     seasons,
   };
-  const run = async (check: CheckName) => ({ check, found: await CHECKS[check].run(context) });
-  let results: { check: CheckName; found: Found | null }[] = [];
+  const run = async (check: CheckName): Promise<Result> => {
+    const all = await CHECKS[check].run(context);
+    const items = all?.items.filter((item) => !isDismissed(dismissed, check, item.key)) ?? [];
+    const dismissedCount = (all?.items.length ?? 0) - items.length;
+    if (!all || items.length === 0) return { check, found: null, dismissedCount };
+    return {
+      check,
+      dismissedCount,
+      found: {
+        severity: items.some((item) => item.severity === 'medium') ? 'medium' : 'low',
+        count: items.length,
+        items,
+        examples: await all.describe(items.slice(0, examples)),
+      },
+    };
+  };
+  let results: Result[] = [];
   if (oneAtATime) for (const name of wanted) results.push(await run(name));
   else results = await Promise.all(wanted.map(run));
   return { today: context.today, timezone: config.timezone, bonusPointsEnabled: context.bonusPointsEnabled, results };
@@ -640,9 +728,12 @@ export async function findProblemsIn(
 
 /** The report the assistant gets (run_hygiene_checks). */
 export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
-  const { today, timezone, bonusPointsEnabled, results } = await findProblemsIn(league, { only });
+  const { today, timezone, bonusPointsEnabled, results } = await findProblemsIn(league, {
+    only,
+    dismissed: await loadDismissals(league.id),
+  });
 
-  const checks = results.map(({ check: name, found }) => {
+  const checks = results.map(({ check: name, found, dismissedCount }) => {
     const check = CHECKS[name];
     return {
       check: name,
@@ -658,12 +749,14 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
             adminPage: adminPageLink(league, check.page),
           }
         : { status: 'ok' as const, count: 0 }),
+      ...(dismissedCount > 0 && { dismissed: dismissedCount }),
       ...(name === 'unused_bonus_triggers' &&
         !bonusPointsEnabled && { note: 'Bonus triggers are switched off, so this was not checked.' }),
     };
   });
 
   const found = checks.filter((check) => check.status === 'found');
+  const dismissedTotal = results.reduce((sum, { dismissedCount }) => sum + dismissedCount, 0);
   return {
     checkedOn: day(today),
     timezone,
@@ -672,7 +765,12 @@ export async function runHygieneChecks(league: McpLeague, only?: CheckName[]) {
       withFindings: found.length,
       medium: found.filter((c) => c.severity === 'medium').length,
       low: found.filter((c) => c.severity === 'low').length,
+      ...(dismissedTotal > 0 && { dismissed: dismissedTotal }),
     },
+    ...(dismissedTotal > 0 && {
+      aboutDismissed:
+        'An owner dismissed some findings on the admin dashboard, so they are only counted here ("dismissed"). Mention the number, and do not press it. An owner can show and restore them on the dashboard.',
+    }),
     checks,
     howToFix:
       'This report only reads. You can propose these fixes, each only after the owner confirms it: games missing a season (propose_season_tag_fix, for the games the owner chooses), seasons (propose_next_seasons, propose_season_change), a venue location (propose_venue_change), unused bonus triggers (propose_bonus_trigger_change) and duplicate players (propose_player_merge). Everything else, such as games in the wrong season, unfinished tournaments, incomplete results and making a venue inactive, is done by the owner on the admin page: give the suggested fix and the link.',

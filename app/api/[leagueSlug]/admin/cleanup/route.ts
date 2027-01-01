@@ -2,13 +2,10 @@
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { FINDING_TEXT } from '@/lib/cleanup-findings';
 import { canAccessAdmin, getLeagueRole } from '@/lib/league-auth';
-import { getLeagueConfig } from '@/lib/league-config';
 import { getLeagueIdBySlug } from '@/lib/league-utils';
-import { checkPage } from '@/lib/mcp/hygiene';
-import { latestCleanup } from '@/lib/services/cleanup-digest';
-import { ADMIN_PAGES } from '@/types/settings-catalog';
+import { isLeagueOwner } from '@/lib/mcp/config';
+import { getCleanupDashboard } from '@/lib/services/cleanup-dashboard';
 
 interface RouteParams {
   params: Promise<{ leagueSlug: string }>;
@@ -26,29 +23,12 @@ export async function GET(_req: Request, { params }: RouteParams) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
   }
 
-  let latest: Awaited<ReturnType<typeof latestCleanup>>;
+  const isOwner = await isLeagueOwner(session.user.uid, leagueId);
   try {
-    latest = await latestCleanup(leagueId);
+    return NextResponse.json(await getCleanupDashboard(leagueId, isOwner));
   } catch (error) {
     // The table is created by hand (prisma/sql): until then the dashboard leaves the box out
     console.error('[cleanup] Stored findings could not be read:', (error as { code?: string }).code ?? error);
     return NextResponse.json({ error: 'Not available' }, { status: 503 });
   }
-  const { timezone } = await getLeagueConfig(leagueId);
-  return NextResponse.json({
-    timezone,
-    checkedAt: latest?.checkedAt ?? null,
-    findings: (latest?.findings ?? [])
-      // A check that was removed from the code since
-      .filter(({ check }) => check in FINDING_TEXT)
-      .map(({ check, severity, count, examples }) => ({
-        check,
-        severity,
-        text: FINDING_TEXT[check].says(count),
-        whatToDo: FINDING_TEXT[check].whatToDo,
-        examples,
-        more: Math.max(0, examples.length && count - examples.length),
-        page: { name: ADMIN_PAGES[checkPage(check)], path: checkPage(check) },
-      })),
-  });
 }
