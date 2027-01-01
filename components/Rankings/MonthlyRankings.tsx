@@ -352,6 +352,7 @@ export default function MonthlyRankings() {
             key={player.uid}
             player={player}
             leagueSlug={leagueSlug || undefined}
+            periodId={rankingsData.period_id}
           />
         ))}
       </div>
