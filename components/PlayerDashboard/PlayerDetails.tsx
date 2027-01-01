@@ -68,6 +68,9 @@ interface PlayerDetailsProps {
     onRangeChange?: (range: string) => void;
 }
 
+// Keeps the previous Date object when the time is the same, so setting it doesn't refetch stats.
+const keepIfSameTime = (next: Date | null) => (prev: Date | null) =>
+    prev?.getTime() === next?.getTime() ? prev : next;
 
 
 export function PlayerDetails({ playerUID, playerName, initialRange }: PlayerDetailsProps) {
@@ -297,11 +300,16 @@ export function PlayerDetails({ playerUID, playerName, initialRange }: PlayerDet
                         ) : (
                             <DateRangeSelector
                                 selectedRange={selectedRange}
-                                onRangeChange={(newStartDate, newEndDate, newRange) => {
-                                    setStartDate(newStartDate);
-                                    setEndDate(newEndDate);
+                                onRangeChange={(newStartDate, newEndDate, newRange, source) => {
+                                    // The selector remounts and syncs again after every stats fetch,
+                                    // so unchanged dates must not trigger another one.
+                                    setStartDate(keepIfSameTime(newStartDate));
+                                    setEndDate(keepIfSameTime(newEndDate));
                                     setSelectedRange(newRange);
-                                    localStorage.setItem('selectedRange', newRange);
+                                    // Only remember what the user picked, so defaults can move to a new quarter
+                                    if (source === 'user') {
+                                        localStorage.setItem('selectedRange', newRange);
+                                    }
                                 }}
                             />
                         )}

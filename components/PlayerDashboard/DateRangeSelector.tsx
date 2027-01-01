@@ -19,8 +19,15 @@ interface CompetitionPeriod {
     end_date: string;
 }
 
+/** 'user' = picked from the dropdown; 'sync' = applied automatically once periods load */
+export type DateRangeChangeSource = 'user' | 'sync';
+
 interface DateRangeSelectorProps {
-    onRangeChange: (startDate: Date | null, endDate: Date | null, value: string) => void;
+    /**
+     * Also called with source 'sync' every time the selector mounts and its periods load,
+     * so a parent that unmounts it while fetching must ignore unchanged dates.
+     */
+    onRangeChange: (startDate: Date | null, endDate: Date | null, value: string, source: DateRangeChangeSource) => void;
     selectedRange: string;
     /** When true, shows ALL historical periods with year/period selection */
     showAllPeriods?: boolean;
@@ -89,14 +96,17 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
         }
     }, [selectedRange]);
 
-    // Sync selection when periods load and current selectedRange doesn't match any option
+    // When periods load, give the parent the real dates for selectedRange,
+    // or for a default range if selectedRange doesn't match any option
     useEffect(() => {
         if (loading || periods.length === 0) return;
 
         const ranges = generateDateRanges();
-        const currentRangeExists = ranges.some(r => r.value === selectedRange);
+        const currentRange = ranges.find(r => r.value === selectedRange);
 
-        if (!currentRangeExists) {
+        if (currentRange) {
+            onRangeChange(currentRange.startDate, currentRange.endDate, currentRange.value, 'sync');
+        } else {
             // Default to the quarterly period that contains today's date, or first quarterly, or all-time
             const today = new Date();
             const quarterlyRanges = ranges.filter(r =>
@@ -113,7 +123,7 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
             const defaultRange = currentQuarterlyPeriod || quarterlyRanges[0] || ranges[0];
 
             if (defaultRange) {
-                onRangeChange(defaultRange.startDate, defaultRange.endDate, defaultRange.value);
+                onRangeChange(defaultRange.startDate, defaultRange.endDate, defaultRange.value, 'sync');
             }
         }
         // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -195,21 +205,22 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
         setSelectedYear(year);
         if (year === "all") {
             // Select "All Time" when switching to "all"
-            onRangeChange(null, null, "all-time");
+            onRangeChange(null, null, "all-time", 'user');
         } else {
             // Default to full year (Jan 1 - Dec 31)
             const yearNum = parseInt(year);
             onRangeChange(
                 new Date(yearNum, 0, 1),      // Jan 1
                 new Date(yearNum, 11, 31),    // Dec 31
-                `full-year-${year}`
+                `full-year-${year}`,
+                'user'
             );
         }
     };
 
     const handlePeriodChange = (periodValue: string) => {
         if (periodValue === "all-time") {
-            onRangeChange(null, null, "all-time");
+            onRangeChange(null, null, "all-time", 'user');
             return;
         }
         if (periodValue === "current-month") {
@@ -219,7 +230,8 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
             onRangeChange(
                 createDate(currentYear, currentMonth, 1),
                 createDate(currentYear, currentMonth + 1, 0),
-                "current-month"
+                "current-month",
+                'user'
             );
             return;
         }
@@ -229,7 +241,8 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
             onRangeChange(
                 new Date(yearNum, 0, 1),      // Jan 1
                 new Date(yearNum, 11, 31),    // Dec 31
-                periodValue
+                periodValue,
+                'user'
             );
             return;
         }
@@ -238,7 +251,8 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
             onRangeChange(
                 new Date(period.start_date),
                 new Date(period.end_date),
-                periodValue
+                periodValue,
+                'user'
             );
         }
     };
@@ -316,7 +330,7 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
                 onChange={(e) => {
                     const range = ranges.find(r => r.value === e.target.value);
                     if (range) {
-                        onRangeChange(range.startDate, range.endDate, range.value);
+                        onRangeChange(range.startDate, range.endDate, range.value, 'user');
                     }
                 }}
                 disabled={loading}
