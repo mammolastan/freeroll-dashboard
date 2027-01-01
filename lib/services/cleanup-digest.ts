@@ -1,12 +1,13 @@
 import type { McpCleanupRun, Prisma } from '@prisma/client';
 import { renderCleanupEmail } from '@/lib/cleanup-email';
-import { StoredFinding, toStoredFindings } from '@/lib/cleanup-findings';
+import { splitDismissed, StoredFinding, toStoredFindings } from '@/lib/cleanup-findings';
 import { canSendAutomaticEmail, isEmailAddress, sendEmail, wasSurelyNotSent } from '@/lib/email';
 import { getLeagueConfig, parseLeagueConfig } from '@/lib/league-config';
 import { adminBase, adminPageLink } from '@/lib/mcp/admin-pages';
 import { getMcpLeague } from '@/lib/mcp/config';
-import { checkPage, findProblemsIn } from '@/lib/mcp/hygiene';
+import { checkPage, findProblemsIn, LIMITS } from '@/lib/mcp/hygiene';
 import { prisma } from '@/lib/prisma';
+import { loadDismissals } from '@/lib/services/cleanup-dismissals';
 import { isUniqueViolation, ServiceError } from '@/lib/services/errors';
 
 /**
@@ -135,6 +136,13 @@ async function claimWeek(league: League, week: string, now: Date): Promise<McpCl
   return isOver ? null : { ...run, attempts: run.attempts + 1 };
 }
 
+/** Everything the checks find. Dismissed findings too: an owner may restore them during the week. */
+const checkLeague = async (league: League) =>
+  toStoredFindings(await findProblemsIn(league, { oneAtATime: true, examples: LIMITS.storedExamples }));
+
+const withoutDismissed = async (league: League, findings: StoredFinding[]) =>
+  splitDismissed(findings, await loadDismissals(league.id)).open;
+
 async function runLeague(league: League, week: string, clock: Clock): Promise<void> {
   const run = await claimWeek(league, week, clock());
   if (!run) return;
@@ -144,7 +152,7 @@ async function runLeague(league: League, week: string, clock: Clock): Promise<vo
 
   let findings = readFindings(run.findings);
   if (!findings) {
-    findings = toStoredFindings(await findProblemsIn(league, { oneAtATime: true }));
+    findings = await checkLeague(league);
     if (!(await save({ findings: JSON.stringify(findings), checked_at: clock() }))) return;
   }
 
@@ -156,7 +164,8 @@ async function runLeague(league: League, week: string, clock: Clock): Promise<vo
   // Read now, not when the run began: turned off means off
   const config = await getLeagueConfig(league.id);
   if (config.weeklyCleanupEmail !== true) return finish('off');
-  if (findings.length === 0) return finish('nothing_found');
+  const open = await withoutDismissed(league, findings);
+  if (open.length === 0) return finish('nothing_found');
   const isLate = () => {
     const local = leagueWeek(clock(), config.timezone);
     return local.week !== week || local.hour >= EMAIL_UNTIL_HOUR;
@@ -165,7 +174,7 @@ async function runLeague(league: League, week: string, clock: Clock): Promise<vo
   const owners = await ownersWithEmail(league.id);
   if (owners.length === 0) return finish('no_address');
 
-  const email = await renderFor(league, findings);
+  const email = await renderFor(league, open);
   const results: EmailStatus[] = [];
   for (const owner of owners) {
     // Also shows that this run is alive, however slow the mail server is
@@ -310,8 +319,8 @@ export async function sendTestDigest(leagueId: number, ownerUid: string, clock: 
   try {
     const run = await prisma.mcpCleanupRun.findUnique({ where: { league_id_week: { league_id: leagueId, week } } });
     const findings =
-      readFindings(run?.findings ?? null) ?? toStoredFindings(await findProblemsIn(league, { oneAtATime: true }));
-    content = await renderFor(league, findings, true);
+      readFindings(run?.findings ?? null) ?? (await checkLeague(league));
+    content = await renderFor(league, await withoutDismissed(league, findings), true);
   } catch (error) {
     // Nothing left the server, so it may be asked for again
     await prisma.mcpCleanupEmail.update({ where: { league_id_week_kind_player_uid: key }, data: { status: 'retry' } });

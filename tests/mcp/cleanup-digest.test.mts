@@ -107,6 +107,7 @@ after(async () => {
 beforeEach(async () => {
   await db.mcpCleanupRun.deleteMany();
   await db.mcpCleanupEmail.deleteMany();
+  await db.mcpCleanupDismissal.deleteMany();
   await setEmail(1, true);
   await setEmail(2, true);
   await setEmail(3, true);
@@ -434,6 +435,84 @@ test('a test email goes only to the owner who asks, once a week, also when the w
   assert.equal(tries, 3);
 });
 
+// ---------------------------------------------------------------- dismissed findings
+
+test('dismissed findings: out of the dashboard and the email, back when restored or when the problem is new', async () => {
+  const { changeDismissal, getCleanupDashboard } = await import('../../lib/services/cleanup-dashboard');
+  const box = () => getCleanupDashboard(1, true);
+  const at = (now: Date) => ({ checkedAt: now.toISOString() });
+  const first = monday('09:00');
+  const more = [];
+  for (const title of ['Second', 'Third']) {
+    more.push(await db.tournamentDraft.create({
+      data: { league_id: 1, venue_id: 1, venue: 'x', director_name: 'x', title, tournament_date: new Date('2026-06-01'), game_started: false, status: 'in_progress' },
+    }));
+  }
+  try {
+    await runAt(first);
+    const stuck = async () => (await box()).findings.find((f) => f.check === 'stuck_tournaments');
+    const before = (await stuck())!;
+    assert.deepEqual([before.count, before.keys!.length, (await box()).dismissed], [3, 3, []]);
+
+    // One item, twice at the same moment: the others stay
+    const one = { check: 'stuck_tournaments', key: before.keys![0], ...at(first) };
+    await Promise.all([changeDismissal('dismiss', 1, 'u-owner', one), changeDismissal('dismiss', 1, 'u-owner2', one)]);
+    assert.equal(await db.mcpCleanupDismissal.count(), 1);
+    assert.equal((await stuck())!.text, '2 tournaments not finalized');
+    assert.ok(!(await stuck())!.keys!.includes(one.key));
+    const hidden = (await box()).dismissed;
+    assert.deepEqual([hidden.length, hidden[0].keys, hidden[0].examples], [1, [one.key], [before.examples[0]]]);
+
+    // The rest of the line, then a check with a new one: only the new one shows
+    await changeDismissal('dismiss', 1, 'u-owner', { check: 'stuck_tournaments', ...at(first) });
+    assert.equal(await stuck(), undefined);
+    more.push(await db.tournamentDraft.create({
+      data: { league_id: 1, venue_id: 1, venue: 'x', director_name: 'x', title: 'Brand new', tournament_date: new Date('2026-06-02'), game_started: false, status: 'in_progress' },
+    }));
+    const second = monday('09:00', '2026-12-21');
+    emails = [];
+    await runAt(second);
+    assert.equal((await stuck())!.text, '1 tournament not finalized');
+    assert.match((await stuck())!.examples[0], /Brand new/);
+    assert.match(emails.find((e) => e.to === 'olive@aces.test')!.text, /- 1 tournament not finalized\n/);
+
+    // A page opened before this check can't dismiss what it never showed
+    await assert.rejects(changeDismissal('dismiss', 1, 'u-owner', { check: 'stuck_tournaments', ...at(first) }), /checked again/);
+    await assert.rejects(changeDismissal('dismiss', 1, 'u-owner', { check: 'stuck_tournaments', key: 'draft:999:open', ...at(second) }), /no longer in the list/);
+    await assert.rejects(changeDismissal('dismiss', 1, 'u-owner', { check: 'nonsense', ...at(second) }), /no longer in the list/);
+
+    // Everything dismissed: no email. Another league notices nothing
+    for (const { check } of (await box()).findings) await changeDismissal('dismiss', 1, 'u-owner', { check, ...at(second) });
+    assert.deepEqual((await box()).findings, []);
+    assert.ok((await getCleanupDashboard(2, true)).findings.length > 0);
+    emails = [];
+    await runAt(monday('09:00', '2026-12-28'));
+    assert.deepEqual(sentTo(), ['kenny@kings.test']);
+    assert.equal((await runs()).find((r) => r[0] === 1 && r[1] === '2026-12-28')![3], 'nothing_found');
+
+    // Restored: one, then all
+    const third = monday('09:00', '2026-12-28');
+    await changeDismissal('restore', 1, 'u-owner', { ...one, ...at(third) });
+    assert.deepEqual((await stuck())!.keys, [one.key]);
+    await changeDismissal('restore', 1, 'u-owner', { check: 'stuck_tournaments', ...at(third) });
+    assert.equal((await stuck())!.count, 4);
+    // Players are never named, here either
+    assert.ok(!/oppel|Ganger|Boss/.test(JSON.stringify(await box())));
+  } finally {
+    await db.tournamentDraft.deleteMany({ where: { id: { in: more.map((d) => d.id) } } });
+  }
+});
+
+test('a check stored before findings could be dismissed still shows, without buttons', async () => {
+  const { changeDismissal, getCleanupDashboard } = await import('../../lib/services/cleanup-dashboard');
+  const findings = JSON.stringify([{ check: 'stuck_tournaments', severity: 'medium', count: 7, examples: ['a', 'b'] }]);
+  const checked_at = monday('09:00');
+  await db.mcpCleanupRun.create({ data: { league_id: 1, week: '2026-12-14', status: 'done', claimed_at: checked_at, checked_at, findings } });
+  const { findings: [finding] } = await getCleanupDashboard(1, true);
+  assert.deepEqual([finding.count, finding.examples, finding.more, finding.keys], [7, ['a', 'b'], 5, null]);
+  await assert.rejects(changeDismissal('dismiss', 1, 'u-owner', { check: 'stuck_tournaments', checkedAt: checked_at.toISOString() }), /no longer/);
+});
+
 // ---------------------------------------------------------------- the real mail server is out of reach
 
 test('without the fake, a copy that is not the live site sends nothing and starts no schedule', async () => {
@@ -559,6 +638,40 @@ test('the dashboard and the test email: only this league, only its owners and ad
     const stuck = body.findings.find((f: { check: string }) => f.check === 'stuck_tournaments');
     assert.deepEqual([stuck.text, stuck.page.path, stuck.examples.length], ['1 tournament not finalized', 'tournament-entry', 1]);
     assert.ok(!/oppel|Ganger|Boss|PRIVATE|@/.test(JSON.stringify(body)));
+  }
+
+  // Dismissing: owners of this league only, and every admin sees the result
+  const dismissal = async (slug: string, cookie: string | undefined, method: string, body: unknown) => {
+    const response = await fetch(`${origin}/api/${slug}/admin/cleanup/dismissals/`, {
+      method, headers: { 'content-type': 'application/json', ...ip(), ...(cookie && { cookie }) }, body: JSON.stringify(body),
+    });
+    return { status: response.status, body: await response.json() };
+  };
+  const line = { check: 'stuck_tournaments', checkedAt: monday('09:00').toISOString() };
+  assert.deepEqual([(await call('aces', owner)).body.canDismiss, (await call('aces', admin)).body.canDismiss], [true, false]);
+  for (const method of ['POST', 'DELETE']) {
+    assert.equal((await dismissal('aces', undefined, method, line)).status, 401);
+    assert.equal((await dismissal('aces', admin, method, line)).status, 403);
+    assert.equal((await dismissal('aces', kings, method, line)).status, 403);
+    assert.equal((await dismissal('aces', owner, method, { check: 1 })).status, 400);
+  }
+  assert.equal((await dismissal('aces', owner, 'POST', { ...line, checkedAt: monday('08:00').toISOString() })).status, 409);
+  assert.equal(await db.mcpCleanupDismissal.count(), 0);
+  const isStuck = (f: { check: string }) => f.check === 'stuck_tournaments';
+  const after = await dismissal('aces', owner, 'POST', line);
+  assert.deepEqual([after.status, after.body.findings.some(isStuck), after.body.dismissed.some(isStuck)], [200, false, true]);
+  assert.equal((await db.mcpCleanupDismissal.findFirst())!.dismissed_by, 'u-owner');
+  assert.ok(!(await call('aces', admin)).body.findings.some(isStuck));
+  assert.ok((await dismissal('aces', owner, 'DELETE', line)).body.findings.some(isStuck));
+
+  // Without its table: everything as before, only no buttons
+  await db.$executeRawUnsafe('ALTER TABLE mcp_cleanup_dismissals RENAME TO gone_dismissals');
+  try {
+    const { status, body } = await call('aces', owner);
+    assert.deepEqual([status, body.canDismiss, body.findings.some(isStuck)], [200, false, true]);
+    assert.equal((await dismissal('aces', owner, 'POST', line)).status, 503);
+  } finally {
+    await db.$executeRawUnsafe('ALTER TABLE gone_dismissals RENAME TO mcp_cleanup_dismissals');
   }
 
   // The test email: no one but an owner of this league, to their own address, once

@@ -215,10 +215,10 @@ interface Normalized extends PlayerRow {
 
 /**
  * Pairs of a league's players that are likely one person. Players who ever
- * played in the same game are different people and are left out. Returns the
- * number of pairs and the strongest `limit`, with each player's games.
+ * played in the same game are different people and are left out. Returns every
+ * pair, the strongest first. `describe` names the two players with their games.
  */
-export async function findDuplicatePlayers(league: McpLeague, limit: number) {
+export async function findDuplicatePlayers(league: McpLeague) {
   const players: Normalized[] = (await loadPlayers(league)).map((p) => ({
     ...p,
     f: normalizeName(p.first_name),
@@ -264,7 +264,7 @@ export async function findDuplicatePlayers(league: McpLeague, limit: number) {
   for (const group of groupBy((p) => (p.l ? p.f : null), 300))
     eachPair(group, (a, b) => a.l.length >= 5 && oneEditApart(a.l, b.l) && add(a, b, 'one_letter'));
 
-  if (pairs.size === 0) return { count: 0, pairs: [] };
+  if (pairs.size === 0) return [];
 
   // Who played when: only for the players in a pair, a small number
   const ids = [...new Set([...pairs.values()].flatMap(({ a, b }) => [a.id, b.id]))];
@@ -305,11 +305,8 @@ export async function findDuplicatePlayers(league: McpLeague, limit: number) {
       lastGame: games ? games.last.toISOString().slice(0, 10) : null,
     };
   };
-  return {
-    count: likely.length,
-    pairs: likely.slice(0, limit).map(({ a, b, reason }) => ({
-      reason: DUPLICATE_REASONS[reason],
-      players: [withGames(a), withGames(b)],
-    })),
-  };
+  return likely.map(({ a, b, reason }) => ({
+    ids: [a.id, b.id],
+    describe: () => ({ reason: DUPLICATE_REASONS[reason], players: [withGames(a), withGames(b)] }),
+  }));
 }

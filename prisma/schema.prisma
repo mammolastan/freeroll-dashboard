@@ -810,6 +810,23 @@ model McpCleanupEmail {
   @@map("mcp_cleanup_emails")
 }
 
+/// A cleanup finding an owner dismissed: hidden for the whole league until it is
+/// restored or its problem changes. Created by prisma/sql/2027-01-01-cleanup-dismissals.sql.
+model McpCleanupDismissal {
+  id           Int      @id @default(autoincrement())
+  league_id    Int
+  /// The check that found it, e.g. "missing_season_tags"
+  check_name   String   @db.VarChar(40)
+  /// What it found, e.g. "game:12:3". See lib/mcp/hygiene.ts
+  item_key     String   @db.VarChar(100)
+  /// uid of the owner who dismissed it
+  dismissed_by String   @db.VarChar(50)
+  created_at   DateTime @default(now()) @db.DateTime(0)
+
+  @@unique([league_id, check_name, item_key], map: "uq_mcp_cleanup_dismissals_item")
+  @@map("mcp_cleanup_dismissals")
+}
+
 /// One row per player per tournament: the result email and the player's answer.
 /// Tied to the draft, not the game: reopening a tournament deletes its game, and
 /// finalizing it again makes a new one. See prisma/sql/2026-12-19-result-feedback.sql
