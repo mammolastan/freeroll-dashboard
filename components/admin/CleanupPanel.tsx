@@ -14,7 +14,8 @@ interface Finding {
   keys: string[] | null;
   /** Found, but not among the examples. */
   more: number;
-  page: { name: string; path: string };
+  /** An admin page of the league, or another address. */
+  page: { name: string; path: string; href?: undefined } | { name: string; href: string };
 }
 
 interface Cleanup {
@@ -154,7 +155,7 @@ export default function CleanupPanel({ leagueSlug }: { leagueSlug: string }) {
                     <p>{finding.whatToDo}</p>
                     <Examples finding={finding} action={cleanup.canDismiss ? 'dismiss' : null} busy={busy} change={change} />
                     <Link
-                      href={`/l/${leagueSlug}/admin/${finding.page.path}`}
+                      href={finding.page.href ?? `/l/${leagueSlug}/admin/${finding.page.path}`}
                       className="inline-block py-1 text-cyan-400 hover:text-cyan-300"
                     >
                       Open {finding.page.name} →
@@ -162,7 +163,7 @@ export default function CleanupPanel({ leagueSlug }: { leagueSlug: string }) {
                   </div>
                 </details>
                 {cleanup.canDismiss && finding.keys && (
-                  <div className="mt-0.5">
+                  <div className="mt-0.5 flex">
                     <ActionButton action="dismiss" what={finding.text} busy={busy} onClick={() => change('dismiss', finding.check)} />
                   </div>
                 )}

@@ -510,6 +510,11 @@ test('a check stored before findings could be dismissed still shows, without but
   await db.mcpCleanupRun.create({ data: { league_id: 1, week: '2026-12-14', status: 'done', claimed_at: checked_at, checked_at, findings } });
   const { findings: [finding] } = await getCleanupDashboard(1, true);
   assert.deepEqual([finding.count, finding.examples, finding.more, finding.keys], [7, ['a', 'b'], 5, null]);
+  // Kings can't connect an assistant, so it isn't told to ask one
+  const two = JSON.stringify([{ check: 'duplicate_players', severity: 'low', count: 2, examples: [] }]);
+  await db.mcpCleanupRun.create({ data: { league_id: 2, week: '2026-12-14', status: 'done', claimed_at: checked_at, checked_at, findings: two } });
+  const { findings: [kings] } = await getCleanupDashboard(2, true);
+  assert.ok(!/assistant/i.test(kings.whatToDo) && /can't merge players yet/.test(kings.whatToDo));
   await assert.rejects(changeDismissal('dismiss', 1, 'u-owner', { check: 'stuck_tournaments', checkedAt: checked_at.toISOString() }), /no longer/);
 });
 
@@ -673,6 +678,16 @@ test('the dashboard and the test email: only this league, only its owners and ad
   } finally {
     await db.$executeRawUnsafe('ALTER TABLE gone_dismissals RENAME TO mcp_cleanup_dismissals');
   }
+
+  // Players who may be one person: what to do depends on who is looking
+  const pairs = async (slug: string, cookie: string) =>
+    (await call(slug, cookie)).body.findings.find((f: { check: string }) => f.check === 'duplicate_players');
+  const forOwner = await pairs('aces', owner);
+  assert.match(forOwner.whatToDo, /only be merged by chatting with your AI Assistant/);
+  assert.deepEqual(forOwner.page, { name: 'AI Assistant', href: '/oauth/connections/' });
+  const forAdmin = await pairs('aces', admin);
+  assert.match(forAdmin.whatToDo, /Only a league owner/);
+  assert.deepEqual(forAdmin.page, { name: 'Players', path: 'members' });
 
   // The test email: no one but an owner of this league, to their own address, once
   const before = serverEmails().length;
