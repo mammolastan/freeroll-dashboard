@@ -153,10 +153,15 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
             }
         ];
 
+        // Limit to recent 6 unless showAllPeriods is true, but always keep the selected
+        // period so a link to an older one still opens it
+        const limitPeriods = (list: CompetitionPeriod[]) => showAllPeriods
+            ? list
+            : list.filter((p, index) => index < 6 || `period-${p.id}` === selectedRange);
+
         // Add quarterly periods from competition_periods
-        // Limit to recent 6 unless showAllPeriods is true
         const allQuarterlyPeriods = periods.filter(p => p.period_type === 'quarterly');
-        const quarterlyPeriods = showAllPeriods ? allQuarterlyPeriods : allQuarterlyPeriods.slice(0, 6);
+        const quarterlyPeriods = limitPeriods(allQuarterlyPeriods);
 
         quarterlyPeriods.forEach(period => {
             ranges.push({
@@ -168,9 +173,8 @@ export function DateRangeSelector({ onRangeChange, selectedRange, showAllPeriods
         });
 
         // Add monthly periods
-        // Limit to recent 6 unless showAllPeriods is true
         const allMonthlyPeriods = periods.filter(p => p.period_type === 'monthly');
-        const monthlyPeriods = showAllPeriods ? allMonthlyPeriods : allMonthlyPeriods.slice(0, 6);
+        const monthlyPeriods = limitPeriods(allMonthlyPeriods);
 
         if (monthlyPeriods.length > 0) {
             monthlyPeriods.forEach(period => {

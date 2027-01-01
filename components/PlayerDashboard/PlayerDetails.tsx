@@ -309,6 +309,12 @@ export function PlayerDetails({ playerUID, playerName, initialRange }: PlayerDet
                                     // Only remember what the user picked, so defaults can move to a new quarter
                                     if (source === 'user') {
                                         localStorage.setItem('selectedRange', newRange);
+                                        // Drop a linked ?range= so a reload keeps the user's pick
+                                        const url = new URL(window.location.href);
+                                        if (url.searchParams.has('range')) {
+                                            url.searchParams.delete('range');
+                                            window.history.replaceState({}, '', url.toString());
+                                        }
                                     }
                                 }}
                             />

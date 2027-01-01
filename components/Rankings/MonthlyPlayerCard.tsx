@@ -25,14 +25,18 @@ interface MonthlyPlayerCardProps {
   player: MonthlyPlayerData;
   favoriteButton?: React.ReactNode;
   leagueSlug?: string;
+  /** Month being shown; the player page opens on it */
+  periodId?: number;
 }
 
 export function MonthlyPlayerCard({
   player,
   favoriteButton,
   leagueSlug,
+  periodId,
 }: MonthlyPlayerCardProps) {
   const basePath = leagueSlug ? `/l/${leagueSlug}` : "";
+  const rangeParam = periodId ? `&range=period-${periodId}` : "";
   return (
     <div
       className={`m-0 bg-white hover:py-1 transition-all duration-500 overflow-hidden border-y-2 border-red-100`}
@@ -44,7 +48,7 @@ export function MonthlyPlayerCard({
             <div className="flex items-center gap-2">
               <div className="flex items-center gap-2 flex-shrink min-w-0">
                 <Link
-                  href={`${basePath}/players?uid=${encodeURIComponent(player.uid)}`}
+                  href={`${basePath}/players?uid=${encodeURIComponent(player.uid)}${rangeParam}`}
                   className="freeroll-link text-lg font-medium truncate"
                 >
                   {player.nickname || player.name}
