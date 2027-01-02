@@ -89,8 +89,8 @@ export async function getFeedbackReport(leagueId: number, now = new Date()) {
   const nights = [...nightOf.values()]
     .flatMap((night) => {
       const emailed = rows.filter((row) => row.tournament_draft_id === night.id).length;
-      if (!emailed) return [];
       const own = answers.filter((answer) => answer.tournament_draft_id === night.id);
+      if (!own.length) return []; // Nothing to show yet
       const counts = new Map<string, { label: string; isGood: boolean; count: number }>();
       for (const { rating, tags } of own) {
         for (const key of readTags(tags)) {

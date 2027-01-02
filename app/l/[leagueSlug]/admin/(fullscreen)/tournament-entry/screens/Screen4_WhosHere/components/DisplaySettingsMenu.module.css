@@ -1,0 +1,132 @@
+/* DisplaySettingsMenu.module.css */
+
+.gear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  color: #94a3b8;
+  cursor: pointer;
+  transition: color 0.15s, background 0.15s;
+}
+
+.gear:hover,
+.gear[aria-expanded="true"] {
+  color: #f1f5f9;
+  background: #1e293b;
+}
+
+.gear:focus-visible,
+.option:focus-visible,
+.switchRow:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: 2px;
+}
+
+/* Catches taps outside the menu, so they don't open a player card */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+}
+
+/* Positioned against the screen's header row */
+.menu {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 40;
+  width: min(320px, calc(100vw - 32px));
+  max-height: calc(100vh - 140px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 16px;
+  background: #111827;
+  border: 1px solid #334155;
+  border-radius: 14px;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.7);
+}
+
+.label {
+  margin-bottom: 8px;
+  font-size: 14px;
+  color: #94a3b8;
+}
+
+.options {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: #0b1120;
+  border-radius: 10px;
+}
+
+.option {
+  flex: 1;
+  min-height: 40px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
+  cursor: pointer;
+}
+
+.sortOption {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 16px;
+}
+
+.option:hover {
+  background: #1e293b;
+}
+
+.option[aria-pressed="true"] {
+  background: #818cf8;
+  color: #14123a;
+}
+
+.switchRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #f1f5f9;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.track {
+  width: 44px;
+  height: 26px;
+  padding: 3px;
+  border-radius: 9999px;
+  background: #475569;
+  transition: background 0.15s;
+}
+
+.thumb {
+  display: block;
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background: #ffffff;
+  transition: transform 0.15s;
+}
+
+.switchRow[aria-checked="true"] .track {
+  background: #818cf8;
+}
+
+.switchRow[aria-checked="true"] .thumb {
+  transform: translateX(18px);
+}

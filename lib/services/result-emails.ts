@@ -218,7 +218,32 @@ async function bestOfNight(row: GameFeedback, now: Date): Promise<GameFeedback> 
 
 // ---------------------------------------------------------------- sending
 
-type Rankings = Map<number, ReturnType<typeof fetchPeriodRankingsInternal>>;
+/** By season, and by season and game for the rankings without that game. Everyone of a game needs the same lists, so each is read once per round. */
+type Rankings = Map<string, ReturnType<typeof fetchPeriodRankingsInternal>>;
+
+async function rankOf(playerUid: string, rankings: Rankings, leagueId: number, periodId: number, withoutGameId?: number) {
+  const key = `${periodId}/${withoutGameId ?? ''}`;
+  if (!rankings.has(key)) rankings.set(key, fetchPeriodRankingsInternal(leagueId, periodId, withoutGameId));
+  const list = await rankings.get(key)!;
+  if (!('rankings' in list)) return null;
+  const own = list.rankings.find((player) => player.uid === playerUid);
+  return own ? { rank: own.ranking, players: list.rankings.length, points: own.totalPoints } : null;
+}
+
+/**
+ * How many places this game won the player: their rank without it, minus their rank
+ * now. 0 if they dropped, had no rank without it, or it can't be read: then the
+ * email just doesn't mention it.
+ */
+async function placesWon(rank: number, playerUid: string, rankings: Rankings, leagueId: number, periodId: number, gameId: number) {
+  try {
+    const before = await rankOf(playerUid, rankings, leagueId, periodId, gameId);
+    return before ? Math.max(0, before.rank - rank) : 0;
+  } catch (error) {
+    log('no earlier ranking', { league: leagueId, error: errorCode(error) });
+    return 0;
+  }
+}
 
 /**
  * Where a player stands in the season a game counts in: the same numbers as the
@@ -231,16 +256,14 @@ async function standingIn(leagueId: number, gameUid: string, playerUid: string, 
     const periods = await prisma.competition_periods.findMany({
       where: { league_id: leagueId, is_active: true, period_type: { not: 'monthly' }, game_periods: { some: { games: { uid: gameUid } } } },
       orderBy: { start_date: 'desc' },
-      select: { id: true, name: true, period_type: true },
+      select: { id: true, name: true, period_type: true, game_periods: { where: { games: { uid: gameUid } }, select: { game_id: true } } },
     });
     const period = periods.find((p) => p.period_type === 'quarterly') ?? periods[0];
     if (!period) return null;
-    // Everyone of a game needs the same list, so it is read once per round
-    if (!rankings.has(period.id)) rankings.set(period.id, fetchPeriodRankingsInternal(leagueId, period.id));
-    const list = await rankings.get(period.id)!;
-    const own = 'rankings' in list ? list.rankings.find((player) => player.uid === playerUid) : undefined;
-    if (!own || !('rankings' in list)) return null;
-    return { rank: own.ranking, players: list.rankings.length, points: own.totalPoints, season: period.name, period };
+    const own = await rankOf(playerUid, rankings, leagueId, period.id);
+    if (!own) return null;
+    const movedUp = await placesWon(own.rank, playerUid, rankings, leagueId, period.id, period.game_periods[0].game_id);
+    return { ...own, movedUp, season: period.name, period };
   } catch (error) {
     log('no ranking', { league: leagueId, error: errorCode(error) });
     return null;

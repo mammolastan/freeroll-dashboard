@@ -235,7 +235,7 @@ async function addData() {
 }
 
 /** An approved connection with an access token, as the sign-in would leave it. */
-async function connect(player_uid, league_id, scope = 'league:write/10') {
+async function connect(player_uid, league_id, scope = 'league:write/11') {
   const token = `obl_at_${randomBytes(32).toString('base64url')}`;
   const hash = (secret) => createHash('sha256').update(secret).digest('hex');
   const connection = await db.mcpConnection.create({
@@ -452,6 +452,31 @@ test('venue data', async () => {
     ]
   );
   assert.equal(c.examples[1].lastGame, iso(-100));
+});
+
+test('findings an owner dismissed are only counted', async () => {
+  const before = await report();
+  assert.equal(before.summary.dismissed, undefined);
+  const dismiss = (league_id, check_name, item_key) =>
+    db.mcpCleanupDismissal.create({ data: { league_id, check_name, item_key, dismissed_by: 'u-owner' } });
+  try {
+    await dismiss(1, 'venue_data', 'draft:6:typed-venue');
+    await dismiss(1, 'season_ending_soon', `season:2:${iso(10)}`);
+    await dismiss(1, 'season_calendar_gaps', 'gap:cup:3:none');
+    await dismiss(1, 'stuck_tournaments', 'draft:5:open'); // it had another problem then: shows again
+    await dismiss(2, 'stuck_tournaments', 'draft:1:open'); // another league's
+    const r = await report();
+    const c = byCheck(r);
+    assert.deepEqual([c.venue_data.count, c.venue_data.dismissed, c.venue_data.severity], [2, 1, 'low']);
+    assert.ok(!c.venue_data.examples.some((e) => e.kind === 'typed venue'));
+    assert.deepEqual([c.season_ending_soon.status, c.season_ending_soon.count, c.season_ending_soon.dismissed], ['ok', 0, 1]);
+    assert.deepEqual(c.season_calendar_gaps.examples.map((e) => e.kind), ['overlap']);
+    assert.deepEqual(c.stuck_tournaments, byCheck(before).stuck_tournaments);
+    assert.equal(r.summary.dismissed, 3);
+    assert.match(r.aboutDismissed, /dashboard/);
+  } finally {
+    await db.mcpCleanupDismissal.deleteMany();
+  }
 });
 
 test('bonus triggers never used, only while bonus triggers are on', async () => {

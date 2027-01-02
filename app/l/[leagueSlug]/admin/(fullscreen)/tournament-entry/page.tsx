@@ -323,6 +323,11 @@ export default function TournamentEntryPage() {
           checked_in_at: player.checked_in_at
             ? String(player.checked_in_at)
             : undefined,
+          arrival_status:
+            player.arrival_status === "omw" ||
+            player.arrival_status === "already_here"
+              ? player.arrival_status
+              : null,
           knockedout_at: player.knockedout_at
             ? String(player.knockedout_at)
             : null,

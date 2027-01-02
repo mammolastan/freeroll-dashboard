@@ -23,6 +23,10 @@ interface Player {
     favorite_pro?: string | null
 }
 
+// Bump to clear every browser's saved selectedRange once.
+// Version 2: older versions also saved the default range, which kept people on a past quarter.
+const SAVED_RANGE_VERSION = '2';
+
 export default function PlayersPage() {
     const [selectedPlayer, setSelectedPlayer] = useState<Player | null>(null);
     const [isClient, setIsClient] = useState(false);
@@ -50,13 +54,17 @@ export default function PlayersPage() {
         const urlName = urlParams.get('name');
         const urlRange = urlParams.get('range');
 
-        // Set range from URL or localStorage
+        if (localStorage.getItem('selectedRangeVersion') !== SAVED_RANGE_VERSION) {
+            localStorage.removeItem('selectedRange');
+            localStorage.setItem('selectedRangeVersion', SAVED_RANGE_VERSION);
+        }
+
+        // Set range from URL or localStorage. A URL range applies to this visit only and isn't saved.
         // Migrate old "Q1-2025" format to null (let DateRangeSelector pick the default)
         const isOldFormat = (range: string) => /^Q\d-\d{4}$/.test(range);
 
         if (urlRange && !isOldFormat(urlRange)) {
             setInitialRange(urlRange);
-            localStorage.setItem('selectedRange', urlRange);
         } else {
             const savedRange = localStorage.getItem('selectedRange');
             if (savedRange && !isOldFormat(savedRange)) {

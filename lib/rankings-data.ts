@@ -111,9 +111,11 @@ export function getCachedCompetitionPeriods(
 }
 
 // Fetch rankings for a period (extracted from API route). Not cached: for pages, use getCachedPeriodRankings
+// With withoutGameId, the rankings as they would be if that game had not been played
 export async function fetchPeriodRankingsInternal(
   leagueId: number,
-  periodId: number
+  periodId: number,
+  withoutGameId = 0 // no game has id 0
 ): Promise<RankingsData | { error: string }> {
   const period = await prisma.competition_periods.findUnique({
     where: { id: periodId },
@@ -151,6 +153,7 @@ export async function fetchPeriodRankingsInternal(
           JOIN game_periods gta_gp ON gta_gp.game_id = gta.game_id
           WHERE gta.player_uid = p.uid
           AND gta_gp.period_id = ${periodId}
+          AND gta.game_id <> ${withoutGameId}
         ), 0)
       AS SIGNED) as totalPoints,
       CAST((
@@ -162,6 +165,7 @@ export async function fetchPeriodRankingsInternal(
         AND kv.name != 'bonus'
         AND kg.league_id = ${leagueId}
         AND kgp.period_id = ${periodId}
+        AND k.game_id <> ${withoutGameId}
       ) AS SIGNED) as totalKnockouts,
       CAST(SUM(CASE WHEN a.placement <= 8 AND v.name != 'bonus' THEN 1 ELSE 0 END) AS SIGNED) as finalTables,
       CAST(AVG(CASE WHEN v.name != 'bonus' THEN a.player_score END) AS DECIMAL(10,2)) as avgScore,
@@ -174,9 +178,10 @@ export async function fetchPeriodRankingsInternal(
     JOIN players_v2 p ON p.id = a.player_id
     WHERE gp.period_id = ${periodId}
     AND g.league_id = ${leagueId}
+    AND g.id <> ${withoutGameId}
     GROUP BY p.id, p.uid, p.first_name, p.last_name, p.nickname, p.photo_url
     HAVING gamesPlayed >= 1
-    ORDER BY totalPoints DESC
+    ORDER BY totalPoints DESC, p.id -- p.id keeps players with equal points in a fixed order
   `;
 
   const serializedPlayers = serializeResults(players);

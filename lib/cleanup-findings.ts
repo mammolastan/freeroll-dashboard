@@ -1,10 +1,22 @@
 import type { CheckFindings, CheckName } from '@/lib/mcp/hygiene';
+import { isDismissed } from '@/lib/services/cleanup-dismissals';
 
 /**
  * The cleanup report as a person reads it, in the weekly email and on the admin
  * dashboard: a count and a few words per finding. No player names: for players
- * who may be the same person only the number of pairs is kept.
+ * who may be the same person only the pairs' ids are kept.
  */
+
+/** As many lines as the dashboard shows per finding. */
+const SHOWN = 10;
+
+interface StoredItem {
+  /** See FoundItem in lib/mcp/hygiene.ts. */
+  key: string;
+  severity: 'medium' | 'low';
+  /** Missing for players, and beyond the first hundred. */
+  line?: string;
+}
 
 export interface StoredFinding {
   check: CheckName;
@@ -12,6 +24,8 @@ export interface StoredFinding {
   count: number;
   /** One line per example, such as "2026-12-03, Aces Bar: missing Q4 2026". */
   examples: string[];
+  /** Everything found, dismissed or not. Missing in checks from before January 2027. */
+  items?: StoredItem[];
 }
 
 const n = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -48,7 +62,8 @@ export const FINDING_TEXT: Record<CheckName, { says: (count: number) => string; 
   },
   duplicate_players: {
     says: (c) => `${n(c, 'pair')} of players who may be the same person`,
-    whatToDo: 'Compare them on the Members page. The AI assistant can show and merge them, if your league has it.',
+    // The dashboard says more: it depends on who is looking (lib/services/cleanup-dashboard.ts)
+    whatToDo: 'If two players are one person, they can only be merged through the AI Assistant.',
   },
   unused_bonus_triggers: {
     says: (c) => `${n(c, 'bonus trigger')} never used`,
@@ -81,7 +96,43 @@ export function toStoredFindings({ results }: CheckFindings): StoredFinding[] {
   const found = results.flatMap(({ check, found }) => {
     if (!found) return [];
     const line = EXAMPLE[check];
-    return [{ check, severity: found.severity, count: found.count, examples: line ? found.examples.map(line) : [] }];
+    const items = found.items.map(({ key, severity }, i) => ({
+      key,
+      severity,
+      ...(line && i < found.examples.length && { line: line(found.examples[i]) }),
+    }));
+    return [summarize(check, items)];
   });
-  return [...found.filter((f) => f.severity === 'medium'), ...found.filter((f) => f.severity !== 'medium')];
+  return mediumFirst(found);
+}
+
+const mediumFirst = (findings: StoredFinding[]) => [
+  ...findings.filter((f) => f.severity === 'medium'),
+  ...findings.filter((f) => f.severity !== 'medium'),
+];
+
+const summarize = (check: CheckName, items: StoredItem[]): StoredFinding => ({
+  check,
+  severity: items.some((item) => item.severity === 'medium') ? 'medium' : 'low',
+  count: items.length,
+  examples: items.flatMap((item) => item.line ?? []).slice(0, SHOWN),
+  items,
+});
+
+/** Separates what still needs attention from what an owner dismissed. */
+export function splitDismissed(findings: StoredFinding[], dismissed: Set<string> | null) {
+  const open: StoredFinding[] = [];
+  const hidden: StoredFinding[] = [];
+  for (const finding of findings) {
+    const { check, items } = finding;
+    const out = items?.filter((item) => isDismissed(dismissed, check, item.key)) ?? [];
+    if (!items || out.length === 0) {
+      open.push(finding);
+      continue;
+    }
+    hidden.push(summarize(check, out));
+    const left = items.filter((item) => !out.includes(item));
+    if (left.length > 0) open.push(summarize(check, left));
+  }
+  return { open: mediumFirst(open), dismissed: hidden };
 }

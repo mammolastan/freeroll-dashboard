@@ -7,4 +7,6 @@ const globalForPrisma = globalThis as unknown as {
 
 export const prisma = globalForPrisma.prisma ?? new PrismaClient();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// In production too: each page is its own bundle, and without this each one opens
+// its own database connections (see lib/db-client.mts)
+globalForPrisma.prisma = prisma;

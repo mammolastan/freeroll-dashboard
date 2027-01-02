@@ -39,7 +39,7 @@ before(async () => {
     cwd: root,
     env: {
       PATH: process.env.PATH, NODE_ENV: 'production', PORT: '3119', HOSTNAME: 'localhost', NEXTAUTH_URL: ON,
-      NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET, MCP_TEST_DB: dir, DATABASE_URL: 'mysql://none:none@127.0.0.1:1/none',
+      NEXTAUTH_SECRET: process.env.NEXTAUTH_SECRET, MCP_TEST_DB: dir, TEST_NOW: EVENING.toISOString(), DATABASE_URL: 'mysql://none:none@127.0.0.1:1/none',
     },
   });
   server.stdout!.on('data', (d) => (log += d));
@@ -59,6 +59,7 @@ beforeEach(async () => {
   mailServer = async (email) => void emails.push(email);
   await db.gameFeedback.deleteMany();
   await db.games.deleteMany();
+  await db.competition_periods.deleteMany({ where: { id: 9 } });
   await db.tournamentDraft.deleteMany();
   await db.league_roles.deleteMany();
   await db.players_v2.deleteMany();
@@ -190,6 +191,69 @@ test('the ranking in the season, with the new points, as the rankings page has i
   await counted(['ann'], '2026-12-18', [1]);
   await send(15);
   assert.ok(emails.length === 1 && !/ranking/.test(emails[0].text + emails[0].html));
+});
+
+/** Finalizes a game with these points, that counts in season 9. Best result first. */
+async function scored(points: Record<string, number>, date: string, id?: number) {
+  id ??= await play(Object.keys(points), date);
+  await finalize(id, EVENING);
+  const game = await db.games.findFirstOrThrow({ where: { tournament_draft_id: id } });
+  await db.game_periods.create({ data: { game_id: game.id, period_id: 9 } });
+  for (const [uid, value] of Object.entries(points)) {
+    await db.appearances.updateMany({ where: { game_id: game.id, players_v2: { uid } }, data: { points: value } });
+  }
+  return { id, game };
+}
+const quarter = () =>
+  db.competition_periods.create({ data: { id: 9, league_id: 1, name: 'Q4', period_type: 'quarterly', is_active: true, start_date: new Date('2026-10-01'), end_date: new Date('2026-12-31') } });
+/** What each email says about moving up, if anything. The two versions must agree. */
+const moves = () =>
+  Object.fromEntries(emails.map(({ to, text, html }) => {
+    const said = [text, html].map((body) => /You moved up [^<\n]*|moved/.exec(body)?.[0] ?? null);
+    assert.equal(said[0], said[1]);
+    return [to.split('@')[0], said[0]];
+  }));
+
+test('places won in the rankings: only when a game moved the player up', async () => {
+  await quarter();
+  for (const uid of ['ivy', 'ann', 'bob', 'cat', 'eve', 'fay', 'gus', 'hal', 'new']) await person(uid);
+  // 1 ann, 2 bob, 3 cat, 4 eve, 5 fay, 6 gus (as many points as fay), 7 hal, 8 ivy
+  await scored({ ann: 50, bob: 40, cat: 30, eve: 10, fay: 5, gus: 5, hal: 3, ivy: 2 }, '2026-12-01');
+  // 1 eve 55, 2 ann 50, 3 cat 45, 4 bob 40, 5 gus 6, then with 5 points each: 6 ivy, 7 fay, 8 hal, and 9 new
+  const { game } = await scored({ eve: 45, cat: 15, new: 4, ivy: 3, hal: 2, gus: 1, bob: 0 }, '2026-12-18');
+  await send(15);
+  assert.deepEqual(moves(), {
+    eve: 'You moved up 3 spots in the rankings.', // 4th to 1st
+    gus: 'You moved up 1 spot in the rankings.', // was tied
+    ivy: 'You moved up 2 spots in the rankings.', // into a tie, listed first
+    hal: null, // into the same tie, listed last: 7th to 8th
+    cat: null, // passed bob but was passed by eve
+    bob: null, // 2nd to 4th
+    new: null, // first game ever
+  });
+  assert.match(emails.find((e) => e.to.startsWith('eve'))!.text, /1st place · 55 points\nYou moved up 3 spots in the rankings\.\nhttp/);
+  // Bonus points of the game itself are left out of the standings before it as well
+  const { fetchPeriodRankingsInternal } = await import('../../lib/rankings-data');
+  await db.game_trigger_awards.create({ data: { game_id: game.id, player_uid: 'bob', trigger_type_id: 1, total_points: 100 } });
+  const totals = async (without?: number) => {
+    const list = await fetchPeriodRankingsInternal(1, 9, without);
+    assert.ok('rankings' in list);
+    return list.rankings.map((p) => `${p.uid} ${p.totalPoints}`);
+  };
+  assert.deepEqual(await totals(game.id), ['ann 50', 'bob 40', 'cat 30', 'eve 10', 'fay 5', 'gus 5', 'hal 3', 'ivy 2']);
+  assert.equal((await totals())[0], 'bob 140');
+  await db.game_trigger_awards.deleteMany();
+});
+
+test('places won: with two games in a night, those of the game the email is about', async () => {
+  await quarter();
+  for (const uid of ['ann', 'bob', 'pat']) await person(uid);
+  await scored({ ann: 20, bob: 10, pat: 5 }, '2026-12-01');
+  const [first, second] = [await play(['pat']), await play(['ann', 'pat'])];
+  await scored({ pat: 10 }, '', first); // the better one: without it 14 points and 2nd
+  await scored({ ann: 0, pat: 9 }, '', second); // without both 3rd
+  await send(15);
+  assert.deepEqual([moves().pat, sentTo()], ['You moved up 1 spot in the rankings.', ['ann', 'pat']]);
 });
 
 test('trial: one email per game, only to the owner, about the player in 4th place', async () => {
@@ -478,7 +542,7 @@ test('on the site: finalizing and reopening a real tournament, and the profile s
   await person('ann');
   await person('bob');
   await db.league_roles.create({ data: { league_id: 1, player_uid: 'boss', role: 'owner' } });
-  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+  const today = '2026-12-18'; // on the server's clock
   const game = await play(['ann'], today);
   await join(game, 'bob', { knockedout_at: new Date(), hitman_name: 'ann', hitman_uid: 'ann' });
   await play(['bob'], today);

@@ -7,7 +7,8 @@ const globalForPrisma = globalThis as unknown as {
 
 const prisma = globalForPrisma.prisma ?? new PrismaClient();
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
+// In production too, so everything shares one client (see lib/db-client.mts)
+globalForPrisma.prisma = prisma;
 
 export interface BlindLevel {
   level: number;

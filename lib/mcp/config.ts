@@ -1,14 +1,27 @@
 import { prisma } from '@/lib/prisma';
 import { getLeagueRole } from '@/lib/league-auth';
+import { hasStatsPlus } from '@/lib/stats-plus';
 
 /** Read this league's settings and setup. */
 export const READ_SCOPE = 'league:read';
 /** Change this league's settings, each change only after the owner confirms it in the chat. */
 export const WRITE_SCOPE = 'league:write';
-/** Owners only ever approve both together, so every connection gets both. */
-export const SCOPES = [READ_SCOPE, WRITE_SCOPE];
-/** The granted scopes as one space-separated OAuth scope value. */
-export const SCOPE = SCOPES.join(' ');
+/** Read one player's own results. Never changes anything. */
+export const PLAYER_SCOPE = 'player:read';
+
+/**
+ * The two kinds of connection, each with its own address and its own tools:
+ *   owner   runs the league: /api/mcp/<league>
+ *   player  asks about their own results: /api/mcp/<league>/me
+ * An owner who also plays connects twice. Neither can reach what the other can.
+ */
+export type McpAccess = 'owner' | 'player';
+
+/** Owners only ever approve both of theirs together, so every owner connection gets both. */
+export const SCOPES: Record<McpAccess, string[]> = {
+  owner: [READ_SCOPE, WRITE_SCOPE],
+  player: [PLAYER_SCOPE],
+};
 
 /**
  * What the consent page listed when the owner pressed Allow, stored with the
@@ -33,8 +46,18 @@ export const SCOPE = SCOPES.join(' ');
  *                  already count, and take out again the ones it added, the same way
  *   league:write/10 also set the scoring until the league's first game is finalized, and keep
  *                  track of which parts of the first setup the owner finished
+ *   league:write/11 also see finalized games with who played, their places and bonus points,
+ *                  and give players bonus points in them or take those back, the same way
  */
-export const APPROVED_ACCESS = `${WRITE_SCOPE}/10`;
+export const APPROVED_ACCESS: Record<McpAccess, string> = {
+  owner: `${WRITE_SCOPE}/11`,
+  // player:read/1  the player's own results, rankings, badges and ratings, and by name the
+  //                players they shared a game with. Never contact details
+  player: `${PLAYER_SCOPE}/1`,
+};
+
+/** Which kind a stored connection is, from what was approved. */
+export const accessOf = (approved: string): McpAccess => (approved.startsWith('player:') ? 'player' : 'owner');
 
 export const CODE_SECONDS = 2 * 60;
 export const ACCESS_TOKEN_SECONDS = 60 * 60;
@@ -44,12 +67,18 @@ export const REFRESH_TOKEN_SECONDS = 30 * 24 * 60 * 60;
  * Leagues allowed to connect an assistant, from MCP_ENABLED_LEAGUES (comma
  * separated slugs). Unset means the feature is off and every endpoint is a 404.
  */
-function enabledSlugs(): string[] {
-  return (process.env.MCP_ENABLED_LEAGUES ?? '')
+const slugsIn = (list: string | undefined) =>
+  (list ?? '')
     .split(',')
     .map((slug) => slug.trim())
     .filter(Boolean);
-}
+const enabledSlugs = () => slugsIn(process.env.MCP_ENABLED_LEAGUES);
+
+/**
+ * Leagues whose players may connect their own assistant, from MCP_PLAYER_LEAGUES
+ * (the same form). In every other enabled league only its owners can, to try it.
+ */
+export const isOpenToPlayers = (slug: string) => slugsIn(process.env.MCP_PLAYER_LEAGUES).includes(slug);
 
 /**
  * The site's public origin, e.g. https://openbarleague.com. Taken from
@@ -87,13 +116,16 @@ export const oauthUrls = () => ({
   revoke: `${issuer()}/api/oauth/revoke/`,
 });
 
-/** The address an owner pastes into the assistant. server.mts serves it without a redirect. */
-export function resourceUrl(leagueSlug: string): string {
-  return `${issuer()}/api/mcp/${encodeURIComponent(leagueSlug)}`;
+const resourcePath = (leagueSlug: string, access: McpAccess) =>
+  `/api/mcp/${encodeURIComponent(leagueSlug)}${access === 'player' ? '/me' : ''}`;
+
+/** The address a person pastes into the assistant. server.mts serves it without a redirect. */
+export function resourceUrl(leagueSlug: string, access: McpAccess): string {
+  return `${issuer()}${resourcePath(leagueSlug, access)}`;
 }
 
-export function resourceMetadataUrl(leagueSlug: string): string {
-  return `${issuer()}/.well-known/oauth-protected-resource/api/mcp/${encodeURIComponent(leagueSlug)}`;
+export function resourceMetadataUrl(leagueSlug: string, access: McpAccess): string {
+  return `${issuer()}/.well-known/oauth-protected-resource${resourcePath(leagueSlug, access)}`;
 }
 
 export interface McpLeague {
@@ -116,11 +148,15 @@ export async function getMcpLeague(
   return { id: league.id, name: league.name, slug: league.slug };
 }
 
-/** Finds the league a client asked for by its address. A trailing slash is tolerated. */
-export async function getMcpLeagueByResource(resource: string): Promise<McpLeague | null> {
+/** Finds the league and kind a client asked for by its address. A trailing slash is tolerated. */
+export async function getMcpTarget(resource: string): Promise<{ league: McpLeague; access: McpAccess } | null> {
   const wanted = resource.replace(/\/$/, '');
-  const slug = enabledSlugs().find((s) => resourceUrl(s) === wanted);
-  return slug ? getMcpLeague({ slug }) : null;
+  for (const access of ['owner', 'player'] as const) {
+    const slug = enabledSlugs().find((s) => resourceUrl(s, access) === wanted);
+    const league = slug ? await getMcpLeague({ slug }) : null;
+    if (league) return { league, access };
+  }
+  return null;
 }
 
 /**
@@ -134,4 +170,20 @@ export async function isLeagueOwner(playerUid: string, leagueId: number): Promis
   });
   if (player?.league_id !== leagueId) return false;
   return (await getLeagueRole(playerUid, leagueId)) === 'owner';
+}
+
+/**
+ * Whether this account may connect an assistant of this kind right now:
+ *   yes
+ *   not_yet  players of this league can't connect yet. Ends nothing: it may open again
+ *   no       never could, or no longer can
+ */
+export async function mayConnect(
+  access: McpAccess,
+  playerUid: string,
+  league: McpLeague
+): Promise<'yes' | 'not_yet' | 'no'> {
+  if (access === 'owner') return (await isLeagueOwner(playerUid, league.id)) ? 'yes' : 'no';
+  if (!(await hasStatsPlus(playerUid, league.id))) return 'no';
+  return isOpenToPlayers(league.slug) || (await isLeagueOwner(playerUid, league.id)) ? 'yes' : 'not_yet';
 }
