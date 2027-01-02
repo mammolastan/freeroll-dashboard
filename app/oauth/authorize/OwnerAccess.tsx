@@ -18,6 +18,10 @@ export function OwnerAccess({ assistant }: { assistant: string }) {
             they have a login (never the login itself)
           </li>
           <li>
+            its finished games: when and where, who played, the place each player finished in and
+            their bonus points
+          </li>
+          <li>
             a cleanup report on its games and unfinished tournaments: their dates, venues and titles,
             and problems such as a missing season or two players on the same place (never who)
           </li>
@@ -38,6 +42,10 @@ export function OwnerAccess({ assistant }: { assistant: string }) {
           <li>
             which season past games count in: it can add games you choose to a season they are
             missing, which changes that season&apos;s rankings, and take out again the ones it added
+          </li>
+          <li>
+            bonus points in finished games: it can give them to everyone who played or to the
+            players you choose, and take them back, which changes totals and rankings
           </li>
           <li>
             its players&apos; badges: it can award a badge to a player and remove one, after you
@@ -70,7 +78,7 @@ export function OwnerAccess({ assistant }: { assistant: string }) {
             duplicate
           </li>
           <li>see players&apos; email addresses, phone numbers or other contact details</li>
-          <li>see players&apos; points or rankings</li>
+          <li>see players&apos; total points or rankings</li>
           <li>see or change any other league</li>
         </ul>
       </div>

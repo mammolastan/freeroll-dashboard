@@ -4,6 +4,7 @@ import type { McpLeague } from '@/lib/mcp/config';
 import { valueText } from '@/lib/mcp/setting-changes';
 import { BADGE_AWARD_KIND } from '@/lib/services/badges';
 import { listChanges, LoggedChange } from '@/lib/services/change-log';
+import { GAME_BONUS_KIND, LoggedBonus, takenBack } from '@/lib/services/game-bonuses';
 import { GAME_SEASONS_KIND } from '@/lib/services/game-seasons';
 import { LoggedMerge, PLAYER_MERGE_KIND } from '@/lib/services/player-merge';
 import { ONBOARDING_KIND, SectionAnswer } from '@/lib/services/onboarding';
@@ -104,7 +105,15 @@ const labels = new Map(
 /** A badge awarded (no value before) or removed (none after). A removed one's note is never shown. */
 const awardIn = ({ before, after }: LoggedChange) =>
   (after ?? before) as { playerUid: string; badge: string; earnedOn: string };
-const badgePlayer = (change: LoggedChange) => (change.kind === BADGE_AWARD_KIND ? [awardIn(change).playerUid] : []);
+/** Bonus points given (no value before) or taken back (none after). Named only when they are few. */
+const bonusIn = ({ before, after }: LoggedChange) => (after ?? before) as LoggedBonus;
+const NAMED_PLAYERS = 5;
+const playersIn = (change: LoggedChange) => {
+  if (change.kind === BADGE_AWARD_KIND) return [awardIn(change).playerUid];
+  if (change.kind !== GAME_BONUS_KIND) return [];
+  const { players } = bonusIn(change);
+  return players.length <= NAMED_PLAYERS ? players : [];
+};
 
 function describe(change: LoggedChange, scheduleNames: Map<number, string>, playerName: (uid: string) => string) {
   if (change.kind === PLAYER_MERGE_KIND) {
@@ -129,6 +138,18 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>, play
       label: `Badge "${badge}" ${removed ? 'removed from' : 'awarded to'} ${playerName(playerUid)}`,
       before: removed ? earned : '(not awarded)',
       after: removed ? '(removed)' : earned,
+    };
+  }
+  if (change.kind === GAME_BONUS_KIND) {
+    const { game, points, players } = bonusIn(change);
+    const back = change.after === null;
+    const who = players.length <= NAMED_PLAYERS ? players.map(playerName).join(', ') : `${players.length} players`;
+    const has = `${points} bonus point${points === 1 ? '' : 's'}${players.length === 1 ? '' : ' each'}`;
+    return {
+      what: change.kind,
+      label: `Bonus points ${back ? 'taken back from' : 'given to'} ${who} in the game of ${game}`,
+      before: back ? has : '(not given)',
+      after: back ? '(taken back)' : has,
     };
   }
   if (change.kind in RECORD_KINDS) {
@@ -180,7 +201,7 @@ function describe(change: LoggedChange, scheduleNames: Map<number, string>, play
 export async function listRecentChanges(league: McpLeague, offset: number, limit = RECENT_CHANGES_PAGE) {
   const { changes, total } = await listChanges(league.id, { limit, offset });
 
-  const uids = [...new Set(changes.flatMap((change) => [change.playerUid, ...badgePlayer(change)]))];
+  const uids = [...new Set(changes.flatMap((change) => [change.playerUid, ...playersIn(change)]))];
   const [people, schedules] = await Promise.all([
     prisma.players_v2.findMany({
       where: { uid: { in: uids } },
@@ -206,7 +227,11 @@ export async function listRecentChanges(league: McpLeague, offset: number, limit
     }
   }
   const mergeById = new Map(merges.map((merge) => [merge.id, merge]));
+  const bonusesTakenBack = changes.some((c) => c.kind === GAME_BONUS_KIND) ? await takenBack(league.id) : new Set<string>();
   const undoOf = (change: LoggedChange) => {
+    if (change.kind === GAME_BONUS_KIND && change.after !== null) {
+      return { undo: bonusesTakenBack.has(change.changeId) ? 'already taken back' : 'possible (propose_bonus_points_undo)' };
+    }
     const merge = change.kind === PLAYER_MERGE_KIND && change.after !== null && mergeById.get(change.target);
     if (!merge) return {};
     return {

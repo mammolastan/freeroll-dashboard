@@ -273,7 +273,7 @@ test('a player signs in from the address alone, and gets only the player tools',
 
 test('player and owner connections never work at each other\'s address', async () => {
   const player = await connect('u-owner'); // an owner who also plays
-  const owner = await connect('u-owner', 1, 'league:write/10');
+  const owner = await connect('u-owner', 1, 'league:write/11');
   assert.equal((await rpc(player.token, 'tools/list', {}, ME)).status, 200);
   assert.equal((await rpc(owner.token, 'tools/list', {}, OWNER)).status, 200);
   assert.equal((await rpc(player.token, 'tools/list', {}, OWNER)).status, 401);
