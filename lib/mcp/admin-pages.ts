@@ -59,16 +59,20 @@ const TOOL_PAGE: Partial<Record<string, AdminPage>> = {
   list_badges: 'badges',
   list_guides: 'help',
   find_players: 'members',
+  list_games: 'tournaments',
+  get_game: 'tournaments',
   propose_venue_change: 'venues',
   propose_season_change: 'seasons',
   propose_next_seasons: 'seasons',
   propose_season_tag_fix: 'tournaments',
   propose_blind_schedule_change: 'blind-schedules',
   propose_bonus_trigger_change: 'bonus-triggers',
+  propose_bonus_points: 'tournaments',
   propose_badge_award: 'badges',
   propose_player_merge: 'members',
 };
 const TOOL_PAGE_NOTE: Partial<Record<string, string>> = {
+  propose_bonus_points: 'This page can only set one bonus for everyone in a game, not for some of the players.',
   propose_player_merge: 'Only to look at both players. This page cannot merge them.',
 };
 

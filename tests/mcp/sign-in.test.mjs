@@ -313,7 +313,7 @@ const LISTS = [
   'list_bonus_triggers',
   'list_badges',
 ];
-const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'run_hygiene_checks', 'list_recent_changes', 'get_onboarding_status'];
+const TOOLS = ['get_league_config', 'describe_settings', 'list_guides', 'get_guide', ...LISTS, 'find_players', 'list_games', 'get_game', 'run_hygiene_checks', 'list_recent_changes', 'get_onboarding_status'];
 /** Tested in tests/mcp/changes.test.mjs and tests/mcp/setup-changes.test.mjs */
 const WRITE_TOOLS = [
   'propose_setting_change',
@@ -323,6 +323,8 @@ const WRITE_TOOLS = [
   'propose_season_tag_fix',
   'propose_blind_schedule_change',
   'propose_bonus_trigger_change',
+  'propose_bonus_points',
+  'propose_bonus_points_undo',
   'propose_badge_award',
   'propose_badge_removal',
   'propose_player_merge',
@@ -531,7 +533,8 @@ test('long lists come in pages, and one league never sees another', async () => 
   assert.deepEqual(names(schedules), ['Standard', 'Kings Deep', 'Kings Broken']);
   assert.equal(schedules.items[2].levels, null);
 
-  for (const name of TOOLS) {
+  // get_game needs a game: tests/mcp/bonus-points.test.mjs checks the same for it
+  for (const name of TOOLS.filter((tool) => tool !== 'get_game')) {
     const args = name === 'get_guide' ? { slug: 'start-a-new-season' } : {};
     const text = JSON.stringify(await read(access_token, name, args, KINGS));
     assert.ok(!/\baces\b/i.test(text), `${name} mentions the other league`);
@@ -541,7 +544,8 @@ test('long lists come in pages, and one league never sees another', async () => 
 test('no tool gives player data or private notes', async () => {
   const { access_token } = await connect();
   // find_players shows names on purpose; tests/mcp/hygiene.test.mjs checks what it leaves out
-  for (const name of TOOLS.filter((tool) => tool !== 'find_players')) {
+  // and get_game who played, which tests/mcp/bonus-points.test.mjs checks
+  for (const name of TOOLS.filter((tool) => !['find_players', 'get_game'].includes(tool))) {
     const args = name === 'get_guide' ? { slug: 'award-charity-champ-badge' } : {};
     const text = JSON.stringify(await read(access_token, name, args));
     assert.ok(text.length < 20_000, `${name} is too long: ${text.length}`);

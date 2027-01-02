@@ -17,7 +17,7 @@ import { createTestDatabase } from './database.mjs';
 
 const ON = 'http://localhost:3113';
 const root = path.resolve(import.meta.dirname, '../..');
-const APPROVED = 'league:write/10';
+const APPROVED = 'league:write/11';
 
 let db, dir, password;
 let serverLog = '';

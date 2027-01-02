@@ -46,9 +46,11 @@ export const SCOPES: Record<McpAccess, string[]> = {
  *                  already count, and take out again the ones it added, the same way
  *   league:write/10 also set the scoring until the league's first game is finalized, and keep
  *                  track of which parts of the first setup the owner finished
+ *   league:write/11 also see finalized games with who played, their places and bonus points,
+ *                  and give players bonus points in them or take those back, the same way
  */
 export const APPROVED_ACCESS: Record<McpAccess, string> = {
-  owner: `${WRITE_SCOPE}/10`,
+  owner: `${WRITE_SCOPE}/11`,
   // player:read/1  the player's own results, rankings, badges and ratings, and by name the
   //                players they shared a game with. Never contact details
   player: `${PLAYER_SCOPE}/1`,
