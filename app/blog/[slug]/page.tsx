@@ -35,7 +35,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   };
 }
 
-/** Screenshots are taken at double size, so each picture is shown at half its width. */
+/** Screenshots are taken at double size, so each picture is shown at half its width, or smaller if that is too tall. */
 async function imageSizes(markdown: string): Promise<ImageSizes> {
   const files = [...markdown.matchAll(/!\[[^\]]*\]\((\/images\/[^)\s]+)\)/g)].map((match) => match[1]);
   const sizes = files.map(async (file) => {

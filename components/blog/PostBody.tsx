@@ -1,6 +1,7 @@
 import { Children } from 'react';
 import Link from 'next/link';
 import ReactMarkdown from 'react-markdown';
+import PostImage from './PostImage';
 
 export type ImageSizes = Record<string, { width: number; height: number }>;
 
@@ -30,16 +31,8 @@ export default function PostBody({ markdown, sizes }: { markdown: string; sizes:
               </figure>
             );
           },
-          img: ({ src, alt }) => (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={src}
-              alt={alt ?? ''}
-              {...(typeof src === 'string' ? sizes[src] : undefined)}
-              loading="lazy"
-              className="mx-auto h-auto max-w-full rounded-[10px] border border-slate-700"
-            />
-          ),
+          img: ({ src, alt }) =>
+            typeof src === 'string' ? <PostImage src={src} alt={alt ?? ''} size={sizes[src]} /> : null,
         }}
       >
         {markdown}

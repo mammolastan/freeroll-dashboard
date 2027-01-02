@@ -2,19 +2,21 @@
 title: Feature: TV Display Screen
 released: 2026-02-04
 for: TDs and league owners
-summary: Put the timer, blinds, knockouts and messages on the bar's TV. All it needs is a web browser.
-image: /images/blog/tv-display-screen/thumbnail.png
-draft: true
+summary: Put the timer, blinds, knockouts and messages on the bar's TV.
+image: /images/blog/tv-display-screen/bar-tv.jpg
 ---
 
-Every game has a screen made for the bar's TV. It shows the timer, the blinds, who is left and who just got knocked out, big enough to read from across the room.
+Every game shows up great on a big screen TV. It shows the timer, the blinds, KOs, and extras, all big enough to read from across the room.
+
+![Players at a poker table under a bar TV with 11:59 on the timer, next to a TV showing basketball](/images/blog/tv-display-screen/bar-tv.jpg)
+*A real game night at Neighbor's Pub.*
 
 ![The TV screen during a game, with 12:37 on the timer, blinds at 400/800 and 16 of 23 players left](/images/blog/tv-display-screen/during-the-game.png)
 *The TV screen during a game.*
 
 ## Get it on the TV
 
-The screen is a web page, so anything that can show a web page on the TV will work:
+The game clock and feed show up on any TV screen you can connect to. 
 
 - **An Android TV stick:** plug it into the TV's HDMI port and open the page in its web browser.
 - **A computer:** connect it to the TV with an HDMI cable.
@@ -26,7 +28,7 @@ Then open your game:
 2. On your league's home page, open **TV Display**.
 3. Pick your game.
 
-The TV itself doesn't need to be signed in. Save your league's TV Display page as a bookmark on the bar's device, and next week you only pick the game.
+The TV itself doesn't need to be signed in.
 
 ## Why it matters for your night
 
@@ -36,12 +38,12 @@ The TV itself doesn't need to be signed in. Save your league's TV Display page a
 
 ## Before the game
 
-Until you start, the screen tells people that poker starts soon and lists players as they check in. You can set a welcome message for it, such as tonight's specials.
+Until the tournament starts, the screen displays a greeting.
 
 ![The TV screen before a game, with Poker starts soon, the players who checked in and a welcome message](/images/blog/tv-display-screen/before-the-game.png)
 *The TV screen before the game.*
 
-During the game, the TD can post messages and photos to the same spot.
+During the game, the TD can post messages.
 
 ## The slideshow
 
@@ -60,8 +62,11 @@ In your league's admin area, open **TV screen layout**. There you can:
 
 - choose which slides appear, and how long each one stays
 - add your ads
-- write the welcome message
+- change the welcome message
 
-TDs can change the slides for a single game. To show the weather too, add a location to the venue.
+![The TV screen layout page in the league admin area, with the slide settings highlighted](/images/blog/tv-display-screen/admin-tv-screen-layout.png)
+*The slide settings. The welcome message and ads are below them.*
+
+TDs can change the slides for a single game.
 
 *The league, venues and players in these screenshots are made up.*

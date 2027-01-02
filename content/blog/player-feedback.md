@@ -4,7 +4,6 @@ released: 2026-12-20
 for: League owners
 summary: Players get an email with their result after every game, and can rate the night with one tap. League owners see it all in one place.
 image: /images/blog/player-feedback/thumbnail.png
-draft: true
 ---
 
 Players can now get a summary email after every game posts, with an option to provide a 1-5 star rating and submit further feedback. League owners can see feedback and ratings.
@@ -41,12 +40,12 @@ Result emails are off until you switch them on.
 2. Turn on **Result emails to players**.
 3. Press **Save Changes**.
 
-![The Result emails to players switch, turned on](/images/blog/player-feedback/turn-on-result-emails.png)
+![The Identity page in the league admin area, with the Result emails to players switch highlighted and turned on](/images/blog/player-feedback/identity-result-emails.png)
 *The switch on the Identity page.*
 
 Want to see it first? Leave that off and turn on **Send me a test result email for each game**. After each game, you get one sample email and your players get nothing.
 
-![Result emails to players turned off and the test email switch turned on](/images/blog/player-feedback/send-yourself-a-test.png)
+![The Identity page with the test result email switch highlighted and turned on, and Result emails to players turned off](/images/blog/player-feedback/identity-test-email.png)
 *Try it yourself before your players see it.*
 
 ## Read the answers
@@ -61,10 +60,10 @@ Open **Feedback** in the admin menu. It covers the last six months:
 ![The Feedback page, with an average of 4.1 out of 5 and a rating for each night](/images/blog/player-feedback/feedback-page.png)
 *Every night, with its rating and topics.*
 
-![A table of average ratings for two venues by month](/images/blog/player-feedback/feedback-venues.png)
+![The Feedback page with the Venues by month table highlighted, showing average ratings for two venues](/images/blog/player-feedback/feedback-page-venues.png)
 *Venues side by side.*
 
-![Three recent comments with star ratings, one from a player who may be contacted](/images/blog/player-feedback/feedback-comments.png)
+![The Feedback page with Recent comments highlighted: three comments with star ratings, one from a player who may be contacted](/images/blog/player-feedback/feedback-page-comments.png)
 *Comments, and who you may contact.*
 
 ## Who sees what

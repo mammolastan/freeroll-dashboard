@@ -1,16 +1,18 @@
 ---
-title: Feature: One Timer for Everyone
+title: Feature: Live game info syncs across all devices
 released: 2025-09-28
 for: Players and TDs
 summary: The TD, the TV and every player's phone show the same timer and blinds, all night.
 image: /images/blog/shared-timer/thumbnail.png
-draft: true
 ---
 
-There is one timer for the whole game. The TD runs it, and the TV and every player's phone show the same time and the same blinds.
+There is one timer for the whole game. The TD runs it, and the TV and every player's phone shows the same time and the same blinds.
 
 ![A TV and a phone side by side, both showing 12:37 left at blinds of 400/800](/images/blog/shared-timer/tv-and-phone.png)
 *The same game on the TV and on a phone.*
+
+![A bar TV and a laptop on the table below it, both showing 14:58 and blinds of 300/600](/images/blog/shared-timer/tv-and-laptop.jpg)
+*A real game night at Little 5 Pub: 14:58 on the TV, and on the laptop below it.*
 
 ## Why it matters
 
