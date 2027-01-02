@@ -12,9 +12,11 @@ export function ConnectSteps() {
     [
       'In ChatGPT',
       [
-        'On the ChatGPT website, turn on Developer mode in the settings.',
-        'In the apps settings, create an app and paste the address. Choose OAuth.',
-        'Sign in to your league here and choose Allow.',
+        'On the ChatGPT website, open Plugins from the menu.',
+        'Choose Add, then "Add custom MCP server".',
+        'Type a name, such as your league\'s name, and paste the address under Server URL. Leave Authentication on OAuth.',
+        'Tick "I understand and want to continue" and choose "Create as a plugin".',
+        'Sign in to your league here when asked and choose Allow.',
       ],
     ],
   ] as const;
